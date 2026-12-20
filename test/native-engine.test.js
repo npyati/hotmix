@@ -72,13 +72,22 @@ describe('The native clock', () => {
     let perf = 1000;
     const clock = new NativeClock({ now: () => perf });
     const ctx = { currentTime: 5 };
-    expect(clock.frameOf(5, ctx)).toBe(0); // no report yet: play at once
+    expect(clock.frameOf(5.5, ctx)).toBe(0); // no report yet: play at once
     clock.native(48000, 48000); // one second rendered, at perf 1000 ms
-    expect(clock.frameOf(5, ctx)).toBe(48000);
     expect(clock.frameOf(5.5, ctx)).toBe(72000);
     perf = 1010;
     ctx.currentTime = 5.01;
-    expect(clock.frameOf(5.01, ctx)).toBe(48480);
+    expect(clock.frameOf(5.25, ctx)).toBe(60000);
+  });
+
+  it('now (a key played) is at once: the start of the next native render', () => {
+    let perf = 1000;
+    const clock = new NativeClock({ now: () => perf });
+    const ctx = { currentTime: 5 };
+    clock.native(48000, 48000);
+    expect(clock.frameOf(5, ctx)).toBe(0);
+    expect(clock.frameOf(4.9, ctx)).toBe(0);
+    expect(clock.frameOf(5.001, ctx)).toBe(48048);
   });
 
   it('keeps the most advanced reading: late reports and stepped context time don\'t jitter it', () => {
@@ -102,7 +111,7 @@ describe('The native clock', () => {
     perf = 2000; // two seconds later, only half a second more rendered
     clock.native(24000, 48000);
     ctx.currentTime = 2;
-    expect(clock.frameOf(2, ctx)).toBe(24000);
+    expect(clock.frameOf(2.5, ctx)).toBe(48000);
   });
 });
 
@@ -137,7 +146,7 @@ describe('The native engine choice', () => {
     const kinds = app.sent.map(c => c[0]);
     expect(kinds).toEqual(['master', 'patch', 'on']);
     const on = app.sent.find(c => c[0] === 'on');
-    expect(on[7]).toBe(9600); // context now = native now
+    expect(on[7]).toBe(0); // played now: at once
     expect(Array.isArray(on[8])).toBe(true);
     engine.noteOff(handle, { when: 2.4 });
     flush();

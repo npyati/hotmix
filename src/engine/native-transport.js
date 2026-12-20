@@ -12,8 +12,10 @@
  *  - the context's currentTime moves in steps of a render; the clock keeps
  *    its most advanced reading of the last second the same way.
  * A reading far behind (an interruption) starts the clock again.
- * A note for "now" lands on the native frame now, so it plays at the start
- * of the next native render; a note scheduled ahead keeps its spacing.
+ * A note for now or the past (a key played: the engine gives it the
+ * context's currentTime) is sent as frame 0, at once: it starts with the
+ * next native render. A note scheduled ahead (the sequencer) goes on the
+ * mapped frame, so its spacing holds.
  */
 
 const WINDOW_MS = 1000;
@@ -67,7 +69,7 @@ export class NativeClock {
     const at = this.now();
     this._context.add(ctx.currentTime - at / 1000, at);
     const native = this._native.value;
-    if (native === null) return 0;
+    if (native === null || when <= ctx.currentTime) return 0;
     const performanceSeconds = when - this._context.value;
     return Math.max(0, Math.round((performanceSeconds + native) * this.sampleRate));
   }
