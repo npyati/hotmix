@@ -8,6 +8,11 @@
  * sound, sends a slot's patch again when the document changes (held notes
  * glide to it), batches commands into one message per task, and reaps a
  * note when the synth reports it has ended.
+ *
+ * Where the commands go is the transport's business. The default is the
+ * page's own 'clarity-synth' worklet node; the iPhone app passes one that
+ * hands them to the same Rust synth running natively (core/bridge.js
+ * there, dsp/src/native.rs here), which keeps its own sample clock.
  */
 import { encodePatch, encodeOverrides, SYNTH_MAX_PATCHES } from './dsp/patch-format.js';
 import { buildPatch } from './synth-patch.js';
@@ -20,16 +25,39 @@ function samePatch(a, b) {
   return true;
 }
 
+/**
+ * The page's own synth: a 'clarity-synth' worklet node into `destination`.
+ * A transport has post(commands), onmessage (set by the host, given what
+ * the synth sends back: { ended } or { refused }), dispose(), and may have
+ * frameOf(when) when the synth's clock isn't the context's.
+ */
+export function workletTransport(ctx, destination) {
+  const node = new AudioWorkletNode(ctx, 'clarity-synth', {
+    numberOfInputs: 0,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+  });
+  node.connect(destination);
+  const transport = {
+    kind: 'worklet',
+    node,
+    onmessage: null,
+    post(commands) { node.port.postMessage(commands); },
+    dispose() {
+      try { node.disconnect(); } catch (e) { /* already */ }
+    },
+  };
+  node.port.onmessage = (e) => transport.onmessage?.(e.data);
+  return transport;
+}
+
 export class SynthHost {
-  constructor(ctx, destination) {
+  constructor(ctx, destination, transport = null) {
     this.ctx = ctx;
-    this.node = new AudioWorkletNode(ctx, 'clarity-synth', {
-      numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-    });
-    this.node.connect(destination);
-    this.node.port.onmessage = (e) => this._receive(e.data);
+    this.transport = transport || workletTransport(ctx, destination);
+    this.node = this.transport.node || null;
+    this.transport.onmessage = (data) => this._receive(data);
+    this._master = null;
     this.slots = new Map(); // sound key -> { slot, note, sent, live }
     this.free = Array.from({ length: SYNTH_MAX_PATCHES }, (_, i) => i);
     this.notes = new Map(); // synth note id -> SynthVoice
@@ -38,9 +66,15 @@ export class SynthHost {
     this._nextId = 1;
   }
 
-  /** The sample frame of a context time */
+  /** The synth's sample frame for a context time */
   frameOf(when) {
+    if (this.transport.frameOf) return this.transport.frameOf(when);
     return Math.max(0, Math.round(when * this.ctx.sampleRate));
+  }
+
+  /** Whether the synth plays outside the page (the iPhone app's native engine) */
+  get native() {
+    return this.transport.kind === 'native';
   }
 
   send(command) {
@@ -56,7 +90,7 @@ export class SynthHost {
     if (!this._queue.length) return;
     const commands = this._queue;
     this._queue = [];
-    this.node.port.postMessage(commands);
+    this.transport.post(commands);
   }
 
   /**
@@ -174,9 +208,21 @@ export class SynthHost {
     this.send(['notePressure', voice.synthId, value]);
   }
 
+  /**
+   * The master chain's settings, for a synth that plays outside the page
+   * and so past the page's master chain (native-master.js); sent when
+   * they change
+   */
+  setMaster(settings) {
+    const key = JSON.stringify(settings);
+    if (key === this._master) return;
+    this._master = key;
+    this.send(['master', settings]);
+  }
+
   dispose() {
     this.send(['dispose']);
     this.flush();
-    try { this.node.disconnect(); } catch (e) { /* already */ }
+    this.transport.dispose();
   }
 }

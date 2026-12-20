@@ -16,7 +16,7 @@ use crate::synth::{Overrides, Synth, MAX_PATCHES, OVERRIDE_FIELDS};
 use crate::tone::{Tone, CONTROLS};
 use std::slice;
 
-unsafe fn input<'a>(ptr: *const f32, n: u32) -> Option<&'a [f32]> {
+pub(crate) unsafe fn input<'a>(ptr: *const f32, n: u32) -> Option<&'a [f32]> {
     if ptr.is_null() {
         None
     } else {
@@ -24,7 +24,7 @@ unsafe fn input<'a>(ptr: *const f32, n: u32) -> Option<&'a [f32]> {
     }
 }
 
-unsafe fn output<'a>(ptr: *mut f32, n: u32) -> Option<&'a mut [f32]> {
+pub(crate) unsafe fn output<'a>(ptr: *mut f32, n: u32) -> Option<&'a mut [f32]> {
     if ptr.is_null() {
         None
     } else {
@@ -393,3 +393,6 @@ pub unsafe extern "C" fn synth_render(s: *mut Synth, out_l: *mut f32, out_r: *mu
     let (Some(l), Some(r)) = (output(out_l, n), output(out_r, n)) else { return };
     (*s).render(l, r);
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;

@@ -66,7 +66,7 @@ const SIMPLE = lines('oscillator tone', '  wave sawtooth', '  volume 80', 'maste
 describe('The synth engine', () => {
   it('is a third choice, never the default', async () => {
     const next = await import('../src/engine/dsp/next.js');
-    expect(next.ENGINES).toEqual(['new', 'classic', 'synth']);
+    expect(next.ENGINES).toEqual(['new', 'classic', 'synth', 'native']);
     expect(next.DEFAULT_ENGINE).toBe('new');
   });
 

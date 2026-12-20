@@ -42,7 +42,7 @@ export function currentComponent(store, component) {
 }
 
 /** Numeric reader for a component's attributes: live, schema-defaulted */
-function reader(store, component, scopeKey) {
+export function reader(store, component, scopeKey) {
   return (attr, fallback = schemaDefault(component.type, attr)) => {
     const now = currentComponent(store, component);
     return resolveNumeric(store, now.attributes[attr], scopeKey, fallback);

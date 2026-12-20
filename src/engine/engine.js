@@ -21,8 +21,9 @@
 import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { InstanceStore } from '../dsl/instance-store.js';
 import { Voice, playGroupOf } from './voice.js';
-import { onEngineChange, usesSynth } from './dsp/next.js';
+import { onEngineChange, usesSynth, nativeSynth } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
+import { nativeMasterSettings } from './native-master.js';
 import { createProcessor, createModulatorFor, createLimiter, processorSignature, roleOf } from './component-factory.js';
 import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.js';
 import { resolveAttr, resolveNumeric } from './resolve.js';
@@ -386,6 +387,7 @@ export class AudioEngine {
     const volume = resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
       TRIGGER_SCHEMAS.master.attributes.volume.default);
     smoothSet(this.audioContext, this.masterGain.gain, Math.max(0, Math.min(1, volume / 100)));
+    this._sendNativeMaster(volume);
 
     return structureChanged;
   }
@@ -1129,11 +1131,34 @@ export class AudioEngine {
     return voice.id;
   }
 
-  /** The synth node, when the synth engine is chosen and loaded */
+  /**
+   * The synth, when the synth engine is chosen and loaded: the page's own
+   * node, or the iPhone app's native engine when that's chosen
+   */
   _synth() {
-    if (!usesSynth(this.audioContext)) return null;
-    this._synthHost ??= new SynthHost(this.audioContext, this.busIn);
+    const ctx = this.audioContext;
+    if (!usesSynth(ctx)) return null;
+    const native = nativeSynth(ctx);
+    if (this._synthHost && this._synthHost.native !== !!native) {
+      this._synthHost.dispose();
+      this._synthHost = null;
+    }
+    if (!this._synthHost) {
+      this._synthHost = new SynthHost(ctx, this.busIn, native ? native(ctx) : null);
+      this._sendNativeMaster();
+    }
     return this._synthHost;
+  }
+
+  /** A native synth plays past the page's master chain: it gets its own */
+  _sendNativeMaster(volume = null) {
+    if (!this._synthHost?.native) return;
+    volume ??= resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
+      TRIGGER_SCHEMAS.master.attributes.volume.default);
+    this._synthHost.setMaster(nativeMasterSettings(this.store, this._masterRefs(), {
+      volume,
+      limiter: this._masterSetting('limiter') === 'on',
+    }));
   }
 
   _stealCandidate() {

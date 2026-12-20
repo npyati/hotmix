@@ -205,14 +205,21 @@ impl Synth {
     /// (waves, octaves, envelope times, unison); the live values (detune,
     /// volume, cutoff, resonance, spread, width, rates, depths, amounts)
     /// glide to the new ones when the patch has the same parts, else jump.
-    pub fn set_patch(&mut self, slot: usize, patch: Patch) {
+    pub fn set_patch(&mut self, slot: usize, mut patch: Patch) {
+        self.swap_patch(slot, &mut patch);
+    }
+
+    /// As set_patch, but the old patch comes back in `patch` instead of
+    /// being dropped here: a native host swaps on the audio thread and
+    /// frees the old one elsewhere, so rendering never frees memory
+    pub fn swap_patch(&mut self, slot: usize, patch: &mut Patch) {
         if slot >= MAX_PATCHES {
             return;
         }
-        let glide = self.patches[slot].same_shape(&patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
-        self.lives[slot].set(&patch, glide);
+        let glide = self.patches[slot].same_shape(patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
+        self.lives[slot].set(patch, glide);
         // A note started under a patch with fewer parts reads only those
-        self.patches[slot] = patch;
+        std::mem::swap(&mut self.patches[slot], patch);
     }
 
     /// One live value, gliding: kind 0 oscillator (OSC_*), 1 modulator

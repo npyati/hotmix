@@ -9,6 +9,9 @@
 //! - `reverb`: an eight-line feedback delay network with input diffusion
 //! - `drive`: the distortion curve at four times the sample rate
 //! - `oscillator`: band-limited sine, square, sawtooth and triangle
+//! - `synth`: every note of up to 32 sounds, modulation included
+//! - `native`: the synth and master chain for a native app's audio
+//!   callback, fed through lock-free queues
 //! - `tone`: one oscillator of a note, with its filter, envelope and level
 //! - `synth`: every note of a sound in one place, modulation included
 //!
@@ -18,6 +21,8 @@
 pub mod drive;
 pub mod ffi;
 pub mod filter;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;
 pub mod oscillator;
 pub mod reverb;
 pub mod synth;
@@ -27,5 +32,7 @@ pub use drive::{drive_curve, Drive};
 pub use filter::{resonance_to_q, soft_clip, Mode, SvFilter};
 pub use oscillator::{Oscillator, Wave};
 pub use reverb::FdnReverb;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::{MasterSettings, NativeEngine};
 pub use synth::Synth;
 pub use tone::Tone;

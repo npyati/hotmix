@@ -11,8 +11,10 @@
 const STORAGE_KEY = 'clarity.engine';
 // 'synth' (not yet the default; ?engine=synth) is the new engine with its
 // notes played by the Rust synth in one node (../synth-host.js) instead of
-// a graph of nodes per note
-export const ENGINES = ['new', 'classic', 'synth'];
+// a graph of nodes per note. 'native' (the iPhone app only) is the synth
+// engine with the Rust synth running in the app instead of the page; where
+// no native synth is registered it is the new engine.
+export const ENGINES = ['new', 'classic', 'synth', 'native'];
 export const DEFAULT_ENGINE = 'new';
 
 const state = {
@@ -20,6 +22,7 @@ const state = {
   loaded: new WeakSet(), // contexts whose worklet module is in
   listeners: new Set(),
   problem: null, // why the new engine couldn't load, if it couldn't
+  native: null, // the app's native synth: (ctx) => a SynthHost transport
 };
 
 /** Why the new engine isn't running, or null */
@@ -63,7 +66,25 @@ export function usesNewEngine(ctx) {
 
 /** Whether notes on this context should be played by the synth node */
 export function usesSynth(ctx) {
-  return state.chosen === 'synth' && !!ctx && state.loaded.has(ctx);
+  const synth = state.chosen === 'synth' || (state.chosen === 'native' && !!state.native);
+  return synth && !!ctx && state.loaded.has(ctx);
+}
+
+/**
+ * The native synth's transport factory, when notes on this context go to
+ * it ('native' chosen and the app registered one), else null
+ */
+export function nativeSynth(ctx) {
+  return usesSynth(ctx) && state.chosen === 'native' ? state.native : null;
+}
+
+/**
+ * The iPhone app registers its native synth: `factory(ctx)` makes a
+ * transport (synth-host.js). Listeners rebuild the sound. Null unregisters.
+ */
+export function registerNativeSynth(factory) {
+  state.native = factory || null;
+  for (const listener of state.listeners) listener(state.chosen);
 }
 
 /**
