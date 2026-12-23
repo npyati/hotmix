@@ -3,12 +3,13 @@
  * note-time values. Plain JavaScript with no WebAssembly, so the page can
  * describe sounds without loading the synth itself.
  */
-const WAVES = { sine: 0, square: 1, sawtooth: 2, triangle: 3, pulse: 4 };
+const WAVES = { sine: 0, square: 1, sawtooth: 2, triangle: 3, pulse: 4, noise: 5 };
+const PINK_NOISE = 6;
 const MODES = { lowpass: 0, highpass: 1, bandpass: 2, notch: 3 };
 const MOD_KINDS = { lfo: 0, noise: 1, envelope: 2, velocity: 3, key: 4, bend: 5, pressure: 6 };
 const LFO_WAVES = { sine: 0, square: 1, sawtooth: 2, triangle: 3 };
 const UNITS = { absolute: 0, cents: 1, percentage: 2, frequency: 3, steps: 4 };
-export const OSC_PARAMS = { detune: 0, volume: 1, cutoff: 2, resonance: 3, spread: 4, width: 5, duty: 6 };
+export const OSC_PARAMS = { detune: 0, volume: 1, cutoff: 2, resonance: 3, spread: 4, width: 5, duty: 6, sync: 7 };
 export const MOD_PARAMS = { rate: 0, depth: 1 };
 const PATCH_HEADER = 8;
 const OSC_FIELDS = 16;
@@ -41,7 +42,10 @@ export function encodeOverrides(list) {
 export function encodePatch(patch) {
   const oscs = patch.oscillators || [];
   const mods = patch.modulators || [];
-  const routes = patch.routes || [];
+  // Routes from an oscillator (audio rate: FM, ring, sync) go last, so a
+  // modulator's route keeps its index for setParam
+  const fromOsc = (r) => r.from === 'oscillator';
+  const routes = [...(patch.routes || []).filter(r => !fromOsc(r)), ...(patch.routes || []).filter(fromOsc)];
   const data = new Float32Array(PATCH_HEADER + oscs.length * OSC_FIELDS + mods.length * MOD_FIELDS + routes.length * ROUTE_FIELDS);
   data.set([1, oscs.length, mods.length, routes.length, patch.drift ?? 0, patch.bendRange ?? 0]);
   let at = PATCH_HEADER;
@@ -49,7 +53,7 @@ export function encodePatch(patch) {
   for (const o of oscs) {
     const f = o.filter;
     data.set([
-      WAVES[o.wave] ?? 0, o.octave ?? 0, o.detune ?? 0, o.volume ?? 100,
+      o.wave === 'noise' && o.color === 'pink' ? PINK_NOISE : (WAVES[o.wave] ?? 0), o.octave ?? 0, o.detune ?? 0, o.volume ?? 100,
       o.unison ?? 1, o.spread ?? 20, o.width ?? 100,
       f ? (MODES[f.mode] ?? 0) : -1, f?.cutoff ?? 20000, f?.resonance ?? 0,
       ...env(o.envelope),
@@ -72,7 +76,7 @@ export function encodePatch(patch) {
     data.set([
       r.source, toOsc ? 0 : 1, toOsc ? t.oscillator : t.modulator,
       toOsc ? (OSC_PARAMS[t.param] ?? 0) : (MOD_PARAMS[t.param] ?? 0),
-      UNITS[r.unit] ?? 0, r.amount ?? 1,
+      UNITS[r.unit] ?? 0, r.amount ?? 1, fromOsc(r) ? 1 : 0,
     ], at);
     at += ROUTE_FIELDS;
   }

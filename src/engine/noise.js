@@ -36,3 +36,46 @@ export function getSharedNoiseBuffer(audioContext) {
   buffers.set(audioContext, buffer);
   return buffer;
 }
+
+// ---------------------------------------------------------------------------
+// Noise you can hear (`wave noise`), for notes the browser's nodes play: two
+// seconds of white or pink noise per context, looped from a random point
+// ---------------------------------------------------------------------------
+
+const audioBuffers = new WeakMap();
+const AUDIO_NOISE_SECONDS = 2;
+
+/** One sample of pink from white: Paul Kellet's filter (as dsp/src/synth/audio.rs) */
+export function pinkFilter() {
+  const b = [0, 0, 0, 0, 0, 0, 0];
+  return (white) => {
+    b[0] = 0.99886 * b[0] + white * 0.0555179;
+    b[1] = 0.99332 * b[1] + white * 0.0750759;
+    b[2] = 0.96900 * b[2] + white * 0.1538520;
+    b[3] = 0.86650 * b[3] + white * 0.3104856;
+    b[4] = 0.55000 * b[4] + white * 0.5329522;
+    b[5] = -0.7616 * b[5] - white * 0.0168980;
+    const y = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362;
+    b[6] = white * 0.115926;
+    return y * 0.2;
+  };
+}
+
+/** A looped buffer of white or pink noise for `wave noise` */
+export function getAudioNoiseBuffer(audioContext, color = 'white') {
+  let byColor = audioBuffers.get(audioContext);
+  if (!byColor) audioBuffers.set(audioContext, byColor = new Map());
+  if (byColor.has(color)) return byColor.get(color);
+  const size = Math.round(audioContext.sampleRate * AUDIO_NOISE_SECONDS);
+  const buffer = audioContext.createBuffer(1, size, audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  const pink = color === 'pink' ? pinkFilter() : null;
+  // (pink runs a second in first, so the loop starts settled)
+  if (pink) for (let i = 0; i < audioContext.sampleRate; i++) pink(Math.random() * 2 - 1);
+  for (let i = 0; i < size; i++) {
+    const w = Math.random() * 2 - 1;
+    data[i] = pink ? pink(w) : w;
+  }
+  byColor.set(color, buffer);
+  return buffer;
+}

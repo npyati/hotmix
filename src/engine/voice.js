@@ -32,7 +32,8 @@ import { oscillatorRouting, routeKey, shareOf } from './routing.js';
 // The new engine tunes each oscillator of each note a hair apart, as
 // analog oscillators drift: chords beat gently instead of sitting frozen
 const DRIFT_CENTS = 3;
-import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole, textRange } from '../dsl/schemas.js';
+import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole, OSCILLATOR_SOURCES, textRange } from '../dsl/schemas.js';
+import { getAudioNoiseBuffer } from './noise.js';
 
 const STEAL_FADE = 0.008;
 
@@ -45,7 +46,7 @@ const periodicWaves = new WeakMap();
  * read in steps of a tenth of a percent.
  */
 export function periodicWaveFor(ctx, read, duty = 50) {
-  if (!read || read.error || read.kind === 'plain' || typeof ctx.createPeriodicWave !== 'function') return null;
+  if (!read || read.error || read.kind === 'plain' || read.kind === 'noise' || typeof ctx.createPeriodicWave !== 'function') return null;
   const width = Math.round(duty * 10) / 10;
   const key = read.kind === 'pulse' ? `pulse ${width}` : read.kind === 'harmonics' ? `harmonics ${read.amps.join(' ')}` : `shape ${read.formula}`;
   let cache = periodicWaves.get(ctx);
@@ -326,7 +327,15 @@ export class Voice {
     const copies = [];
     for (let i = 0; i < count; i++) {
       let osc;
-      if (recording) {
+      if (read.kind === 'noise' && !recording) {
+        // Noise has no pitch: its "frequency" is a param nothing hears
+        osc = ctx.createBufferSource();
+        osc.buffer = getAudioNoiseBuffer(ctx, read.color);
+        osc.loop = true;
+        const unheard = ctx.createGain();
+        osc.frequency = unheard.gain;
+        osc.noiseStart = Math.random() * osc.buffer.duration;
+      } else if (recording) {
         osc = ctx.createBufferSource();
         osc.buffer = recording.buffer;
         osc.loop = true;
@@ -355,7 +364,9 @@ export class Voice {
     const pitchOf = (freq) => (recording ? freq / SAMPLE_ROOT_HZ : freq);
     for (const { osc: copy } of copies) this._setPitch(copy.frequency, pitchOf(baseFreq), when);
 
-    const mods = (attr) => modulationRefs(store, attrs[attr]).filter(ref => ref.componentType);
+    // (an oscillator driving this one, FM or ring, is heard only in the synth engine)
+    const mods = (attr) => modulationRefs(store, attrs[attr])
+      .filter(ref => ref.componentType && !OSCILLATOR_SOURCES.includes(ref.componentType));
     const pitchMods = [...mods('pitch'), ...mods('detune')];
     const volumeMods = mods('volume');
     const keyVolumeMods = this._keyMods.volume.filter(ref => ref.componentType);
@@ -505,7 +516,10 @@ export class Voice {
     const tracker = new EnvelopeTracker(envGain.gain);
     scheduleADS(tracker, { attack: env.attack, decay: env.decay, sustain: env.sustain, peak: 1 }, when);
 
-    for (const copy of copies) copy.osc.start(when);
+    for (const copy of copies) {
+      if (copy.osc.noiseStart !== undefined) copy.osc.start(when, copy.osc.noiseStart);
+      else copy.osc.start(when);
+    }
     if (detuneBus) detuneBus.start(when);
     this.oscillators.push({ osc, copies, detuneBus, tracker, release: env.release, baseFreq: pitchOf(baseFreq) });
   }

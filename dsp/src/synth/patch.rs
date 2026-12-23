@@ -3,6 +3,7 @@
 //! host's own wrapper (src/engine/dsp/kernel.js) builds that list from a
 //! plain object.
 
+use super::audio::{evaluation_order, Link, LinkKind};
 use crate::filter::Mode;
 use crate::oscillator::Wave;
 
@@ -153,6 +154,12 @@ pub struct Patch {
     pub drift: f64,
     /// Cents the bend wheel moves every oscillator at full throw
     pub bend_range: f64,
+    /// Oscillators driving oscillators at audio rate (synth/audio.rs): the
+    /// routes whose source is an oscillator. They come after `routes` in
+    /// the flat form, and their live amounts after the routes' own
+    pub links: Vec<Link>,
+    /// The order the oscillators play in when there are links
+    pub order: [usize; MAX_OSCS],
 }
 
 fn adsr(f: &[f32]) -> Adsr {
@@ -226,11 +233,31 @@ impl Patch {
             mods.push(ModPatch { kind, wave: f[1] as u32, rate: f[2] as f64, depth: f[3] as f64, envelope: adsr(&f[4..8]) });
         }
         let mut routes = Vec::with_capacity(n_route);
+        let mut links = Vec::new();
         for _ in 0..n_route {
             let f = &data[at..at + ROUTE_FIELDS];
             at += ROUTE_FIELDS;
             let source = f[0] as usize;
             let index = f[2] as usize;
+            // Field 6: 1 when the source is an oscillator (an audio-rate
+            // link: its target an oscillator's detune, volume or sync, param 7)
+            if f[6] as i32 == 1 {
+                let kind = match (f[1] as i32, f[3] as i32) {
+                    (0, 0) => LinkKind::Fm,
+                    (0, 1) => LinkKind::Ring,
+                    (0, 7) => LinkKind::Sync,
+                    _ => return None,
+                };
+                if source >= n_osc || index >= n_osc {
+                    return None;
+                }
+                links.push(Link { source, target: index, kind, amount: f[5] as f64 });
+                continue;
+            }
+            // (links come last, so a route's live amount keeps its index)
+            if !links.is_empty() {
+                return None;
+            }
             let target = match (f[1] as i32, f[3] as i32) {
                 (0, p) if index < n_osc => Target::Osc(
                     index,
@@ -250,7 +277,8 @@ impl Patch {
             }
             routes.push(Route { source, target, unit: Unit::from_f32(f[4]), amount: f[5] as f64 });
         }
-        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64 })
+        let order = evaluation_order(n_osc, &links);
+        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64, links, order })
     }
 
     /// Whether `other` has the same parts, so a change between them can
@@ -259,5 +287,6 @@ impl Patch {
         self.oscs.len() == other.oscs.len()
             && self.mods.len() == other.mods.len()
             && self.routes.len() == other.routes.len()
+            && self.links.len() == other.links.len()
     }
 }
