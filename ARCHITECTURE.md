@@ -122,7 +122,7 @@ find the line a control writes to, and to place diagnostics.
 | `src/engine/dsp/kernel.js` | Loads the WebAssembly synchronously (it needs no imports, and an AudioWorklet can't fetch) and wraps the Rust processors as JavaScript classes that own memory inside the module and free it. |
 | `src/engine/dsp/worklet.js` | The AudioWorklet processors (`hotmix-filter`, `hotmix-reverb`, `hotmix-drive`) running the Rust processors on the audio thread. Bundled with its imports into one script: by Vite (`?worker&url`) for the site, by esbuild for the iPhone app. |
 | `src/engine/dsp/next.js` | The engine switch: `new` (the processors above), `classic` (the browser's own nodes) or `synth` (every note in the Rust synth; `?engine=synth`, not yet the default). The choice is saved, `?engine=...` sets it for a visit, and until the worklet has loaded, or where AudioWorklet is missing, the classic processors are built. |
-| `dsp/src/synth/` | The Rust synth: a fixed pool of voices (oscillators with unison, filters, envelopes) and their modulators (lfo, noise, envelope, velocity, key, bend, pressure) routed in the units of `modulation.js`, rendering every note of up to 32 sounds in one pass. Allocates nothing while rendering. Its patch format is in `dsp/PATCH.md`. |
+| `dsp/src/synth/` | The Rust synth: a fixed pool of voices (oscillators with unison, filters, envelopes) and their modulators (lfo, noise, envelope, velocity, key, bend, pressure) routed in the units of `modulation.js`, rendering every note of up to 32 sounds in one pass. Allocates nothing while rendering. `audio.rs` is oscillators driving oscillators every sample (FM, ring, hard sync) and noise you can hear; only this engine plays them. Its patch format is in `dsp/PATCH.md`. |
 | `src/engine/dsp/patch-format.js` | The synth's patch and a note's own note-time values in their flat form, in plain JavaScript, so the page describes sounds without loading the WebAssembly. |
 | `src/engine/synth-patch.js` | Reads the document as `voice.js` does (oscillators, filters, inherited envelopes, modulation routes) and builds the patch for each sound. |
 | `src/engine/synth-host.js` | The page side of the synth engine: one `hotmix-synth` node, which sound sits in which patch slot, patches resent when the document changes (held notes glide), commands batched, notes reaped when the synth reports them ended. |
@@ -209,6 +209,7 @@ is in `src/controllers/README.md`.
 | `track-instruments.js` | The sounds a track can choose, and new instrument definitions. |
 | `instruments.js` | The named-instrument library in localStorage. Unnamed work about to be replaced is kept there as "untitled, <date>". |
 | `share.js` | Share links: the document, deflate-compressed and base64url-encoded, in `#doc=`. Older uncompressed links still open. |
+| `dx7.js` | DX7 patches (`.syx`, a single voice or a bank of 32) read and written out as documents: six oscillators, modulators at `volume 0` driving carriers' pitch. The approximation is in `docs/oscillators.html#dx7`. |
 
 The working document autosaves to localStorage (`hotmix.doc`) on every
 parse.

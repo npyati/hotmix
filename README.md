@@ -69,6 +69,12 @@ spaces, and a `modulation` line under an attribute is indented four.
   depth (`modulation vibrato * 0.5`) that can itself be a variable. A delay
   time or lfo rate written in bars or beats (`time 1/8 bar`, `rate 1 beat`)
   follows `master` `tempo`.
+- **FM, ring and sync:** an oscillator named under another's `pitch`
+  (`modulation op2 * 3`) is FM, under its `volume` ring modulation, and
+  `sync op2` hard-syncs to it; a modulator can be silent at `volume 0`.
+  `wave noise` (or `noise pink`) is noise you can hear. *Open DX7 Patch…*
+  (or dropping a `.syx` file) opens a DX7 voice or bank, as Dexed and the
+  M-VAVE FM-1 save them, as six oscillators driving each other.
 - **Playing:** `master` `voices mono` plays one note at a time, and `glide`
   slides each new note in from the last. An oscillator's `unison 5` sounds
   five copies, `spread` cents apart and `width` across the stereo field.

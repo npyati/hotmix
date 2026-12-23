@@ -17,6 +17,7 @@ export const APP_COMMANDS = [
     ['Save Instrument As…', 'Keep a copy under a new name.'],
     ['Save to File', 'Download this instrument as a .mix file (plain text).'],
     ['Open File…', 'Open a .mix file. You can also drop one on the page.'],
+    ['Open DX7 Patch…', 'Open a DX7 voice or bank (.syx, from Dexed or the M-VAVE FM-1) as oscillators driving each other. You can also drop one on the page. See <a href="./oscillators.html#dx7">opening a DX7 patch</a>.'],
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],
     ['Reset to Seed Document', 'Go back to the starting document. Your current one is kept in the library.'],
   ]],

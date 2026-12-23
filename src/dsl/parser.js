@@ -1,6 +1,6 @@
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, IDENTIFIER, identifierRule,
-  BUILT_IN_SOURCES, MODULATOR_TYPES, VARIABLE_MODULATION, textRange,
+  BUILT_IN_SOURCES, MODULATOR_TYPES, OSCILLATOR_SOURCES, VARIABLE_MODULATION, textRange,
 } from './schemas.js';
 import { instanceStore } from './instance-store.js';
 import { ExpressionEvaluator } from './expression.js';
@@ -1342,7 +1342,7 @@ class Parser {
               err(`"${p.attributeName}" takes a number and can't use the variable "${p.name}"`);
               this._setValue(p.owner, p.attributeName, undefined);
             }
-          } else if (info && acceptsMod.includes(info.type)) {
+          } else if (info && acceptsMod.includes(info.type) && !OSCILLATOR_SOURCES.includes(info.type)) {
             // BACKWARDS COMPATIBILITY: "pitch vibrato" is "pitch 0" with a
             // nested "modulation vibrato"
             ctx.addWarning(
@@ -1383,6 +1383,8 @@ class Parser {
             err(`"${p.name}" is a variable, and a variable can't modulate; to scale a modulation by it, write "modulation <lfo> * ${p.name}"`);
           } else if (!info) {
             err(`Modulator "${p.name}" not found or is not a component`);
+          } else if (!accepts.includes(info.type) && OSCILLATOR_SOURCES.includes(info.type)) {
+            err(`"${p.name}" is ${article(info.type)}: an oscillator can drive only an oscillator's pitch or detune (FM) or its volume (ring modulation), not "${p.attributeName}"`);
           } else if (!accepts.includes(info.type)) {
             err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key or bend`);
           } else {
@@ -1494,7 +1496,8 @@ class Parser {
     // Every line of a loop is marked, then none of them plays
     const looped = [];
     for (const p of mods) {
-      if (p.ref.builtIn) continue;
+      // (an oscillator may drive itself, or one that drives it: feedback)
+      if (p.ref.builtIn || OSCILLATOR_SOURCES.includes(p.ref.componentType)) continue;
       const owners = p.owner.kind === 'component' ? [p.owner.name]
         : p.owner.kind === 'variable' ? usersOf(p.owner.name) : [];
       const loop = owners.find(owner => reaches(p.name, owner));

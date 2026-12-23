@@ -93,9 +93,9 @@ const COMPONENT_SCHEMAS = {
     attributes: {
       wave: {
         type: AttributeType.ENUM,
-        values: ['sine', 'square', 'sawtooth', 'triangle', 'pulse'],
+        values: ['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'noise'],
         default: 'sine',
-        description: 'Waveform: sine, square, sawtooth, triangle, pulse (as wide as duty), harmonics 1 0.5 0.33 (strengths, the fundamental first), or shape <formula of x> (one cycle, x from 0 to 2 pi: shape sin(x) + 0.3 * sin(3 * x))',
+        description: 'Waveform: sine, square, sawtooth, triangle, pulse (as wide as duty), noise (white, no pitch; noise pink is softer), harmonics 1 0.5 0.33 (strengths, the fundamental first), or shape <formula of x> (one cycle, x from 0 to 2 pi: shape sin(x) + 0.3 * sin(3 * x))',
         ui: { control: 'select' },
         allowCustom: true, // harmonics and shape lines
         validate: waveRule
@@ -284,6 +284,14 @@ const COMPONENT_SCHEMAS = {
         acceptsComponents: ['lowpass', 'highpass', 'bandpass', 'notch'],
         default: undefined,
         description: 'A filter of its own: each note gets one, so an envelope on its frequency sweeps every key press'
+      },
+      // Hard sync to another oscillator (the synth engine plays it). No
+      // template line, and not shown until written.
+      sync: {
+        type: AttributeType.COMPONENT_REF,
+        acceptsComponents: ['oscillator'],
+        default: undefined,
+        description: 'Hard sync: this oscillator starts its cycle again each time the named oscillator does, so it sounds at that one\'s pitch with its own as a bright formant (sweep its pitch for the classic sync sound)'
       },
       // Effects of its own, after its filter, in the order they are heard.
       // Inherits nothing: an oscillator without the line has none.
@@ -828,7 +836,7 @@ const COMPONENT_SCHEMAS = {
 // keys play it faster or slower, so its pitch and length move together, as
 // tape does. Stored with the oscillators, so it sounds wherever they do.
 const SAMPLE_NOTE = /^[a-g][#b]?-?\d$/i;
-const { wave: _wave, ...OSCILLATOR_LINES } = COMPONENT_SCHEMAS.oscillator.attributes;
+const { wave: _wave, sync: _sync, ...OSCILLATOR_LINES } = COMPONENT_SCHEMAS.oscillator.attributes;
 COMPONENT_SCHEMAS.sample = {
   role: ComponentRole.SOURCE,
   description: 'A sound file played as an instrument: drop a file on the page to add one',
@@ -1507,6 +1515,21 @@ for (const schema of [...Object.values(COMPONENT_SCHEMAS), ...Object.values(TRIG
 }
 
 /**
+ * Oscillators driving oscillators: an oscillator's pitch (or detune) takes
+ * another oscillator by name, at audio rate, which is FM; its volume takes
+ * one as ring modulation (src/engine/synth-patch.js, dsp/src/synth/audio.rs).
+ * A sample counts as an oscillator here. Only these three numbers take them.
+ */
+const OSCILLATOR_SOURCES = ['oscillator', 'sample'];
+for (const name of ['pitch', 'detune', 'volume']) {
+  const attr = COMPONENT_SCHEMAS.oscillator.attributes[name];
+  attr.acceptsModulation = [...MODULATION_SOURCES, ...OSCILLATOR_SOURCES];
+  attr.modulationNote = name === 'volume'
+    ? 'an oscillator here is ring modulation (amount 1, the default, multiplies the two; less keeps some of this one: AM)'
+    : 'an oscillator here is FM (the amount is the index: 1 mellow, 5 bright; itself is feedback)';
+}
+
+/**
  * A variable takes a modulation line too: it acts as if it were written
  * under every attribute that uses the variable (each in its own unit)
  */
@@ -1659,5 +1682,5 @@ function initializeChordValues() {
 export {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
   SECTION_COLORS, IDENTIFIER, identifierRule,
-  MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
+  MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, OSCILLATOR_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
 };

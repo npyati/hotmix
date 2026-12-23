@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS,
-  SchemaUtils, initializeChordValues, modulationHelp, MODULATION_SOURCES,
+  SchemaUtils, initializeChordValues, modulationHelp, MODULATION_SOURCES, OSCILLATOR_SOURCES,
 } from '../src/dsl/schemas.js';
 import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
@@ -72,7 +72,9 @@ describe('The rule: every number takes a modulation line', () => {
           expect(attr.acceptsModulation, `${type}.${name}`).toBeUndefined();
           continue;
         }
-        expect(attr.acceptsModulation, `${type}.${name}`).toEqual(MODULATION_SOURCES);
+        // (an oscillator's pitch, detune and volume take oscillators too: FM and ring)
+        const drivable = (type === 'oscillator' || type === 'sample') && ['pitch', 'detune', 'volume'].includes(name);
+        expect(attr.acceptsModulation, `${type}.${name}`).toEqual(drivable ? [...MODULATION_SOURCES, ...OSCILLATOR_SOURCES] : MODULATION_SOURCES);
         expect(['absolute', 'cents', 'percentage', 'frequency', 'steps']).toContain(attr.modulationUnit);
         expect(['live', 'note']).toContain(attr.modulationTiming);
         expect(modulationHelp(attr)).not.toBe('');

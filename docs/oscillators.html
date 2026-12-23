@@ -23,7 +23,7 @@ oscillator lead
 </pre>
 
   <h2 id="waves">Four waves</h2>
-  <p><code>wave</code> sets the shape of the sound. There are four ready-made waves, a <a href="#pulse">pulse</a>, and waves of your own from <a href="#harmonics">harmonics</a> or a <a href="#shape">formula</a>.</p>
+  <p><code>wave</code> sets the shape of the sound. There are four ready-made waves, a <a href="#pulse">pulse</a>, <a href="#noise">noise</a>, and waves of your own from <a href="#harmonics">harmonics</a> or a <a href="#shape">formula</a>.</p>
   <ul>
     <li><code>sine</code> is pure and soft, like a whistle. It is the default.</li>
     <li><code>triangle</code> is a little brighter, like a flute.</li>
@@ -73,6 +73,81 @@ oscillator hollow
   wave shape abs(sin(x)) - 0.5
   volume 30
 </pre>
+
+  <h2 id="noise">Noise</h2>
+  <p><code>wave noise</code> is white noise: a hiss with no pitch, which takes an envelope, a filter and modulation like any other oscillator. <code>wave noise pink</code> is softer in the highs. A short burst through a filter is a hi-hat or a snare; a little under a saw adds breath.</p>
+
+  <pre class="hotmix">
+oscillator hat
+  wave noise
+  volume 40
+  attack 0
+  decay 60
+  sustain 0
+  release 60
+  filter bright
+
+highpass bright
+  frequency 7000
+</pre>
+
+  <h2 id="fm">Oscillators that drive each other: FM, ring and sync</h2>
+  <p>An oscillator can move another at audio rate. Name it in a <code>modulation</code> line, as you would an lfo:</p>
+  <ul>
+    <li>Under <code>pitch</code> (or <code>detune</code>) it is <strong>FM</strong>: it pushes the other's cycle back and forth, which adds overtones. The amount is the index: <code>* 1</code> is mellow, <code>* 5</code> bright, past 10 clangorous. Pitch the modulator a whole number of times above the carrier (<code>pitch 1200</code> is twice, <code>1902</code> three times) for a tuned sound, in between for bells.</li>
+    <li>Under <code>volume</code> it is <strong>ring modulation</strong>: the two multiplied, which sounds at their sum and difference. Less than 1 keeps some of the carrier itself, which is AM.</li>
+    <li><code>sync</code> and another oscillator's name is <strong>hard sync</strong>: this one starts its cycle again each time that one does, so it sounds at that one's pitch, with its own heard as a bright edge. Sweep its pitch for the classic sync lead.</li>
+  </ul>
+  <p>An oscillator that only drives another can be silent with <code>volume 0</code>; it drives as hard as ever. It takes its own envelope, so the brightness can fall as the note does. An oscillator can drive itself (feedback, which turns a sine towards a saw), and two can drive each other.</p>
+
+  <pre class="hotmix">
+oscillator bell
+  wave sine
+  volume 60
+  pitch 0
+    modulation strike * 4
+
+oscillator strike
+  wave sine
+  volume 0
+  pitch 1655
+  attack 0
+  decay 900
+  sustain 0
+</pre>
+
+  <pre class="hotmix">
+oscillator lead
+  wave sawtooth
+  volume 40
+  sync base
+  pitch 700
+    modulation sweep
+
+oscillator base
+  wave sine
+  volume 0
+
+envelope sweep
+  attack 0
+  decay 600
+  sustain 20
+  depth 1200
+</pre>
+
+  <p>These play in the synth engine, the default. A note the browser's own nodes play (the <em>new</em> or <em>classic</em> engine, or a sound the synth can't play yet, such as a <code>harmonics</code> wave) plays without them.</p>
+
+  <h2 id="dx7">Opening a DX7 patch</h2>
+  <p><em>Open DX7 Patch…</em> in the commands, or dropping a <code>.syx</code> file on the page, opens a DX7 voice as a document: one voice, or from a bank of 32 the one you pick. Dexed and the M-VAVE FM-1 save their patches this way. Each of the six operators becomes an oscillator named <code>op1</code> to <code>op6</code>: the carriers sound, and the modulators sit at <code>volume 0</code> and drive the carriers' pitch, as the voice's algorithm wires them.</p>
+  <p>It is an approximation, close enough to recognise the sound and a start for your own:</p>
+  <ul>
+    <li>Frequency ratios become <code>pitch</code> in cents above the note; a fixed frequency is cents from c4 with <code>modulation key * -12</code> taking the keyboard back out. Detune is a cent a step, and transpose moves every operator.</li>
+    <li>Each operator's four-rate, four-level envelope becomes attack, decay, sustain and release. The DX7's envelopes move in decibels and HOT MIX's in level, so a long fall is made somewhat shorter to sound about as long.</li>
+    <li>Output levels (0.75 dB a step) become a carrier's volume, the carriers sharing it, and a modulator's FM amount: 4π (about 12.6) at level 99, as the DX7's deepest. Feedback is the operator driving itself (π at feedback 7, more at a full level); algorithms 4 and 6, whose feedback runs round a loop, keep their loop.</li>
+    <li>A modulator's velocity sensitivity drives it harder the harder you play (<code>modulation velocity</code> under its volume). Carriers follow HOT MIX's own velocity.</li>
+    <li>The lfo becomes <code>vibrato</code> (or <code>wander</code>, a <code>noise</code>, for sample and hold) on every operator's pitch, and on the volume of operators with amplitude modulation.</li>
+    <li>Left out: keyboard level and rate scaling, the pitch envelope, the lfo's delay and key sync, and the DX7's own way of starting an envelope again on each note.</li>
+  </ul>
 
   <h2 id="stacking">Stacking oscillators</h2>
   <p>Add more oscillators and they all play together. Two saws a few cents apart beat against each other and sound wide. That is <code>detune</code>, in cents (a hundredth of a semitone).</p>

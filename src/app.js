@@ -33,6 +33,7 @@ import { buildCommands, setupPalette, openPalette, askInPalette, chooseInPalette
 import { setInstrumentStatus, flashStatus, holdStatus, clearHeldStatus, formatElapsed } from './ui/status.js';
 import { recordingExtension, encodeWav, startPcmCapture, downloadBlob, recordingStem } from './recording.js';
 import { MIX_FILE_EXTENSION, OLD_FILE_EXTENSION, fileNameFor, nameFromFileName, readInstrumentFile } from './instrument-file.js';
+import { isSysexFile, readSysex, voiceToDocument } from './dx7.js';
 import { formatDocumentCommand } from './editor/format.js';
 import { hotmixDiagnostics } from './editor/diagnostics.js';
 import { changeFontSize, changeLineHeight } from './editor/appearance.js';
@@ -1593,6 +1594,11 @@ function saveToFile(view) {
 
 async function openFile(file) {
   if (!editorView || !file) return;
+  const first = new Uint8Array(await file.slice(0, 1).arrayBuffer())[0];
+  if (isSysexFile(file.name, first)) {
+    openDx7File(file);
+    return;
+  }
   const result = await readInstrumentFile(file);
   if (result.error) {
     flashStatus(result.error, 4000);
@@ -1603,12 +1609,39 @@ async function openFile(file) {
   showInstrumentName();
 }
 
-function chooseFile() {
+function chooseFile(accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain,.syx`) {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.accept = accept;
   input.addEventListener('change', () => openFile(input.files?.[0]));
   input.click();
+}
+
+// A DX7 patch (.syx, src/dx7.js): one voice opens as a document; from a
+// bank of 32, the palette asks which
+async function openDx7File(file) {
+  const read = file.size > 64 * 1024
+    ? { error: 'too big to be a DX7 patch' }
+    : readSysex(new Uint8Array(await file.arrayBuffer()));
+  if (read.error) {
+    flashStatus(`${file.name}: ${read.error}`, 4000);
+    return;
+  }
+  const open = (voice) => {
+    const text = voiceToDocument(voice, { source: file.name });
+    switchTo(editorView, null, text, { opened: `the DX7 voice "${voice.name || file.name}"` });
+    fileName = voice.name || nameFromFileName(file.name);
+    showInstrumentName();
+  };
+  if (read.voices.length === 1) {
+    open(read.voices[0]);
+    return;
+  }
+  chooseInPalette(`Open which voice of ${file.name}?`, read.voices.map((voice, i) => ({
+    name: `${i + 1}. ${voice.name || 'untitled'}`,
+    description: `DX7 algorithm ${voice.algorithm}`,
+    run: () => open(voice),
+  })));
 }
 
 // Drop a file anywhere on the page to open it (capture: the editor would
@@ -1666,6 +1699,11 @@ function libraryCommands() {
       name: 'Open File…',
       description: `Open a ${MIX_FILE_EXTENSION} file (or drop one on the page; drop a sound file to add it as a sample)`,
       run: () => chooseFile(),
+    },
+    {
+      name: 'Open DX7 Patch…',
+      description: 'Open a DX7 voice or bank (.syx, as Dexed and the FM-1 save them) as oscillators driving each other (or drop one on the page)',
+      run: () => chooseFile('.syx'),
     },
     ...PRESETS.map(preset => ({
       name: `Open Starter: ${preset.name}`,

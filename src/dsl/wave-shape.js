@@ -4,6 +4,8 @@
  *   wave pulse                          a pulse, as wide as `duty` (50: a square)
  *   wave harmonics 1 0.5 0.33           harmonic strengths, the fundamental first
  *   wave shape sin(x) + 0.3 * sin(3 * x)  one cycle as a formula of x, 0 to 2 pi
+ *   wave noise                          white noise, which has no pitch
+ *   wave noise pink                     pink noise: softer highs
  *
  * Each becomes the harmonics of one cycle (Fourier coefficients), which a
  * browser oscillator plays band-limited (createPeriodicWave). Plain data
@@ -12,6 +14,8 @@
 import { ExpressionEvaluator } from './expression.js';
 
 export const PLAIN_WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
+/** `wave noise` is white unless it says pink */
+export const NOISE_COLORS = ['white', 'pink'];
 
 /** Points sampled over one cycle of a shape, and the harmonics kept */
 export const SHAPE_POINTS = 2048;
@@ -35,6 +39,12 @@ export function readWave(value) {
   if (PLAIN_WAVES.includes(text)) return { kind: 'plain', type: text };
   if (text === 'pulse') return { kind: 'pulse' };
   const [word, ...rest] = text.split(/\s+/);
+  if (word === 'noise') {
+    if (rest.length > 1 || (rest.length && !NOISE_COLORS.includes(rest[0]))) {
+      return { error: `noise, or noise ${NOISE_COLORS.join(' or noise ')}` };
+    }
+    return { kind: 'noise', color: rest[0] || 'white' };
+  }
   if (word === 'harmonics') {
     if (!rest.length) return { error: 'harmonic strengths after "harmonics", the fundamental first (harmonics 1 0.5 0.33)' };
     if (rest.length > MAX_HARMONICS) return { error: `at most ${MAX_HARMONICS} harmonic strengths` };
@@ -52,7 +62,7 @@ export function readWave(value) {
     if (others.length) return { error: `a formula of x alone (sin, cos, abs, pow and pi can be used), not "${others[0]}"` };
     return { kind: 'shape', formula };
   }
-  return { error: `${PLAIN_WAVES.join(', ')}, pulse, harmonics <strengths> or shape <formula of x>` };
+  return { error: `${PLAIN_WAVES.join(', ')}, pulse, noise, harmonics <strengths> or shape <formula of x>` };
 }
 
 /** For the schema: null when the value is fine, else what was expected */
