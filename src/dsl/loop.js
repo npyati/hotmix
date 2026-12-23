@@ -1,5 +1,6 @@
 import { CHORD_DEFINITIONS } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
+import { patternEvents } from './pattern.js';
 import { parseOutput } from './output.js';
 
 export const MAX_LOOP_STEPS = 1024;
@@ -15,7 +16,7 @@ function phrase(name, line, step = 1/8) {
 const code = line => line.replace(/(?:^|\s)#.*/, '').trim();
 
 /** Read one block, keeping its score separate from the instrument store. */
-export function parseLoop(lines, index, getIndent, { errors, sourceMap }) {
+export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns = new Map() }) {
   const header = code(lines[index]);
   const name = header.slice(4).trim();
   const line = index + 1;
@@ -40,7 +41,7 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap }) {
   }
 
   if (!rows.some(row => row.attribute === 'track')) {
-    readEvents(loop, rows, error, 'loop');
+    readEvents(loop, rows, error, 'loop', patterns);
     return loop;
   }
 
@@ -58,7 +59,7 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap }) {
       continue;
     }
     if (row.attribute !== 'track') {
-      if (['phrase', 'note', 'rest', 'chord', 'volume', 'instrument', 'output', 'quantize', 'length', 'send', 'into'].includes(row.attribute)) {
+      if (['phrase', 'note', 'rest', 'chord', 'volume', 'instrument', 'output', 'quantize', 'length', 'send', 'into', 'pattern'].includes(row.attribute)) {
         error(row.line, `Indent "${row.attribute}" inside a track.`);
       } else {
         error(row.line, 'Start a part with a track name, e.g. "track bass".');
@@ -83,21 +84,27 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap }) {
       body.push(child);
       track.endLine = child.line;
     }
-    readTrack(track, body, error, sourceMap);
+    readTrack(track, body, error, sourceMap, patterns);
     loop.tracks.push(track);
   }
   return loop;
 }
 
-function readTrack(track, rows, error, sourceMap) {
-  if (!rows.some(row => row.attribute === 'phrase')) return readEvents(track, rows, error, 'track');
+// A track's own settings, read before its phrases
+const TRACK_SETTINGS = ['step', 'volume', 'instrument', 'output', 'quantize', 'send', 'into'];
+
+function readTrack(track, rows, error, sourceMap, patterns) {
+  if (!rows.some(row => row.attribute === 'phrase')) return readEvents(track, rows, error, 'track', patterns);
 
   // Settings belong to the track. Resolve them once so even a step written
   // after the last phrase applies to every phrase on this track.
   const level = rows[0].indent;
-  const settings = [];
   const names = new Set();
   track.phrases = [];
+  // The track's own settings first: a pattern in a phrase is laid out on
+  // the track's step
+  const settings = rows.filter(row => row.indent === level && TRACK_SETTINGS.includes(row.attribute));
+  readEvents(track, settings, error, 'track');
   let i = 0;
   while (i < rows.length) {
     const row = rows[i++];
@@ -115,18 +122,17 @@ function readTrack(track, rows, error, sourceMap) {
         sourceMap.get(child.line).phrase = name;
         body.push(child);
       }
-      const part = { name, line: row.line, endLine: body.at(-1)?.line ?? row.line, length: 0, events: [] };
-      readEvents(part, body, error, 'phrase');
+      const part = { name, line: row.line, endLine: body.at(-1)?.line ?? row.line, length: 0, events: [], step: track.step };
+      readEvents(part, body, error, 'phrase', patterns);
       track.phrases.push(part);
-    } else if (['step', 'volume', 'instrument', 'output', 'quantize', 'send', 'into'].includes(row.attribute)) {
-      settings.push(row);
+    } else if (TRACK_SETTINGS.includes(row.attribute)) {
+      // (read above)
     } else if (row.attribute === 'length') {
       error(row.line, 'Set the length inside each phrase.');
     } else {
       error(row.line, 'Put all notes and rests inside a phrase when using named phrases.');
     }
   }
-  readEvents(track, settings, error, 'track');
   for (const part of track.phrases) {
     part.step = track.step;
     if (part.lengthBars) {
@@ -164,7 +170,7 @@ function noteOptions(words) {
   return options;
 }
 
-function readEvents(part, rows, error, kind) {
+function readEvents(part, rows, error, kind, patterns = new Map()) {
   // Notes without "at" follow one another from the cursor. A note with "at"
   // starts on its own step and leaves the cursor where it was, so notes can
   // overlap. The part lasts until its last note ends, or its "length".
@@ -314,6 +320,33 @@ function readEvents(part, rows, error, kind) {
         part.lengthBars = match[2]?.startsWith('bar') ? Number(match[1]) : null;
         part.length = Number(match[1]);
       }
+    } else if (attribute === 'pattern') {
+      // `pattern acid acid fill`: the patterns' steps in a row, from here
+      const names = text.split(/\s+/).slice(1);
+      if (!names.length) error(line, 'Name the patterns to play, e.g. "pattern acid" or "pattern acid acid fill".');
+      for (const name of names) {
+        const pattern = patterns.get(name);
+        if (!pattern) {
+          error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}".`);
+          continue;
+        }
+        // A part with no step of its own and nothing in it yet takes the
+        // pattern's; otherwise the pattern's steps are laid on the part's
+        if (kind !== 'phrase' && part.stepLine === null && !part.events.length && cursor === 0) part.step = pattern.step;
+        const scale = pattern.step / part.step;
+        const span = pattern.steps * scale;
+        if (cursor + span > MAX_LOOP_STEPS) {
+          error(line, `Shorten this ${kind} to at most ${MAX_LOOP_STEPS} steps.`);
+          break;
+        }
+        for (const event of patternEvents(pattern, cursor, scale)) {
+          part.events.push(event);
+          end = Math.max(end, event.start + event.duration);
+        }
+        cursor += span;
+        end = Math.max(end, cursor);
+        if (lengthLine === null) part.length = Math.ceil(Math.max(end, cursor) - 1e-9);
+      }
     } else if (attribute === 'rest') {
       const match = /^rest(?:\s+for\s+(\S+))?$/.exec(text);
       if (match) add(line, { midi: null, pitch: null }, null, match[1]);
@@ -337,8 +370,8 @@ function readEvents(part, rows, error, kind) {
     } else if (kind === 'phrase') {
       error(line, 'Write a note or rest inside a phrase. Indent chord changes under a note.');
     } else {
-      error(line, kind === 'track' ? 'Expected instrument, output, step, volume, quantize, length, send, into, note or rest. Indent chord changes under a note.'
-        : 'Expected step, quantize, length, track, note or rest. Indent chord changes under a note.');
+      error(line, kind === 'track' ? 'Expected instrument, output, step, volume, quantize, length, send, into, note, rest or pattern. Indent chord changes under a note.'
+        : 'Expected step, quantize, length, track, note, rest or pattern. Indent chord changes under a note.');
     }
   }
   // A "length" in bars is counted once the step is known; notes past the
@@ -350,7 +383,7 @@ function readEvents(part, rows, error, kind) {
       part.length = MAX_LOOP_STEPS;
     }
     // A phrase's bars wait for its track's step; readTrack checks those.
-    if (!part.lengthBars || part.step) checkEnd(part, error, kind);
+    if (!part.lengthBars || kind !== 'phrase') checkEnd(part, error, kind);
   }
 }
 

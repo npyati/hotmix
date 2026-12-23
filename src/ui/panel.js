@@ -7,6 +7,7 @@ import { variableSliderRange } from './write-back.js';
 import { envelopeShape } from './envelope-shape.js';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables, isInherited, inheritedValue, shownAttributes, foldLabel } from './panel-layout.js';
 import { swatchFor } from './section-colors.js';
+import { renderStepRow } from './step-row.js';
 import { waveIcon } from './icons.js';
 /**
  * ============================================================================
@@ -141,6 +142,17 @@ class UIGenerator {
   }
 
   _renderFocused(container, context) {
+    if (context.type === 'pattern') {
+      // A pattern shows as its row of steps (step-row.js)
+      const pattern = this.store.patterns?.get(context.name);
+      if (pattern) {
+        container.appendChild(renderStepRow(pattern, {
+          onStep: (cell) => window.dispatchEvent(new CustomEvent('hotmix:pattern-step', { detail: { pattern: pattern.name, cell } })),
+          playing: () => window.hotmixPlayingLines?.() ?? new Set(),
+        }));
+      }
+      return;
+    }
     if (context.type === 'component') {
       // Find the component
       const component = this.store.getComponent(context.name);
@@ -963,7 +975,7 @@ class UIGenerator {
       return container;
     }
 
-    if (attrSchema.withValue || attrSchema.needsChoices) {
+    if (attrSchema.withValue || attrSchema.needsChoices || attrSchema.tapAction) {
       // A tap's action (`cycles pattern`, `sets pattern updown`): written
       // in the text; the panel shows what it does
       control = named(document.createElement('span'));

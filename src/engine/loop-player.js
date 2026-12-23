@@ -84,17 +84,59 @@ function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'clo
       tone.end = start + duration;
       current.set(midi, tone);
     }
-    attacks.push({ start, root: event.midi, notes, velocity: noteVelocity(event, loop) });
+    const attack = { start, root: event.midi, notes, velocity: noteVelocity(event, loop) };
+    // A pattern step (src/dsl/pattern.js): how often it plays, its own
+    // values, and a slide into the next step
+    if (event.chance != null) attack.chance = event.chance / 100;
+    if (event.hit?.lock) attack.lock = event.hit.lock;
+    if (event.slide) attack.slide = (event.glide ?? 60) / 1000;
+    attacks.push(attack);
     held = current;
     previous = event;
   }
   // Rendering walks attacks in time order; notes placed with "at" or
   // nudged by "late" can be written out of order.
   attacks.sort((a, b) => a.start - b.start);
+  slides(attacks, loop.length);
   // Ignore changes to comments, source line numbers and other editor metadata.
   const velocity = velocityOf(loop);
   const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, loop.into, loop.sends?.map(s => [s.name, s.amount]), shape, attacks]);
-  return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key };
+  const seed = Math.floor(Math.random() * 4294967296);
+  return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key, seed };
+}
+
+/**
+ * A step that slides (a 303's slide) holds its notes into the next step,
+ * and they glide to its pitches there instead of that step starting
+ * again. Tones pair up in order; a chord of another size starts afresh.
+ * The last step slides into the first of the next repeat.
+ */
+function slides(attacks, length) {
+  attacks.forEach((attack, i) => {
+    if (!attack.slide || !attack.notes.length) return;
+    const wraps = i === attacks.length - 1;
+    const next = wraps ? attacks[0] : attacks[i + 1];
+    if (!next || next === attack || next.notes.length !== attack.notes.length) return;
+    const at = wraps ? next.start + length : next.start;
+    if (at <= attack.start) return;
+    attack.notes.forEach((tone, k) => {
+      const into = next.notes[k];
+      tone.glides = [...(tone.glides ?? []), { at, midi: into.midi, time: attack.slide }];
+      tone.end = Math.max(tone.end, at + (into.end - next.start));
+      // A slide into a slide keeps going
+      if (into.glides) tone.glides.push(...into.glides.map(g => ({ ...g, at: g.at + (at - next.start) })));
+    });
+    next.slidInto = wraps ? 'repeat' : 'always';
+    next.slidFrom = i;
+  });
+}
+
+/** A step with a chance plays when this roll, the same for a cycle, comes under it */
+function roll(seed, cycle, index) {
+  let h = (seed ^ Math.imul(cycle + 1, 0x9e3779b1) ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 // The phrase owns its notes. The enclosing track owns its sound, level and
@@ -212,14 +254,16 @@ export class LoopPlayer {
     return { loop, step, event, tempo };
   }
 
-  start(loop, tempo = 100, origin = this.clock.currentTime, spans = null) {
+  start(loop, tempo = 100, origin = this.clock.currentTime, spans = null, from = null) {
     this.stop();
     if (!loop?.length && !(spans && loop?.phrases)) return;
     this.engine._resumeIfNeeded(); // The first event may be a rest.
     this._spans = spans;
     this._spanIndex = 0;
+    // Started partway in (a jump to a song row): nothing before `from`
+    this._floor = from;
     this._current = compile(loop, tempo, origin, this.engine, spans);
-    this._fill(origin);
+    this._fill(from ?? origin);
   }
 
   nextWrap(now = this.clock.currentTime) {
@@ -287,6 +331,7 @@ export class LoopPlayer {
     if (this._wake) this.transport.cancel(this._wake);
     this._wake = this._current = this._next = null;
     this._spans = null;
+    this._floor = null;
     if (letRing) this._voices.clear();
     else this._silence(this._voices);
     this.stopAudition();
@@ -324,7 +369,7 @@ export class LoopPlayer {
     }
   }
 
-  _sound(ids, root, midi, when, end, velocity, patch, output = null) {
+  _sound(ids, root, midi, when, end, velocity, patch, output = null, { lock = null, glides = null } = {}) {
     if (!velocity) return;
     // `output midi`: the note goes to the device; without synth, only there
     if (output?.midi) this.engine.midiOut?.note(ids, output, midi, velocity, when, end);
@@ -332,8 +377,12 @@ export class LoopPlayer {
     const name = midiToNoteName(root);
     for (const playGroup of this.engine._playGroups(name, null, patch)) {
       const id = this.engine.voiceOn(name, midiToFrequency(midi), {
-        when, velocity, patch, playGroup, isSynthetic: (midi - root) % 12 !== 0,
+        when, velocity, patch, playGroup, isSynthetic: (midi - root) % 12 !== 0, lock,
       });
+      // A slide: the same note glides to the next step's pitch
+      for (const glide of glides ?? []) {
+        this.engine.voices.get(id)?.glideTo(midiToFrequency(glide.midi), glide.when, glide.time);
+      }
       this.engine.voiceOff(id, { when: end });
       ids.add(id);
     }
@@ -367,6 +416,7 @@ export class LoopPlayer {
       }
     }
     from ??= Math.max(scheduled, now - 0.003);
+    if (this._floor != null) from = Math.max(from, this._floor);
     const boundary = this._next?.origin ?? Infinity;
     this._render(this._current, from, Math.min(boundary, this._until), restore);
     if (boundary < this._until - EPSILON) {
@@ -399,20 +449,31 @@ export class LoopPlayer {
   }
 
   _renderNotes(plan, from, until, restore, exit = Infinity) {
-    const { attacks, origin, seconds, period, patch, output } = plan;
+    const { attacks, origin, seconds, period, patch, output, seed = 0 } = plan;
     // Jump over a stalled tab's missed cycles. Derive every timestamp from
     // the same origin so neither stalls nor rounding can shift the grid.
     for (let cycle = Math.max(0, cycleAt(plan, from)); ; cycle++) {
       const at = origin + cycle * period;
       if (at >= until - EPSILON) return;
-      for (const attack of attacks) {
+      for (const [index, attack] of attacks.entries()) {
         const when = at + attack.start * seconds;
         if (!restore && when < from - EPSILON) continue;
         if (when >= until - EPSILON) return;
-        for (const { midi, end } of attack.notes) {
+        // A step slid into is already sounding, as the step before it
+        if (attack.slidInto === 'always' || (attack.slidInto === 'repeat' && cycle > 0)) {
+          // (unless that step's chance kept it silent this time)
+          const slider = attacks[attack.slidFrom];
+          const its = attack.slidInto === 'repeat' ? cycle - 1 : cycle;
+          if (slider.chance == null || roll(seed, its, attack.slidFrom) < slider.chance) continue;
+        }
+        if (attack.chance != null && roll(seed, cycle, index) >= attack.chance) continue;
+        for (const { midi, end, glides } of attack.notes) {
           const release = Math.min(at + end * seconds, exit);
           if (release > from + EPSILON) {
-            this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch, output);
+            this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch, output, {
+              lock: attack.lock ?? null,
+              glides: glides?.filter(g => at + g.at * seconds < release).map(g => ({ ...g, when: at + g.at * seconds })),
+            });
           }
         }
       }

@@ -24,6 +24,7 @@ export const PAGES = [
   { group: 'guide', file: 'tempo.html', title: 'Tempo' },
   { group: 'guide', file: 'loops.html', title: 'Loops and tracks' },
   { group: 'guide', file: 'songs.html', title: 'Songs, phrases and instruments' },
+  { group: 'guide', file: 'patterns.html', title: 'Patterns and scenes' },
 
   { group: 'playing', file: 'keyboard.html', title: 'The computer keyboard' },
   { group: 'playing', file: 'midi.html', title: 'MIDI and controllers' },

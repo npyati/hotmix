@@ -18,6 +18,7 @@ import { encodePatch, encodeOverrides, controlIndex, SYNTH_MAX_PATCHES, SYNTH_MA
 import { findSample, sliceOf } from './samples.js';
 import { buildPatch } from './synth-patch.js';
 import { SynthVoice } from './synth-voice.js';
+import { lockedStore } from './locks.js';
 import { workletTransport } from './synth-transport.js';
 
 export { workletTransport };
@@ -113,7 +114,9 @@ export class SynthHost {
       const own = (s) => Object.keys(store.getTriggerScopedComponents?.(s) || {}).length > 0;
       if (own(noteScope) || own(noteScope.replace(/-?\d+$/, ''))) scope = noteScope;
     }
-    return `${scope}|${part}|${playGroup}`;
+    // A pattern step's own values are a sound of their own
+    const lock = store?.lock?.key ? `|${store.lock.key}` : '';
+    return `${scope}|${part}|${playGroup}${lock}`;
   }
 
   /**
@@ -195,7 +198,7 @@ export class SynthHost {
       // An instrument's notes keep the store they were made from while the
       // document no longer defines it (as voice.js does)
       const keep = note.instrumentScope && !store.components?.triggers?.[note.instrumentScope];
-      if (!keep) note.store = store;
+      if (!keep) note.store = note.store?.lock ? lockedStore(store, note.store.lock) : store;
       const built = buildPatch(note);
       if (built) this._sendPatch(entry, encodePatch(this._withSamples(built.patch)));
     }

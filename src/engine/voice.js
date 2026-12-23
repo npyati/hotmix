@@ -19,6 +19,7 @@
  */
 import { resolveAttr, resolveNumeric, reachScope } from './resolve.js';
 import { EnvelopeTracker, scheduleADS, cancelAndHold } from './envelopes.js';
+import { lockedStore } from './locks.js';
 import { createModulatorFor, createProcessor, currentComponent, noteInfo, noteValue, ringsOut, roleOf } from './component-factory.js';
 import { modulationRefs, amountOf, controlValue } from './modulation.js';
 import { smoothSet } from './param.js';
@@ -589,7 +590,12 @@ export class Voice {
     if (this._hardStopped || this.ctx.currentTime >= this.releaseAt) return;
     // An instrument voice keeps the store it was made from; while its
     // instrument is still defined, it follows the new one
-    if (store !== this.store && this.instrumentScope && store.components.triggers[this.instrumentScope]) {
+    if (store !== this.store && this.store.lock) {
+      // A pattern step's note keeps its own values as the rest follows
+      if (!this.instrumentScope || store.components.triggers[this.instrumentScope]) {
+        Object.assign(this.store, lockedStore(store, this.store.lock));
+      }
+    } else if (store !== this.store && this.instrumentScope && store.components.triggers[this.instrumentScope]) {
       Object.assign(this.store, store);
     }
     for (const { copies, offsetOf, panOf, levelGain, detuneOf, levelOf, pulse } of this._liveOscs) {

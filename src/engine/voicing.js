@@ -157,6 +157,32 @@ function slotOf(interval) {
  * (the seventh, the ninth). Between chords of the same size the one
  * pressed last wins. `chords` are interval lists in the order pressed.
  */
+// What a pad's `adds` puts on the chord held, in semitones above the root
+const ADDED = { 6: 9, 7: 10, maj7: 11, 9: 14, b9: 13, '#9': 15, 11: 17, '#11': 18, 13: 21 };
+
+/**
+ * A chord with tones added by a held pad (Nick, CL-62): `adds 7 9` puts a
+ * seventh and a ninth on the chord held; a seventh already there (major7)
+ * stays as it is; sus2 and sus4 take the third away for the second or
+ * fourth. Returns new sorted intervals.
+ */
+export function addTones(intervals, adds) {
+  let tones = [...intervals];
+  for (const word of adds) {
+    if (word === 'sus2' || word === 'sus4') {
+      tones = tones.filter(x => ![3, 4].includes(((x % 12) + 12) % 12));
+      tones.push(word === 'sus2' ? 2 : 5);
+      continue;
+    }
+    const interval = ADDED[word];
+    if (interval === undefined) continue;
+    // A seventh of either kind is one seventh
+    if ((word === '7' || word === 'maj7') && tones.some(x => [10, 11].includes(((x % 12) + 12) % 12))) continue;
+    tones.push(interval);
+  }
+  return [...new Set(tones)].sort((a, b) => a - b);
+}
+
 export function combineChords(chords) {
   const ranked = chords
     .map((intervals, order) => ({ intervals, order }))

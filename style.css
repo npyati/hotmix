@@ -2280,3 +2280,48 @@ body {
 :root[data-layout="player"] .keyboard-strip,
 :root[data-layout="player"] .mode-bar,
 :root[data-layout="player"] .hear-strip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* A pattern's row of steps (src/ui/step-row.js): flat cells on a rule,
+   a heavier rule on each beat, the sounding step filled */
+.pattern-card .pattern-meta {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.step-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  max-width: 640px;
+  border-top: 1px solid var(--border);
+}
+.step-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.step-cell.beat { border-left-color: var(--border-strong); border-left-width: 2px; }
+.step-cell .step-number { font-size: var(--text-xs); }
+.step-cell .step-note { color: var(--text); font-weight: 500; }
+.step-cell .step-marks { color: var(--text-muted); }
+.step-cell.on { border-bottom: 3px solid var(--accent); }
+.step-cell.accent .step-note { font-weight: 700; }
+.step-cell.playing { background: var(--accent); }
+.step-cell.playing .step-note,
+.step-cell.playing .step-number,
+.step-cell.playing .step-marks { color: var(--bg-deep); }
+.step-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* A key that latches stays marked until it is pressed again */
+.key-label.latched { border-bottom: 3px solid var(--accent-warm); }

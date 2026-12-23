@@ -7,6 +7,7 @@ import { ExpressionEvaluator } from './expression.js';
 import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
+import { parsePattern, parseScene } from './pattern.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
 
@@ -322,6 +323,24 @@ class Parser {
     let look = null;
     this._scanDeclaredNames(lines);
 
+    // Patterns first: a loop's track can play one written further down
+    const patterns = new Map();
+    const scenes = new Map();
+    const blockAt = new Map(); // line index -> the pattern or scene read there
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^pattern(?:\s|$)/.test(stripComment(lines[i]))) continue;
+      const pattern = parsePattern(lines, i, this._getIndent, this.context);
+      if (patterns.has(pattern.name)) {
+        this.context.errors.push({ line: pattern.line, message: `A pattern named "${pattern.name}" already exists. Give each pattern a different name.` });
+      } else if (pattern.name) {
+        patterns.set(pattern.name, pattern);
+      }
+      blockAt.set(i, pattern);
+      i = pattern.endLine - 1;
+    }
+    this.store.patterns = patterns;
+    this.store.scenes = scenes;
+
     // PASS 1: read every line (sections, components, variables, attributes)
     for (let i = 0; i < lines.length; i++) {
       this.context.lineNumber = i + 1;
@@ -334,12 +353,27 @@ class Parser {
 
       // A loop or song is read as one block, apart from the instrument
       // store. Inside a loop, "note" is a timed event, never a note section.
+      // A pattern (read above) or a scene is a block of its own too
+      if (blockAt.has(i)) {
+        this._closeBlocks();
+        i = blockAt.get(i).endLine - 1;
+        continue;
+      }
+      if (/^scene(?:\s|$)/.test(line)) {
+        this._closeBlocks();
+        const scene = parseScene(lines, i, this._getIndent, this.context);
+        if (scenes.has(scene.name)) this.context.addError(`A scene named "${scene.name}" already exists. Give each scene a different name.`);
+        else if (scene.name) scenes.set(scene.name, scene);
+        i = scene.endLine - 1;
+        continue;
+      }
       if (/^\s*(loop|song)(?:\s|$)/.test(line)) {
         const isLoop = /^\s*loop/.test(line);
         if (isLoop && loop) this.context.addError('Only one loop is allowed. Put parallel parts in separate tracks inside it.');
         if (!isLoop && song) this.context.addError('Only one song is allowed. Put the sections in order under one song.');
         this._closeBlocks();
-        const block = (isLoop ? parseLoop : parseSong)(lines, i, this._getIndent, this.context);
+        const context = { errors: this.context.errors, sourceMap: this.context.sourceMap, patterns };
+        const block = (isLoop ? parseLoop : parseSong)(lines, i, this._getIndent, context);
         if (isLoop) loop ??= block;
         else song ??= block;
         i = block.endLine - 1;
@@ -388,6 +422,8 @@ class Parser {
     this._checkInstruments(loop);
     this._checkDevices(loop);
     if (song) attachSong(song, loop, this.context.errors);
+    this._checkPatterns(patterns, scenes);
+    this._checkTriggerActions(loop, song, scenes);
 
     // Source map: line <-> node lookups for editor features
     // (cursor->panel sync, UI->text write-back, diagnostics)
@@ -1910,6 +1946,124 @@ class Parser {
    * Every instrument needs a sound, and every track's instrument must
    * exist. Definitions may follow the score, so this runs in pass 2.
    */
+  /**
+   * What a pattern's steps and a scene set: each variable and setting
+   * must exist and the value suit it. A step's values become its lock
+   * ({ variables, settings }), read as its note starts.
+   */
+  _checkPatterns(patterns, scenes) {
+    for (const pattern of patterns.values()) {
+      for (const hit of pattern.hits) {
+        if (!hit.values.length) continue;
+        const values = hit.values.map(v => this._checkValue(v)).filter(Boolean);
+        if (!values.length) continue;
+        const lock = { variables: {}, settings: [] };
+        for (const v of values) {
+          if (v.kind === 'variable') lock.variables[v.name] = v.value;
+          else lock.settings.push({ component: v.component, attribute: v.attribute, value: v.value });
+        }
+        lock.key = `${pattern.name}:${hit.index + 1}`;
+        hit.lock = lock;
+      }
+    }
+    for (const scene of scenes.values()) {
+      scene.resolved = scene.values.map(v => this._checkValue(v)).filter(Boolean);
+    }
+  }
+
+  /** One `name value` of a step or scene, checked; null (with an error) if wrong */
+  _checkValue(v) {
+    const error = (message) => { this.context.errors.push({ line: v.line, message }); return null; };
+    if (v.kind === 'variable') {
+      const meta = this.store.getVariableMetadata(v.name);
+      if (!meta || this.store.getNameInfo(v.name)?.type !== 'variable') {
+        return error(`No variable named "${v.name}". Declare it first, e.g. "variable ${v.name} = 0 [0, 100]".`);
+      }
+      if (meta.choices?.length) {
+        const value = meta.choices.find(c => String(c) === v.text);
+        if (value === undefined) return error(`"${v.name}" is one of ${meta.choices.join(', ')}, not "${v.text}".`);
+        return { ...v, value };
+      }
+      if (!NUMBER.test(v.text)) {
+        return typeof meta.value === 'string' ? { ...v, value: v.text } : error(`Give "${v.name}" a number, not "${v.text}".`);
+      }
+      let value = parseFloat(v.text);
+      if (typeof meta.min === 'number' && typeof meta.max === 'number' && (value < meta.min || value > meta.max)) {
+        this.context.warnings.push({ line: v.line, message: `${v.name} ${v.text} is outside its range [${meta.min}, ${meta.max}]; ${value < meta.min ? meta.min : meta.max} is played` });
+        value = Math.max(meta.min, Math.min(meta.max, value));
+      }
+      return { ...v, value };
+    }
+    const component = this.store.getComponent(v.component);
+    if (!component) return error(`No component named "${v.component}".`);
+    const schema = COMPONENT_SCHEMAS[component.type]?.attributes?.[v.attribute];
+    if (!schema) {
+      const valid = Object.keys(COMPONENT_SCHEMAS[component.type]?.attributes || {}).filter(a => a !== 'color');
+      return error(`A ${component.type} has no "${v.attribute}" (it takes ${valid.join(', ')}).`);
+    }
+    if (schema.type === AttributeType.ENUM) {
+      if (!schema.values.includes(v.text) && !(schema.allowCustom && !(schema.validate && schema.validate(v.text)))) {
+        return error(`Invalid ${v.attribute} "${v.text}": use ${schema.values.join(', ')}.`);
+      }
+      return { ...v, value: v.text };
+    }
+    if (!NUMERIC_TYPES.has(schema.type) || !NUMBER.test(v.text)) {
+      return error(`Give ${v.component}.${v.attribute} a number, not "${v.text}".`);
+    }
+    const { min, max } = textRange(schema);
+    let value = parseFloat(v.text);
+    if (value < min || value > max) {
+      this.context.warnings.push({ line: v.line, message: `${v.component}.${v.attribute} ${v.text} is outside [${min}, ${max}]; ${value < min ? min : max} is played` });
+      value = Math.max(min, Math.min(max, value));
+    }
+    return { ...v, value };
+  }
+
+  /**
+   * What pads, keys and buttons start, stop, go to, recall or turn on:
+   * the names they use must be there
+   */
+  _checkTriggerActions(loop, song, scenes) {
+    const tracks = new Set([...(loop?.tracks ?? []).map(t => t.name), ...(loop?.name ? [loop.name] : [])]);
+    const rows = song?.sections ?? [];
+    for (const [line, node] of this.context.sourceMap) {
+      if (node.kind !== 'attribute' || node.owner?.kind !== 'trigger') continue;
+      const value = this.store.getTriggerAttribute(node.owner.scopeKey, node.attribute);
+      if (typeof value !== 'string') continue;
+      const error = (message) => this.context.errors.push({ line, message });
+      switch (node.attribute) {
+        case 'scene':
+          if (!scenes.has(value)) error(`No scene named "${value}". Write it at the left margin, e.g. "scene ${value}".`);
+          break;
+        case 'starts':
+        case 'stops':
+          if (value === 'on' && node.attribute === 'stops') break;
+          if (!loop) error(`"${node.attribute} ${value}" needs a loop: write one with a track named "${value}".`);
+          else if (!tracks.has(value)) error(`No track named "${value}" in the loop (it has ${[...tracks].join(', ')}).`);
+          break;
+        case 'goes': {
+          const target = value.replace(/^to\s+/, '');
+          if (!song) error('"goes to" needs a song to go to: write one under the loop.');
+          else if (!(/^\d+$/.test(target) && +target >= 1 && +target <= rows.length) && !rows.some(r => r.label === target)) {
+            error(`The song has no row "${target}": use a row's number (1 to ${rows.length}) or its name before the colon.`);
+          }
+          break;
+        }
+        case 'turns': {
+          const [name] = value.split(/\s+/);
+          const component = this.store.getComponent(name);
+          if (!component) error(`No component named "${name}" to turn on or off.`);
+          else if (SchemaUtils.getComponentSchema(component.type)?.role !== ComponentRole.PROCESSOR) {
+            error(`"${name}" isn't a filter, effect or compressor: turns switches one of those on master.`);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+
   _checkInstruments(loop) {
     const names = new Set();
     const error = (line, message) => this.context.errors.push({ line, message });
