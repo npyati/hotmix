@@ -2287,10 +2287,13 @@ body {
   color: var(--text-faint);
   font-size: var(--text-sm);
 }
+.pattern-card { grid-column: 1 / -1; flex-basis: 100%; width: 100%; box-sizing: border-box; }
 .step-row {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  max-width: 640px;
+  width: 100%;
+  max-width: 720px;
   border-top: 1px solid var(--border);
 }
 .step-cell {
@@ -2313,7 +2316,7 @@ body {
 }
 .step-cell.beat { border-left-color: var(--border-strong); border-left-width: 2px; }
 .step-cell .step-number { font-size: var(--text-xs); }
-.step-cell .step-note { color: var(--text); font-weight: 500; }
+.step-cell .step-note { color: var(--text); font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-cell .step-marks { color: var(--text-muted); }
 .step-cell.on { border-bottom: 3px solid var(--accent); }
 .step-cell.accent .step-note { font-weight: 700; }
