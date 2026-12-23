@@ -242,18 +242,13 @@ function wordOf(store, component, attr, scopeKey) {
   return value ?? COMPONENT_SCHEMAS[component.type]?.attributes?.[attr]?.unset;
 }
 
-/**
- * A held random value per step, from the shared buffer: `stepsPerSecond`
- * steps a second, starting `offsetSteps` steps in
- */
-function heldSource(ctx, buffer, stepsPerSecond, offsetSteps) {
+/** Held values from a buffer (./noise.js), `stepsPerSecond` of them a second */
+function heldSource(ctx, buffer, stepsPerSecond) {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
   source.playbackRate.value = Math.max(1e-4, stepsPerSecond) / HELD_BASE_RATE;
-  const length = buffer.length / (buffer.sampleRate || ctx.sampleRate);
-  const offset = (Math.max(0, offsetSteps) / HELD_BASE_RATE) % (length || 1);
-  return { source, offset };
+  return source;
 }
 
 function buildLfo(ctx, store, component, scopeKey, env) {
@@ -270,8 +265,7 @@ function buildLfo(ctx, store, component, scopeKey, env) {
 
   // random: a new value each cycle, held (from the shared held buffer)
   if (wave === 'random') {
-    const held = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf(), 0);
-    const source = held.source;
+    const source = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf());
     return {
       output: source,
       depthOf: () => num('depth'),
@@ -352,7 +346,7 @@ function buildNoise(ctx, store, component, scopeKey) {
 function buildRandom(ctx, store, component, scopeKey) {
   const num = reader(store, component, scopeKey);
   const rateOf = () => Math.max(0.01, num('rate'));
-  const { source } = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf(), 0);
+  const source = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf());
   return {
     output: source,
     depthOf: () => num('depth'),

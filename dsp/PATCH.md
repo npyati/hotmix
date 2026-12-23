@@ -35,6 +35,13 @@ directly.
     { kind: 'noise', rate: 2, depth: 25 },
     { kind: 'envelope', attack: 0.1, decay: 0.1, sustain: 0.5, release: 0.2, depth: 100 },
     { kind: 'velocity' }, { kind: 'key' }, { kind: 'bend' }, { kind: 'pressure' },
+    // The modulator extension (below):
+    { kind: 'random', rate: 4, depth: 10 },                   // a new value each step, held
+    { kind: 'steps', rate: 4, depth: 100, values: [0, 700, 1200] }, // rate: steps a second
+    { kind: 'control', source: 'cc74' },                      // a knob (cc0..cc127) or pad (pad1..pad64), 0..1
+    // and on any modulator: slew (seconds); on an lfo: wave 'down' or
+    // 'random', phase (cycles), free (runs freely); on an envelope: delay,
+    // hold (seconds), curve (-100..100), repeat
   ],
   routes: [
     // source: a modulator's index; target: an oscillator's detune, volume,
@@ -46,7 +53,8 @@ directly.
 ```
 
 A modulator's value is its shape times its depth, as in
-`src/engine/modulation.js`: an lfo -1..1, noise -1..1, an envelope 0..1;
+`src/engine/modulation.js`: an lfo -1..1, noise -1..1, random -1..1, steps
+value/100, an envelope 0..1, a control 0..1 (as depth 100);
 velocity (0..127 → 0..1), key ((midi − 60) / 12), bend (−1..1) and
 pressure (0..1) count as depth 100. A route adds
 `deltaFor(unit, value × amount, base)` to its target, where base is the
@@ -63,10 +71,21 @@ All numbers are 32-bit floats. Indices and enums are whole numbers.
 
 | Part | Count | Fields |
 | --- | --- | --- |
-| Header | 8 | version (1), oscillators, modulators, routes, drift, bendRange, 0, 0 |
+| Header | 8 | version (1), oscillators, modulators, routes, drift, bendRange, modulator extension (1 when it follows the routes, else 0), 0 |
 | Oscillator | 16 each | wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 pulse), octave, detune, volume, unison, spread, width, filter mode (0 lowpass, 1 highpass, 2 bandpass, 3 notch, −1 none), cutoff, resonance, attack, decay, sustain, release, field 14 (a sample: its slot + 1, 0 none; a wave: a pulse's duty in percent, 0 reads as 50), sample flags (0 a wave; 1 a sample, +2 looped) |
-| Modulator | 8 each | kind (0 lfo, 1 noise, 2 envelope, 3 velocity, 4 key, 5 bend, 6 pressure), lfo wave (as above), rate, depth, attack, decay, sustain, release |
+| Modulator | 8 each | kind (0 lfo, 1 noise, 2 envelope, 3 velocity, 4 key, 5 bend, 6 pressure, 7 random, 8 steps, 9 control), lfo wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 down, 5 random) or a control's index (cc 0..127 at its number, pad n at 127 + n), rate (steps: steps a second), depth, attack, decay, sustain, release |
 | Route | 8 each | source, target kind (0 oscillator, 1 modulator), target index, param (oscillator: 0 detune, 1 volume, 2 cutoff, 3 resonance, 6 duty; modulator: 0 rate, 1 depth), unit (0 absolute, 1 cents, 2 percentage, 3 frequency, 4 steps), amount, 0, 0 |
+
+When the header's field 6 is 1, the modulator extension follows the routes:
+
+| Part | Count | Fields |
+| --- | --- | --- |
+| Modulator extension | 8 each modulator | slew (seconds), phase (an lfo's, in cycles), retrigger (1, or 0 for an lfo that runs freely), delay, hold (an envelope's, seconds), curve (−100..100), repeat (1 on), steps (a steps modulator's number of values, 1..64) |
+| Step values | each steps modulator's, in order | its values, as written (read /100 x depth) |
+
+A steps modulator without the extension is refused. A free-running lfo's
+phase counts from the synth's clock (`synth_set_frame`); a knob or pad is
+set with `synth_set_control(index, value)`, 0..1.
 
 Limits: 8 oscillators, 8 unison copies, 16 modulators, 32 routes, 80
 notes at once. A patch past them, or with a route to a part that isn't

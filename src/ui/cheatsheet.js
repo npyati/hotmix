@@ -5,7 +5,7 @@
  */
 import { holdFocus } from './dialog.js';
 import { closeHelp } from './help.js';
-import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, BUILT_IN_SOURCES, modulationHelp, textRange } from '../dsl/schemas.js';
+import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, BUILT_IN_SOURCES, EXTERNAL_SOURCES, modulationHelp, textRange } from '../dsl/schemas.js';
 
 const GENERAL = [
   ['variable name = 50', 'reusable value'],
@@ -288,7 +288,10 @@ export function syntaxMarkdown() {
     '- An oscillator\'s own `filter <name>` gives each of its notes a copy of that filter.',
     '- Elements inherit unless set expressly: an oscillator without `attack`, `decay`, `sustain` or `release` uses master\'s.',
     '- Every number can carry `    modulation <source>` (4-space indent), optionally scaled: `modulation vibrato * 0.5`, or by a variable: `modulation vibrato * wobble`. Each attribute above says how its depth reads and whether it moves while sounding or is read as each note starts.',
-    `- Sources: an lfo, envelope or noise by name, or built in: ${Object.entries(BUILT_IN_SOURCES).map(([k, v]) => `\`${k}\` (${v})`).join(', ')}. Built-in sources count as depth 100.`,
+    `- Sources: an lfo, envelope, noise, random or steps by name, or built in: ${Object.entries(BUILT_IN_SOURCES).map(([k, v]) => `\`${k}\` (${v})`).join(', ')}; or a controller read directly: ${Object.values(EXTERNAL_SOURCES).map(s => s.says).join('; ')}. Built-in sources and controllers count as depth 100.`,
+    '- `steps` plays its `values` in order, one each `rate` (a fraction of a bar), at depth 100 in the unit of what it modulates (`values 0 700 1200` on a pitch: root, fifth, octave). `random` holds a new value each step of its `rate`. Every modulator takes `slew` (ms to reach a new value).',
+    '- An envelope modulator takes `delay`, `hold`, `curve` (-100..100) and `repeat on` (not `loop`, which starts a loop block); an lfo takes `wave down` or `wave random`, `phase` (degrees) and `retrigger off` (free-running, every note joins it where it is).',
+    '- `delay` and `reverb` take `freeze on`: nothing new goes in and the tail holds as it is.',
     '- A `variable` line can carry a modulation too: it moves every attribute that uses the variable, as if written under each.',
     '- An lfo, envelope or noise can be modulated itself (`rate`, `depth`), but not in a loop.',
     '- Components declared inside a `note`/`key` section apply per-voice (e.g. a per-note filter). A `note c` section (no octave) applies to every C; `note c4` adds to it and wins where both set a variable.',

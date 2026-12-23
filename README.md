@@ -60,12 +60,14 @@ Sections start at the left margin, their attributes are indented two
 spaces, and a `modulation` line under an attribute is indented four.
 
 - **Sound:** `oscillator`, filters (`lowpass`, `highpass`, `bandpass`,
-  `notch`), effects (`delay`, `reverb`, `distortion`, `pan`) and
+  `notch`), effects (`delay`, `reverb`, `distortion`, `pan`, `chorus`,
+  `flanger`, `phaser`, `crush`, `eq`, `tape`, `shift`) and
   `compressor`. `master` names the filter, effect and compressor the whole
   instrument goes through; an oscillator's own `filter tone` gives each of
   its notes a filter.
-- **Movement:** `lfo`, `envelope` and `noise`, plus the built-in sources
-  `velocity`, `key`, `bend` and `pressure`. Almost every number can take a `modulation`, at a
+- **Movement:** `lfo`, `envelope`, `noise`, `random` and `steps`, plus the
+  built-in sources `velocity`, `key`, `bend` and `pressure`, and a
+  controller's knob or pad read directly (`cc74`, `pad3`). Almost every number can take a `modulation`, at a
   depth (`modulation vibrato * 0.5`) that can itself be a variable. A delay
   time or lfo rate written in bars or beats (`time 1/8 bar`, `rate 1 beat`)
   follows `master` `tempo`.

@@ -96,6 +96,30 @@ envelope sweep
   depth 300
 </pre>
 
+  <h3 id="shape">Delay, hold, curve and repeat</h3>
+  <p>An envelope component takes four more lines, none of them there unless written. <code>delay</code> waits that many milliseconds after the key goes down before the attack starts. <code>hold</code> stays at the top that long before the decay. <code>curve</code> bends every stage: above 0 it moves fast at first and settles slowly, as an analogue envelope does; below 0 it starts slowly. <code>repeat on</code> goes round again while the key is held, from the sustain level up to the top, so an envelope becomes a rhythm of its own.</p>
+
+  <pre class="hotmix">
+oscillator pad
+  wave sawtooth
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency 300
+    modulation pulse
+
+envelope pulse
+  delay 200
+  attack 20
+  hold 60
+  decay 250
+  sustain 10
+  curve 60
+  repeat on
+  depth 400
+</pre>
+
   <p>The same envelope on master's filter sweeps once for a phrase: it starts on a note after silence, and legato notes carry on under it.</p>
 
   <pre class="hotmix">

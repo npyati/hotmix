@@ -9,7 +9,7 @@
  */
 import { CHORD_DEFINITIONS } from '../src/dsl/chords.js';
 import {
-  AttributeType, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, BUILT_IN_SOURCES,
+  AttributeType, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, BUILT_IN_SOURCES, EXTERNAL_SOURCES,
   initializeChordValues, modulationHelp, textRange,
 } from '../src/dsl/schemas.js';
 
@@ -18,14 +18,17 @@ initializeChordValues();
 // Components by what they do, in the order a sound is built
 const COMPONENT_GROUPS = [
   ['sound', ['oscillator']],
-  ['movement', ['lfo', 'envelope', 'noise']],
+  ['movement', ['lfo', 'envelope', 'noise', 'random', 'steps']],
   ['filters', ['lowpass', 'highpass', 'bandpass', 'notch']],
-  ['effects', ['delay', 'reverb', 'distortion', 'pan', 'compressor']],
+  ['effects', ['delay', 'reverb', 'distortion', 'pan', 'chorus', 'flanger', 'phaser', 'crush', 'eq', 'tape', 'shift', 'compressor']],
 ];
 
 // Where each section or component is explained in the guide
 const GUIDE = {
   oscillator: 'oscillators.html', lfo: 'modulation.html', envelope: 'modulation.html', noise: 'modulation.html',
+  random: 'modulation.html#random', steps: 'modulation.html#steps',
+  chorus: 'effects.html#movement', flanger: 'effects.html#movement', phaser: 'effects.html#movement',
+  crush: 'effects.html#crush', eq: 'effects.html#eq', tape: 'effects.html#tape', shift: 'effects.html#shift',
   lowpass: 'filters.html', highpass: 'filters.html', bandpass: 'filters.html', notch: 'filters.html',
   delay: 'effects.html', reverb: 'effects.html', distortion: 'effects.html', pan: 'effects.html', compressor: 'effects.html',
   master: 'envelopes.html', play: 'arpeggios.html', bass: 'arpeggios.html', display: 'index.html#the-screen',
@@ -129,7 +132,9 @@ export function referenceHTML() {
   ].join('');
 
   const sources = Object.entries(BUILT_IN_SOURCES)
-    .map(([name, what]) => `<dt>${code(name)}</dt><dd>${esc(what)}</dd>`).join('');
+    .map(([name, what]) => `<dt>${code(name)}</dt><dd>${esc(what)}</dd>`).join('')
+    + Object.entries(EXTERNAL_SOURCES)
+      .map(([name, { says }]) => `<dt>${code(`${name}<number>`)}</dt><dd>${esc(says)}</dd>`).join('');
 
   return `
     <ul class="ref-toc">${toc}</ul>
