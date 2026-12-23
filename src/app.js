@@ -1591,6 +1591,9 @@ async function openPinned(view, stamped, { what, payload = null, upgrade = false
     });
   } else if (upgrade && release !== null && release !== RELEASE) {
     showNotice(`Opened ${what}, written with release ${release}, in release ${RELEASE}.`);
+  } else if (document.getElementById('doc-notice')?.hidden !== false) {
+    // An earlier release's page says what it is, unless the open said more
+    sayArchivedRelease();
   }
 }
 
