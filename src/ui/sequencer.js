@@ -184,8 +184,9 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   let undoSteps = 0, editing = false, dirty = false;
   const doc = () => view.state.doc;
   const cursor = () => doc().lineAt(view.state.selection.main.head).number;
+  // (a pattern's step is edited in its pattern, not from the strip)
   const picked = () => selected == null ? null
-    : loop?.events.find(e => e.line === selected || e.groupLine === selected);
+    : loop?.events.find(e => !e.pattern && (e.line === selected || e.groupLine === selected));
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const picker = el('instrument');
   const phrase = el('phrase');
@@ -556,6 +557,45 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     else view.focus();
   }
 
+  // A pad's `starts bass`: the track plays, and the loop starts if it is
+  // stopped; then the other tracks pads start (`waiting`) wait for theirs
+  function launch(name, waiting = []) {
+    flush();
+    if (!valid || !score) return;
+    const named = tracks().some(t => t.name === name);
+    if (!player.running) {
+      if (el('play').disabled) return;
+      if (score.tracks) for (const t of score.tracks) if (waiting.includes(t.name) && t.name !== name) player.setMuted(t.name, true);
+      writing = false;
+      player.start(playbackScore(), tempo);
+    }
+    if (named) player.setMuted(name, false);
+    refresh();
+    updateDisplay();
+  }
+
+  // A pad's `stops bass` takes the track out; `stops` alone stops the loop
+  function halt(name) {
+    if (name === 'all' || !score?.tracks || name === score.name) return stop();
+    if (!tracks().some(t => t.name === name)) return;
+    player.setMuted(name, true);
+    refresh();
+    updateDisplay();
+  }
+
+  // A pad's `goes to chorus`: the song goes to that row (its name, or
+  // its number from 1) on the next beat, starting it if it is stopped
+  function goTo(target) {
+    flush();
+    const rows = score?.song?.sections;
+    if (!valid || !rows?.length) return;
+    const row = /^\d+$/.test(target) ? rows[Number(target) - 1] : rows.find(r => r.label === target);
+    if (!row) return;
+    writing = false;
+    player.jump(playbackScore(), tempo, row.start);
+    refresh();
+  }
+
   function toggleMute(name) {
     player.setMuted(name, !player.isMuted(name));
     refresh();
@@ -849,6 +889,10 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
         .map(pos => pos.event);
     },
     get hasLoop() { return !!loop; },
+    // Pads that start, stop and move the loop (Nick, CL-62)
+    launch,
+    halt,
+    goTo,
     get instrument() { return loop?.instrument; },
     get running() { return player.running; },
   };

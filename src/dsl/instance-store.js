@@ -67,6 +67,10 @@ class InstanceStore {
     // pattern`): 'owner|attribute' -> variable. The attribute holds the
     // word itself; the panel changes the variable instead.
     this.wordLinks = new Map();
+
+    // Patterns and scenes (src/dsl/pattern.js), by name; the parser fills them
+    this.patterns = new Map();
+    this.scenes = new Map();
   }
 
   setWordLink(ownerKey, attribute, variable) {
@@ -540,7 +544,67 @@ class InstanceStore {
     if (sets && sets.set !== undefined && this.getVariableMetadata(sets.value)) {
       writes.push({ name: sets.value, value: sets.set });
     }
+    // `scene verse`: every value the scene sets; a setting is written as
+    // { component, attribute, value }
+    const scene = this.scenes?.get(this.getTriggerAttribute(scopeKey, 'scene'));
+    for (const v of scene?.resolved ?? []) {
+      writes.push(v.kind === 'variable'
+        ? { name: v.name, value: v.value }
+        : { component: v.component, attribute: v.attribute, value: v.value });
+    }
     return writes;
+  }
+
+  /**
+   * What a tap of this section does to the loop (Nick, CL-62): { starts,
+   * stops, goes } (a track, a track or 'all', a song row), or null
+   */
+  transportAction(scopeKey) {
+    const attr = (a) => this.getTriggerAttribute(scopeKey, a);
+    const starts = attr('starts');
+    const stops = attr('stops');
+    const goes = attr('goes');
+    if (!starts && !stops && !goes) return null;
+    return {
+      starts: typeof starts === 'string' ? starts : null,
+      stops: typeof stops === 'string' ? (stops === 'on' ? 'all' : stops) : null,
+      goes: typeof goes === 'string' ? goes.replace(/^to\s+/, '') : null,
+    };
+  }
+
+  /**
+   * The master filters and effects switched off now by \`turns\` lines
+   * (Nick, CL-62): \`turns echo on\` keeps echo off until its pad is held;
+   * \`turns echo off\` switches it off while held. Read from the held
+   * sections, so it follows them.
+   */
+  bypassed() {
+    const held = new Set(this._held || []);
+    const ons = new Map(); // name -> is any of its "on" sections held
+    const off = new Set();
+    for (const [scopeKey, trigger] of Object.entries(this.components.triggers)) {
+      const raw = trigger?.attributes?.turns;
+      const value = raw && typeof raw === 'object' && 'value' in raw ? raw.value : raw;
+      if (typeof value !== 'string') continue;
+      const [name, state] = value.split(/\s+/);
+      if (state === 'on') ons.set(name, (ons.get(name) || false) || held.has(scopeKey));
+      else if (state === 'off' && held.has(scopeKey)) off.add(name);
+    }
+    const result = new Set(off);
+    for (const [name, on] of ons) if (!on) result.add(name);
+    return result;
+  }
+
+  /**
+   * A setting a held pad or key gives the notes played (octave, voicing,
+   * register): the last pressed of \`scopes\` that sets it, else undefined
+   */
+  heldSetting(scopes, attr) {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      const value = this.getTriggerAttribute(scopes[i], attr);
+      if (value !== undefined && value !== null) return value;
+    }
+    return undefined;
   }
 
   /** Does this section set a variable of words? (Held, the text is re-read.) */
@@ -552,7 +616,8 @@ class InstanceStore {
   /** Does this section do something when tapped (cycles or sets)? */
   hasTaps(scopeKey) {
     const attrs = this.components.triggers[scopeKey]?.attributes || {};
-    return !!(attrs.cycles || attrs.sets);
+    return !!(attrs.cycles || attrs.sets || attrs.scene || attrs.turns || attrs.starts || attrs.stops
+      || attrs.goes || attrs.latch || attrs.octave || attrs.voicing || attrs.register || attrs.adds);
   }
 
   /** Does this section hold settings of its own (variables it sets, or components)? */

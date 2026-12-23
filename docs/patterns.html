@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="ruled">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patterns and scenes · HOT MIX docs</title>
+  <meta name="description" content="A step sequencer written as text: numbered steps with accents, slides, chances and values of their own, and scenes that set many values at once.">
+  <meta name="theme-color" content="#f5f3ee">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./docs.css">
+  <script type="module" src="./docs.js"></script>
+</head>
+<body class="docs">
+<main class="docs-main">
+  <h1>Patterns and scenes</h1>
+
+  <p class="lede">A <code>pattern</code> is a step sequencer. It has a row of steps, 16 unless it says otherwise. Each step is written on its own line, by its number, with the note it plays. A step you don't write is a rest. A <a href="./loops.html">loop</a>'s track plays the pattern in time with everything else.</p>
+
+  <pre class="hotmix">
+variable cutoff = 900 [200, 8000]
+
+oscillator acid
+  wave sawtooth
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency cutoff
+  resonance 8
+
+master
+  tempo 124
+  attack 2
+  decay 160
+  sustain 30
+
+pattern line
+  1 c2 accent
+  3 c2
+  4 d#2 slide
+  5 c3 cutoff 4000
+  7 g2 chance 50
+  9 c2 length 2
+  11 c3 tone.resonance 14
+  13 a#2 accent slide
+  14 c3
+
+loop groove
+  track bass
+    pattern line
+</pre>
+
+  <ul>
+    <li><code>steps 8</code> sets how many steps the pattern has, up to 64. <code>step 1/16</code> sets how long each step is, from <code>1/1</code> to <code>1/32</code>; 1/16 is the default.</li>
+    <li><code>gate 80</code> is how much of its step a note lasts, from 1 to 100. <code>length 2</code> on a step makes that note last two whole steps, or <code>length 0.5</code> half of one.</li>
+    <li><code>accent</code> plays the step at full velocity. The other steps play a little softer.</li>
+    <li><code>slide</code> holds the note into the next step and glides to its pitch, without starting it again. <code>glide 60</code> on the pattern sets how long the glide takes, in milliseconds.</li>
+    <li><code>chance 50</code> plays the step on about half of the repeats.</li>
+    <li>Any variable or setting can follow, with a value: <code>cutoff 4000</code> or <code>tone.resonance 14</code>. That step's note uses the value; every other note uses the document's. A step slid into keeps the values of the step that slid.</li>
+    <li><code>5 rest</code> is a rest written out. <code>chord minor</code> on a step plays a chord.</li>
+  </ul>
+  <p>When the cursor is in a pattern, the panel shows its steps in a row. A step lights as it plays. Click a step to find its line, or an empty step to write a note there.</p>
+
+  <h2 id="chains">Patterns in a row</h2>
+  <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>
+
+  <pre class="hotmix">
+oscillator acid
+  wave square
+  volume 35
+
+pattern line
+  steps 8
+  1 c2
+  3 d#2
+  5 g2 slide
+  6 c3
+
+pattern fill
+  steps 8
+  1 c3 accent
+  2 a#2
+  3 g2
+  4 f2
+  5 d#2
+  6 c2
+
+loop groove
+  track bass
+    pattern line line line fill
+</pre>
+
+  <h2 id="scenes">Scenes</h2>
+  <p>A <code>scene</code> sets many values at once. A pad, key or controller button with <code>scene verse</code> recalls it: every value is written into the document, so the text shows what you hear.</p>
+
+  <pre class="hotmix">
+variable cutoff = 900 [200, 8000]
+
+oscillator lead
+  wave sawtooth
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency cutoff
+
+scene verse
+  cutoff 900
+  tone.resonance 2
+
+scene chorus
+  cutoff 5000
+  tone.resonance 10
+
+pad 1
+  scene verse
+pad 2
+  scene chorus
+</pre>
+</main>
+</body>
+</html>

@@ -71,7 +71,7 @@ export function formatDocument(text) {
   //    are: tracks and notes in a loop, sections in a song, settings one
   //    level in, a component's settings two.
   const headers = new Set([
-    'variable', 'loop', 'song',
+    'variable', 'loop', 'song', 'pattern', 'scene',
     ...SchemaUtils.getAllComponentTypes(),
     ...SchemaUtils.getAllTriggerTypes(),
   ]);

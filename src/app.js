@@ -56,6 +56,8 @@ import { setupController, toggleController, refreshController, controllerMIDI, c
 import { inputsOff, setInputOn, learnedPads } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
 import { matchController } from './controllers/index.js';
+import { setControl } from './engine/controls.js';
+import { newStepLine } from './ui/step-row.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -280,6 +282,9 @@ function focusedContextForLine(lineNumber) {
   if ((node.kind === 'loop' || node.kind === 'song') && sequencer?.instrument) {
     return { type: 'trigger', triggerType: 'instrument', name: sequencer.instrument };
   }
+
+  // A pattern shows its row of steps
+  if (node.kind === 'pattern' && node.name) return { type: 'pattern', name: node.name };
 
   // Attribute/modulation lines focus their owning component/trigger
   if ((node.kind === 'attribute' || node.kind === 'modulation') && node.owner) {
@@ -648,9 +653,20 @@ function midiKeyScope(note) {
 // changes the chord of held notes; lifting leaves it: a chord, once it has
 // sounded, lasts as long as its note
 function holdModifier(scope, down) {
+  // `latch on`: one press holds it, the next lets it go; lifting does nothing
+  const latch = isLatch(scope);
+  if (latch) {
+    if (!down) return;
+    down = !activeModifierScopes.has(scope);
+    markLatched(scope, down);
+  }
   if (down) {
-    // A tap that cycles or sets a variable writes it into the text
-    for (const { name, value } of instanceStore.tapWrites(scope)) writeVariable(name, value);
+    // A tap that cycles or sets a variable, or recalls a scene, writes
+    // into the text
+    for (const write of instanceStore.tapWrites(scope)) {
+      if (write.component) writeSetting(write);
+      else writeVariable(write.name, write.value);
+    }
     activeModifierScopes.add(scope);
     if (isChordScope(scope)) revoiceHeldNotes();
   } else {
@@ -658,11 +674,48 @@ function holdModifier(scope, down) {
   }
   // The variables it sets switch on (or back off) for what is sounding now
   instanceStore.setHeldScopes(activeModifierScopes);
+  // Pads that start, stop or move the loop (a latched one undoes it when let go)
+  const action = instanceStore.transportAction(scope);
+  if (action && (down || latch)) transportTap(action, down);
   // A word (an arpeggio's direction) is put in when the text is read
   if (instanceStore.holdsWords(scope)) syncStoreFromText();
-  else if (instanceStore.holdsSettings(scope)) audioEngine?.applySnapshot();
+  else if (instanceStore.holdsSettings(scope) || instanceStore.getTriggerAttribute(scope, 'turns')) audioEngine?.applySnapshot();
   // A section that changes key relabels the number keys while it's held
   if (instanceStore.getTriggerAttribute(scope, 'key')) markDefinedKeys();
+}
+
+function isLatch(scope) {
+  return instanceStore.getTriggerAttribute(scope, 'latch') === 'on';
+}
+
+// A latched computer key stays lit until it is pressed again
+function markLatched(scope, on) {
+  const key = /^key_(.+)$/.exec(scope)?.[1];
+  const el = key && document.querySelector(`.key-label[data-key="${CSS.escape(key)}"]`);
+  el?.classList.toggle('latched', on);
+}
+
+// A pad's starts, stops and goes to (Nick, CL-62): tracks a pad starts
+// wait for their pad when a pad starts the loop
+function transportTap({ starts, stops, goes }, down) {
+  if (!sequencer) return;
+  const waiting = () => Object.keys(instanceStore.components.triggers)
+    .map(scope => instanceStore.transportAction(scope)?.starts).filter(Boolean);
+  if (starts) {
+    if (down) sequencer.launch(starts, waiting());
+    else sequencer.halt(starts);
+  }
+  if (stops) {
+    if (down) sequencer.halt(stops);
+    else if (stops !== 'all') sequencer.launch(stops, waiting());
+  }
+  if (goes && down) sequencer.goTo(goes);
+}
+
+// A scene's setting, written on its own line (tone.cutoff 6000)
+function writeSetting({ component, attribute, value }) {
+  const type = instanceStore.getComponent(component)?.type;
+  if (type) window.updateTextFromUIChange(type, component, attribute, value);
 }
 
 // A variable's value, written on its own declaration line (a section's
@@ -681,7 +734,8 @@ function writeVariable(name, value) {
 
 function isChordScope(scope) {
   const chord = instanceStore.getTriggerAttribute(scope, 'chord');
-  return !!((chord && chord !== 'none') || instanceStore.getTriggerAttribute(scope, 'mode'));
+  const has = (attr) => instanceStore.getTriggerAttribute(scope, attr) != null;
+  return !!((chord && chord !== 'none') || has('mode') || has('octave') || has('voicing') || has('register') || has('adds'));
 }
 
 function handleMIDIMessage(message, portName = '') {
@@ -695,6 +749,9 @@ function handleMIDIMessage(message, portName = '') {
 
   if (noteOn || noteOff) {
     const pad = padNumber(channel, data1, portName);
+    // A pad is a modulation source (`modulation pad3`): how hard it was
+    // struck, then its pressure, 0 once it is up
+    if (pad) setControl(audioEngine?.audioContext, `pad${pad}`, noteOn ? data2 / 127 : 0);
     const scope = padScope(pad);
     if (scope) {
       holdModifier(scope, noteOn);
@@ -722,9 +779,12 @@ function handleMIDIMessage(message, portName = '') {
   } else if (kind === 0xb0) {
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
     const ccScope = `cc_${data1}`;
+    // Every knob is a modulation source too (`modulation cc74`)
+    setControl(audioEngine?.audioContext, `cc${data1}`, data2 / 127);
     if (isChordScope(ccScope) || instanceStore.hasTaps(ccScope)) {
       const down = data2 >= 64;
-      if (down !== activeModifierScopes.has(ccScope)) holdModifier(ccScope, down);
+      // (a latching button toggles on each press)
+      if (down !== activeModifierScopes.has(ccScope) || (down && isLatch(ccScope))) holdModifier(ccScope, down);
     }
     handleMIDIControlChange(data1, data2);
     showMIDIActivity(`cc ${data1} · ${data2}`);
@@ -734,6 +794,17 @@ function handleMIDIMessage(message, portName = '') {
     const poly = kind === 0xa0;
     const value = poly ? data2 : data1;
     if (audioEngine) audioEngine.setPressure(value / 127, poly ? data1 : null);
+    // A pad's own pressure (`modulation pad3`): its key's, or the
+    // channel's for the pads held down
+    const ctx = audioEngine?.audioContext;
+    if (poly) {
+      const pad = padNumber(channel, data1, portName);
+      if (pad) setControl(ctx, `pad${pad}`, value / 127);
+    } else {
+      for (const scope of activeModifierScopes) {
+        if (scope.startsWith('pad_')) setControl(ctx, `pad${scope.slice(4)}`, value / 127);
+      }
+    }
     showMIDIActivity(`pressure ${value}`);
   } else if (kind === 0xe0) {
     const raw = ((data2 << 7) | data1) - 8192;
@@ -1009,6 +1080,25 @@ document.addEventListener('click', (e) => {
   if (button) shiftOctave(button.id === 'octave-up' ? 1 : -1);
 });
 window.hotmixOctave = { shift: shiftOctave, get: () => octaveShift }; // e2e handle
+
+// A pattern's step row (src/ui/step-row.js): a step finds its line; an
+// empty step writes one; the steps sounding now light up
+window.addEventListener('hotmix:pattern-step', (e) => {
+  const { pattern: name, cell } = e.detail;
+  const pattern = instanceStore.patterns?.get(name);
+  if (!editorView || !pattern) return;
+  const doc = editorView.state.doc;
+  if (cell.line) {
+    if (cell.line > doc.lines) return;
+    editorView.dispatch({ selection: { anchor: doc.line(cell.line).to }, scrollIntoView: true });
+    return;
+  }
+  const { after, text } = newStepLine(pattern, cell.index, (n) => doc.line(n).text);
+  if (after > doc.lines) return;
+  const at = doc.line(after).to;
+  editorView.dispatch({ changes: { from: at, insert: `\n${text}` }, selection: { anchor: at + 1 + text.length }, scrollIntoView: true });
+});
+window.hotmixPlayingLines = () => new Set((sequencer?.running ? sequencer.events : []).map(e => e?.line).filter(Boolean));
 
 document.addEventListener('click', (e) => {
   if (e.target.id === 'virtual-keyboard' || e.target.closest('#virtual-keyboard')) {

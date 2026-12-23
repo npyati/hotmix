@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['loop', 'variable', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['loop', 'pattern', 'scene', 'variable', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -107,6 +107,17 @@ export const hotmixLanguage = StreamLanguage.define({
         }
         state.role = 'event';
         if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
+      }
+      // A pattern or a scene opens at the margin; a pattern's steps start
+      // with their number
+      if (stream.indentation() === 0 && (matchWord(stream, 'pattern') || matchWord(stream, 'scene'))) {
+        state.header = true;
+        state.role = 'decl';
+        return 'keyword';
+      }
+      if (stream.indentation() > 0 && stream.match(/^\d+(?=\s)/)) {
+        state.role = 'event';
+        return 'number';
       }
       // First word on the line decides its role
       if (matchWord(stream, 'variable')) {

@@ -79,6 +79,16 @@ const chordRule = (value) => (value === 'none' || CUSTOM_CHORD.test(value) ||
   CHORD_DEFINITIONS.some(c => c.name === value)
   ? null
   : `a chord name (${CHORD_DEFINITIONS.slice(0, 4).map(c => c.name).join(', ')}...) or semitones like "0 4 7"`);
+// A name written after a word (scene verse, starts bass)
+const nameRule = (what) => (value) => (/^[a-zA-Z_][\w-]*$/.test(value) ? null : what);
+
+// What a pad can add to the chord held (adds 7 9): its semitones above
+// the root; sus2 and sus4 take the third away (engine.js _addTones)
+const ADDED_TONES = ['6', '7', 'maj7', '9', 'b9', '#9', '11', '#11', '13', 'sus2', 'sus4'];
+const addsRule = (value) => (value.split(/\s+/).every(w => ADDED_TONES.includes(w))
+  ? null
+  : `tones from ${ADDED_TONES.join(', ')}, like "7" or "7 9"`);
+
 const registerRule = (value) => (value === 'none' || /^[a-g][#b]?-?\d$/i.test(value)
   ? null
   : 'a note such as c4, or none');
@@ -1404,6 +1414,107 @@ const TRIGGER_SCHEMAS = {
         description: 'A tap sets the variable to this value, and it stays (sets pattern updown)',
         canReference: [AttributeType.VARIABLE_REF],
         withValue: true,
+      },
+      // Pads, keys and knobs that can do anything (Nick, CL-62, Dec 23)
+      latch: {
+        type: AttributeType.ENUM,
+        values: ['on', 'off'],
+        default: undefined, // unset: off, held while pressed
+        flag: true,
+        description: 'on: press once and it stays held, press again to let go (instead of holding it down)',
+        ui: { control: 'select' }
+      },
+      scene: {
+        type: AttributeType.ENUM,
+        tapAction: true, // the panel shows what it does, written in the text
+        example: 'verse',
+        exampleNeeds: ['scene verse\n  pattern down', ''],
+        values: [],
+        default: undefined,
+        allowCustom: true,
+        validate: nameRule('a scene\'s name, like verse'),
+        description: 'A tap recalls the scene: every value it sets is written into the document (scene verse)',
+      },
+      turns: {
+        type: AttributeType.ENUM,
+        tapAction: true, // the panel shows what it does, written in the text
+        example: 'echo on',
+        exampleNeeds: ['delay echo', '', 'master\n  effect echo', ''],
+        values: [],
+        default: undefined,
+        allowCustom: true,
+        validate: (value) => (/^[a-zA-Z_][\w]*\s+(on|off)$/.test(value) ? null : 'a filter or effect and on or off, like "echo on"'),
+        description: 'turns echo on: the effect is bypassed until this is held (or latched); turns echo off: it is bypassed while held',
+      },
+      starts: {
+        type: AttributeType.ENUM,
+        tapAction: true, // the panel shows what it does, written in the text
+        example: 'bass',
+        exampleNeeds: ['loop groove\n  track bass\n    note c2', ''],
+        values: [],
+        default: undefined,
+        allowCustom: true,
+        validate: nameRule('a track of the loop, like bass'),
+        description: 'A tap starts that track of the loop, starting the loop if it is stopped (tracks a pad starts wait for their pad)',
+      },
+      stops: {
+        type: AttributeType.ENUM,
+        tapAction: true, // the panel shows what it does, written in the text
+        values: ['on'],
+        default: undefined,
+        allowCustom: true,
+        flag: true,
+        validate: nameRule('a track of the loop, like bass, or nothing to stop the loop'),
+        description: 'A tap stops that track of the loop; written on its own, it stops the loop',
+      },
+      goes: {
+        type: AttributeType.ENUM,
+        tapAction: true, // the panel shows what it does, written in the text
+        example: 'to chorus',
+        exampleNeeds: ['loop groove\n  track bass\n    note c2', '', 'song\n  1 bar chorus: bass', ''],
+        values: [],
+        default: undefined,
+        allowCustom: true,
+        validate: (value) => (/^to\s+[\w-]+$/.test(value) ? null : 'to and a song row, by its name or number, like "to chorus" or "to 3"'),
+        description: 'goes to chorus: a tap jumps the song to that row (its name before the colon, or its number) on the next bar',
+      },
+      octave: {
+        type: AttributeType.INTEGER,
+        min: -3,
+        max: 3,
+        step: 1,
+        default: undefined, // unset: no shift
+        unset: 0,
+        unit: 'octaves',
+        description: 'Octaves the notes you play move while this is held',
+        ui: { control: 'slider' },
+        modulationUnit: 'steps',
+        modulationTiming: 'note',
+      },
+      voicing: {
+        type: AttributeType.ENUM,
+        values: ['close', 'open', 'drop2', 'spread'],
+        default: undefined,
+        description: 'How chord tones are spaced while this is held (overrides master)',
+        ui: { control: 'select' }
+      },
+      register: {
+        type: AttributeType.ENUM,
+        values: ['none', 'c3', 'c4', 'c5'],
+        default: undefined,
+        description: 'Note the chord is centred on while this is held (overrides master)',
+        ui: { control: 'select' },
+        allowCustom: true,
+        validate: registerRule
+      },
+      adds: {
+        type: AttributeType.ENUM,
+        values: ADDED_TONES,
+        default: undefined,
+        allowCustom: true,
+        validate: addsRule,
+        description: 'Changes the chord already held: adds 7, adds 9, adds sus4 (several: adds 7 9)',
+        ui: { control: 'select' }
       }
     }
   }
@@ -1438,12 +1549,13 @@ TRIGGER_SCHEMAS.pad.attributes.chord.description = 'Chord played while this pad 
 
 // A controller button that sends a CC (127 pressed, 0 let go) can be a
 // chord key too: `cc 20` with `chord minor`
-for (const name of ['chord', 'mode', 'cycles', 'sets']) {
+for (const name of ['chord', 'mode', 'cycles', 'sets', 'latch', 'scene', 'turns', 'starts', 'stops', 'goes',
+  'octave', 'voicing', 'register', 'adds']) {
   TRIGGER_SCHEMAS.cc.attributes[name] = { ...TRIGGER_SCHEMAS.key.attributes[name] };
 }
 TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord played while this button is held (it sends the CC at 64 or more)';
 TRIGGER_SCHEMAS.cc.attributes.mode.description = 'Play mode while this button is held';
-TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button holds a chord (chord, mode)';
+TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button acts like a pad (chord, mode, scene, starts...)';
 
 // Every section can set its colour (src/ui/section-colors.js): it marks the
 // section's heading, panel card and keys. Unset, one is picked for it.
@@ -1660,4 +1772,5 @@ export {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
   SECTION_COLORS, IDENTIFIER, identifierRule,
   MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
+  ADDED_TONES,
 };

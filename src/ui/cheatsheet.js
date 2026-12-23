@@ -43,6 +43,8 @@ const GENERAL = [
   ['master\n  key d minor\n  snap on', 'key mode: 1-7 play the chord on each step of the key, 8 plays V7; snap on moves notes outside the key into it'],
   ['cc 20\n  chord minor7', 'a controller button (a CC) held as a chord key'],
   ['pad 1\n  variable vibrato_depth = 40', 'held, a pad or key sets the variable for everything sounding; let go, it goes back'],
+  ['pad 1\n  octave 1\npad 2\n  voicing open\npad 3\n  adds 7 9', 'held, a pad or key moves the notes an octave, spaces the chord another way (voicing, register), or adds tones to the chord held (adds 7, adds sus4)'],
+  ['oscillator lead\n  volume 60\n    modulation pad3\n  pitch 0\n    modulation cc74 * 0.2', 'a knob (cc74) and a pad\'s pressure (pad3) are modulation sources, 0 to 1'],
   ['play\n  mode arp\n  sync off', 'arpeggios and bass lines step together on the beat of master tempo, from the next step; sync off starts them at the key press'],
   ['bass\n  mode walk', 'a walking bass through the chord, each fourth step a semitone into the root'],
   ['display\n  front pink\n  slices colors', "Terrain's colours: the front slice's fill, and a palette colour for each slice (or name them: slices pink blue)"],
@@ -60,6 +62,9 @@ export const LOOPS = [
   ['loop a\n  note g3\n    chord sus4 for 2\n    chord dominant7 for 2', 'hold the shared notes through a chord change; the lengths add up'],
   ['loop a\n  rest for 2', 'two silent steps; notes, chords and rests last one step unless given a length'],
   ['loop a\n  quantize 50\n  length 2 bars\n  note c4 at 5 late 0.2 for 1.5 velocity 90', 'timing as played: at a step (notes can overlap), a little late or early, part of a step long, how hard; quantize 0 to 100 pulls it onto the grid'],
+  ['variable cutoff = 2000 [200, 8000]\n\noscillator lead\n  wave sawtooth\n  filter tone\n\nlowpass tone\n  frequency cutoff\n\npattern acid\n  steps 16\n  step 1/16\n  1 c2 accent\n  4 d#2 slide\n  5 c3\n  7 g2 chance 50 cutoff 6000\n  9 c2 length 2\n  11 c3 tone.resonance 8\n\nloop groove\n  track bass\n    pattern acid acid', 'a pattern is a step sequencer: numbered steps (16 unless it says), each a note, unwritten ones rests; accent, slide into the next step, chance to play, length in steps, and a variable or setting of its own for that step\'s note. A track plays patterns in a row'],
+  ['variable cutoff = 2000 [200, 8000]\n\noscillator lead\n  filter tone\n\nlowpass tone\n  frequency cutoff\n\nscene verse\n  cutoff 6000\n  tone.resonance 4\n\npad 3\n  scene verse', 'a scene sets many values at once; a pad, key or button with scene writes them all into the text when tapped'],
+  ['oscillator a\n\ndelay echo\n\nmaster\n  effect echo\n\nsong\n  2 bars verse: bass\n  2 bars chorus: bass\n\nloop groove\n  track bass\n    note c2\n\npad 1\n  latch\n  starts bass\n\npad 2\n  turns echo on\n\npad 3\n  goes to chorus\n\npad 4\n  stops', 'pads that do anything: latch (press on, press off), starts and stops a track (stops alone stops the loop), goes to a song row on the next beat, turns an effect on (or off) while held'],
 ];
 
 // One way of writing keys throughout (Cmd on a Mac, Ctrl elsewhere)
@@ -194,7 +199,7 @@ function componentSlots() {
  * names)
  */
 function exampleValue(attrName, attr) {
-  if (attr.example) return { value: attr.example, needs: [] };
+  if (attr.example) return { value: attr.example, needs: attr.exampleNeeds || [] };
   if (attr.type === 'component_ref') {
     const name = `my_${attrName}`;
     return { value: name, needs: [`${attr.acceptsComponents[0]} ${name}`, ''] };
@@ -246,7 +251,7 @@ export function syntaxMarkdown() {
       for (const [attrName, attrSchema] of Object.entries(schema.attributes || {})) {
         let comment = attrSchema.description || '';
         if (attrSchema.acceptsComponents) comment += ` (the name of a ${attrSchema.acceptsComponents.join(', ')})`;
-        else if (attrSchema.values) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
+        else if (attrSchema.values?.length) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
         else if (attrSchema.min !== undefined && attrSchema.max !== undefined) {
           // The slider's range, and how far the text may go past it
           const { min, max } = textRange(attrSchema);

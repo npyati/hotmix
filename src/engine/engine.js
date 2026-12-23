@@ -29,7 +29,8 @@ import { resolveAttr, resolveNumeric, reachOrder, reachScope, isFirst } from './
 import { smoothSet } from './param.js';
 import { cancelAndHold } from './envelopes.js';
 import { ComponentRole, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
-import { resolveChord, voiceChord, orderNotes, noteNameToMidi, combineChords, walkStep } from './voicing.js';
+import { resolveChord, voiceChord, orderNotes, noteNameToMidi, combineChords, walkStep, addTones } from './voicing.js';
+import { lockedStore } from './locks.js';
 
 const NOTE_NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
 
@@ -255,11 +256,14 @@ export class AudioEngine {
       if (value && value.type === 'component_ref') return value.value;
       return typeof value === 'string' && this.store.getComponent(value) ? value : null;
     };
-    const ref = (attr) => one(this.store.getTriggerAttribute('master', attr));
+    // A pad's `turns echo on` keeps echo out of the chain until it is held
+    const bypassed = this.store.bypassed?.() ?? new Set();
+    const live = (name) => (name && !bypassed.has(name) ? name : null);
+    const ref = (attr) => live(one(this.store.getTriggerAttribute('master', attr)));
     // Filters and effects: one name, or several in the order they are heard
     const list = (attr) => {
       const value = this.store.getTriggerAttribute('master', attr);
-      return (Array.isArray(value) ? value : [value]).map(one).filter(Boolean);
+      return (Array.isArray(value) ? value : [value]).map(one).map(live).filter(Boolean);
     };
     return {
       filters: list('filter'),
@@ -497,10 +501,9 @@ export class AudioEngine {
   }
 
   /** The play groups the chord oscillators fall into ('' = main play) */
-  _playGroups(noteName, keyScope, patch = null) {
+  _playGroups(noteName, keyScope, patch = null, store = patch?.store ?? this.store) {
     const noteScope = `note_${noteName}`;
-    const { components } = this._componentsForNote(noteScope, keyScope, patch);
-    const store = patch?.store ?? this.store;
+    const { components } = this._componentsForNote(noteScope, keyScope, patch, store);
     const scope = patch?.scopeKey ?? reachScope(store, keyScope, noteScope);
     const groups = new Set();
     for (const osc of Object.values(components.oscillators || {})) {
@@ -532,9 +535,15 @@ export class AudioEngine {
     const spec = ownChord || this._chordSpec(noteName, keyScope, chordScopes);
     const chord = resolveChord(spec, this.chordTable) || { intervals: [0], custom: false };
     const master = (attr) => this.store.getTriggerAttribute('master', attr);
-    const notes = voiceChord(midiNote, chord.intervals, {
-      voicing: master('voicing') || 'close',
-      register: noteNameToMidi(master('register')),
+    // A held pad or key can change the spacing, the centre and the tones
+    // (voicing open, register c5, adds 7)
+    const held = chordScopes ?? (keyScope ? [keyScope] : []);
+    const heldSetting = (attr) => this.store.heldSetting?.(held, attr);
+    const adds = held.flatMap(scope => String(this.store.getTriggerAttribute(scope, 'adds') || '').split(/\s+/).filter(Boolean));
+    const intervals = adds.length ? addTones(chord.intervals, adds) : chord.intervals;
+    const notes = voiceChord(midiNote, intervals, {
+      voicing: heldSetting('voicing') || master('voicing') || 'close',
+      register: noteNameToMidi(heldSetting('register') || master('register')),
       leading: master('leading') === 'on',
       previous: this._lastChord,
       custom: chord.custom,
@@ -542,17 +551,18 @@ export class AudioEngine {
     if (notes.length > 1) this._lastChord = notes;
 
     const pitchClass = noteName.replace(/-?\d+$/, '');
-    const label = (spec === 'none' || !spec) ? noteName
+    let label = (spec === 'none' || !spec) ? noteName
       : chord.custom ? `${noteName} (${spec})`
       : `${pitchClass} ${spec}`;
+    if (adds.length) label += ` add ${adds.join(' ')}`;
     return { notes, label };
   }
 
-  _componentsForNote(noteScope, keyScope, patch = null) {
+  _componentsForNote(noteScope, keyScope, patch = null, store = patch?.store ?? this.store) {
     // A named instrument owns its whole voice: its oscillators and
     // processors only. Both feed the master bus.
     if (patch) {
-      const scoped = patch.store.getTriggerScopedComponents(patch.scopeKey);
+      const scoped = store.getTriggerScopedComponents(patch.scopeKey);
       const components = {};
       const scopedProcessors = [];
       for (const [type, instances] of Object.entries(scoped)) {
@@ -564,7 +574,7 @@ export class AudioEngine {
       return { components, scopedProcessors };
     }
 
-    let components = this.store.getAllComponentsInScope('global');
+    let components = store.getAllComponentsInScope('global');
     const merge = (extra) => {
       const result = { ...components };
       for (const [type, instances] of Object.entries(extra)) {
@@ -578,8 +588,8 @@ export class AudioEngine {
     // C) comes first, then `note c4`, which wins where both name one
     // The section that wins (reachOrder: a held key, then note c4, then
     // note c, unless one says `first`) is merged last
-    const scopedSets = reachOrder(this.store, keyScope, noteScope).reverse()
-      .map(scope => this.store.getTriggerScopedComponents(scope));
+    const scopedSets = reachOrder(store, keyScope, noteScope).reverse()
+      .map(scope => store.getTriggerScopedComponents(scope));
     for (const scoped of scopedSets) components = merge(scoped);
 
     const scopedProcessors = [];
@@ -619,6 +629,14 @@ export class AudioEngine {
   noteOn(midiNote, { velocity = 127, keyScope = null, chordScopes = null, chord = null, instrument = null, when = 0, from = null } = {}) {
     this._resumeIfNeeded();
     const t = this._time(when);
+    // A held pad or key with `octave 1` moves what is played (the last
+    // pressed that says one; its modulation is read as the note starts)
+    const octaveScope = (chordScopes ?? (keyScope ? [keyScope] : [])).findLast(s => this._rawAttr(s, 'octave') !== undefined);
+    if (octaveScope) {
+      const info = { origin: t, at: t, velocity, midi: midiNote, seed: 0, bend: this._bend, pressure: this._pressure };
+      const shift = Math.round(this._noteNumber(octaveScope.split('_')[0], 'octave', this._rawAttr(octaveScope, 'octave'), 0, octaveScope, info)) || 0;
+      if (shift) midiNote = Math.max(0, Math.min(127, midiNote + 12 * shift));
+    }
     const noteName = midiToNoteName(midiNote);
     // The keyboard can play a loop track's instrument
     const patch = this.instrumentFor(instrument);
@@ -1073,10 +1091,13 @@ export class AudioEngine {
    */
   voiceOn(noteName, frequency, {
     velocity = 127, keyScope = null, when = 0, isSynthetic = false, part = 'chord', playGroup = '', chordSize = 1,
-    origin = null, seed = 0, patch = null, glide = null, handle = null,
+    origin = null, seed = 0, patch = null, glide = null, handle = null, lock = null,
   } = {}) {
     this._resumeIfNeeded();
     const t = this._time(when);
+    // A pattern step's own values (a parameter lock): the note reads a
+    // copy of the store that holds them (locks.js)
+    const store = lockedStore(patch?.store ?? this.store, lock);
 
     // Polyphony cap. A voice counts until it is reaped; released notes are
     // stolen first (the one closest to its end), then the oldest held
@@ -1089,9 +1110,8 @@ export class AudioEngine {
     }
 
     const noteScope = `note_${noteName}`;
-    const { components, scopedProcessors } = this._componentsForNote(noteScope, keyScope, patch);
+    const { components, scopedProcessors } = this._componentsForNote(noteScope, keyScope, patch, store);
 
-    const store = patch?.store ?? this.store;
     const options = {
       id: `v${this._voiceSeq++}`,
       instrument: patch?.name,

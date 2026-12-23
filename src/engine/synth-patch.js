@@ -84,7 +84,11 @@ export function buildPatch(note) {
     let entry;
     let component = null;
     if (isBuiltInSource(name)) {
-      if (!['velocity', 'key', 'bend', 'pressure'].includes(name)) return null;
+      // A knob or pad (cc74, pad3) is played by voice.js
+      if (!['velocity', 'key', 'bend', 'pressure'].includes(name)) {
+        unsupported = true;
+        return null;
+      }
       entry = { kind: name };
     } else {
       component = store.getComponent(name);

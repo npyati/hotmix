@@ -18,6 +18,7 @@
  *  - 'steps'      -> shape x depth/100 whole steps
  * Every live modulation is an AudioParam connection, never a jump.
  */
+import { isControlSource, controlNode } from './controls.js';
 import { COMPONENT_SCHEMAS } from '../dsl/schemas.js';
 import {
   modulationRefs, amountOf, amountKey, deltaFor, isRelativeUnit, controlValue,
@@ -340,6 +341,12 @@ function buildEnvelopeModulator(ctx, store, component, scopeKey, env) {
  * pressure: aftertouch, the channel's plus the key's own, summed
  */
 function buildBuiltIn(ctx, name, env) {
+  // A knob or pad (cc74, pad3): one shared source per context
+  if (isControlSource(name)) {
+    const node = controlNode(ctx, name);
+    if (!node) return null;
+    return { output: node, depthOf: () => BUILT_IN_DEPTH, start() {}, shared: true };
+  }
   if (name === 'bend') {
     if (!env.bendNode) return null;
     return { output: env.bendNode, depthOf: () => BUILT_IN_DEPTH, start() {}, shared: true };

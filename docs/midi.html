@@ -125,6 +125,55 @@ pad 1
   variable vibrato_depth = 40
 </pre>
 
+  <h2 id="do-anything">Pads that do anything</h2>
+  <p>Everything below works on a <code>pad</code>, a computer or MIDI <code>key</code>, and a button that sends a <code>cc</code>.</p>
+  <ul>
+    <li><code>latch</code>: press once and it stays held; press again to let go.</li>
+    <li><code>octave 1</code>, <code>voicing open</code>, <code>register c5</code>: while held, the notes you play move an octave, or the chord is spaced another way.</li>
+    <li><code>adds 7</code>, <code>adds 9</code>, <code>adds sus4</code>: while held, the chord already held gets that tone (several: <code>adds 7 9</code>). It takes 6, 7, maj7, 9, b9, #9, 11, #11, 13, sus2 and sus4.</li>
+    <li><code>turns echo on</code>: the effect is left out until the pad is held (or latched). <code>turns echo off</code> leaves it out while held.</li>
+    <li><code>starts bass</code>: a tap starts that track of the loop, and the loop if it is stopped; tracks other pads start wait for theirs. <code>stops bass</code> takes the track out, and <code>stops</code> on its own stops the loop. With <code>latch</code>, the second press undoes it.</li>
+    <li><code>goes to chorus</code>: a tap moves the <a href="./songs.html">song</a> to that row (its name before the colon, or its number from 1) on the next beat.</li>
+    <li><code>scene verse</code>: a tap recalls a <a href="./patterns.html#scenes">scene</a>.</li>
+  </ul>
+
+  <pre class="hotmix" data-hold="pad_1">
+oscillator keys
+  wave triangle
+  volume 40
+
+delay echo
+  time 1/8 bar
+
+master
+  chord minor
+  effect echo
+
+pad 1
+  latch
+  adds 7 9
+pad 2
+  octave 1
+pad 3
+  turns echo on
+</pre>
+
+  <h3 id="sources">A knob or a pad as a modulation source</h3>
+  <p>Any knob can be a <a href="./modulation.html">modulation</a> source by its number: <code>modulation cc74</code> follows the knob that sends CC 74, from 0 to 1. A pad's pressure is one too: <code>modulation pad3</code> follows how hard pad 3 was struck, then its aftertouch, and is 0 once it is up.</p>
+
+  <pre class="hotmix">
+oscillator keys
+  wave sawtooth
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency 600
+    modulation cc74
+  resonance 4
+    modulation pad1 * 0.5
+</pre>
+
   <h2 id="chord-keys">Chord keys on a controller</h2>
   <p>A MIDI keyboard's own keys can be chord keys. Name the key by its note in a <code>key</code> section: <code>key c1</code> turns the low C into a chord key, so the bottom octave holds chords and the rest plays roots. A button that sends a CC works too: give its <code>cc</code> section a <code>chord</code> or a <code>mode</code>.</p>
 

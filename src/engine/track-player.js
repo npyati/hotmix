@@ -96,7 +96,8 @@ export class TrackPlayer {
   position(name) { return this.running ? this._parts.get(name)?.position() ?? null : null; }
 
   // A later origin gives a count-in: nothing sounds until it arrives.
-  start(score, tempo = 100, origin = this.clock.currentTime) {
+  // `from` starts partway in: nothing before it sounds (goes to a row).
+  start(score, tempo = 100, origin = this.clock.currentTime, { from = null } = {}) {
     this.stop();
     this._tempo = tempo;
     this._origin = origin;
@@ -106,9 +107,20 @@ export class TrackPlayer {
     for (const track of activeTracks(score)) {
       const player = new LoopPlayer(this.engine);
       player.setMuted(this.isMuted(track.name));
-      player.start(track, tempo, this._origin, spansFor(this._song, track, this._origin, tempo));
+      player.start(track, tempo, this._origin, spansFor(this._song, track, this._origin, tempo), from);
       this._parts.set(track.name, player);
     }
+  }
+
+  /**
+   * Go to a beat of the song (a pad's \`goes to chorus\`): on the next beat
+   * while playing, else now. The song carries on from there.
+   */
+  jump(score, tempo, beat) {
+    const now = this.clock.currentTime;
+    const playing = this.running;
+    const at = playing ? nextGrid(this._origin, now, 60 / this._tempo) : now + 0.02;
+    this.start(score, tempo, at - beat * 60 / tempo, { from: at });
   }
 
   _advance(now) {

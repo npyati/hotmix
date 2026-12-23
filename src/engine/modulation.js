@@ -21,11 +21,12 @@
 import { ExpressionEvaluator } from '../dsl/expression.js';
 import { BUILT_IN_SOURCES, COMPONENT_SCHEMAS, textRange } from '../dsl/schemas.js';
 import { resolveNumeric } from './resolve.js';
+import { isControlSource, controlLevel } from './controls.js';
 
 export const BUILT_IN_DEPTH = 100;
 
 export function isBuiltInSource(name) {
-  return Object.hasOwn(BUILT_IN_SOURCES, name);
+  return Object.hasOwn(BUILT_IN_SOURCES, name) || isControlSource(name);
 }
 
 /** Variables a stored value uses (a variable_ref or an expression) */
@@ -169,6 +170,7 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
   if (name === 'key') return info.midi == null ? 0 : ((info.midi - 60) / 12) * BUILT_IN_DEPTH;
   if (name === 'bend') return (info.bend || 0) * BUILT_IN_DEPTH;
   if (name === 'pressure') return Math.max(0, Math.min(1, info.pressure || 0)) * BUILT_IN_DEPTH;
+  if (isControlSource(name)) return controlLevel(name) * BUILT_IN_DEPTH;
   const component = store.getComponent(name);
   if (!component || seen.has(name) || seen.size > MAX_NESTING) return 0;
   const inner = new Set(seen).add(name);
