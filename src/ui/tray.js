@@ -28,7 +28,9 @@ import {
 } from '../editor/component-drop.js';
 import { paletteContext, actChange, dropPlace, acceptsOn } from '../editor/palette-context.js';
 import { colorValue } from './section-colors.js';
-import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole } from '../dsl/schemas.js';
+import { KIND_INK, componentGroup } from './kinds.js';
+import { waveIcon } from './icons.js';
+import { TRIGGER_SCHEMAS } from '../dsl/schemas.js';
 
 // Outside a block, kinds sit in groups by what they do, read from the
 // schemas: what makes sound, what moves other values, and what shapes
@@ -40,24 +42,13 @@ const SCORE_TITLES = {
 };
 
 function kindGroups() {
-  const filters = new Set(TRIGGER_SCHEMAS.master?.attributes?.filter?.acceptsComponents || []);
-  const groups = [
-    { name: 'sound', ink: 'blue', items: [] },
-    { name: 'motion', ink: 'green', items: [] },
-    { name: 'filters', ink: 'orange', items: [] },
-    { name: 'effects', ink: 'pink', items: [] },
-  ];
-  const [sound, motion, filter, effect] = groups;
+  const groups = ['sound', 'motion', 'filters', 'effects'].map(name => ({ name, ink: KIND_INK[name], items: [] }));
   for (const kind of componentKinds()) {
-    const role = COMPONENT_SCHEMAS[kind].role;
     const item = { label: kind, act: { type: 'kind', kind }, title: `Drag a new ${kind} into the document, or click to add one at the cursor` };
-    if (role === ComponentRole.SOURCE) sound.items.push(item);
-    else if (role === ComponentRole.MODULATOR) motion.items.push(item);
-    else if (filters.has(kind)) filter.items.push(item);
-    else effect.items.push(item);
+    groups.find(g => g.name === componentGroup(kind)).items.push(item);
   }
   // Sections (how the keys play, master, the bass...) and variables
-  const sections = { name: 'sections', ink: 'yellow', items: [] };
+  const sections = { name: 'sections', ink: KIND_INK.sections, items: [] };
   for (const kind of [...Object.keys(TRIGGER_SCHEMAS), 'loop', 'song']) {
     sections.items.push({ label: kind, act: { type: 'kind', kind }, title: TRIGGER_SCHEMAS[kind]?.description || SCORE_TITLES[kind] });
   }
@@ -109,13 +100,18 @@ export function initTray(root, getView) {
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', name);
       group.style.setProperty('--piece-ink', colorValue(ink));
+      // The kinds of section are marked in their colours, like the colour dots
+      if (ctx.kind === 'top') group.classList.add('is-kind');
       const pieces = el('div', 'tray-pieces');
       group.append(el('span', 'tray-group-name', name), pieces);
       items.forEach((item, i) => {
         const piece = document.createElement('button');
         piece.type = 'button';
         piece.className = 'tray-piece';
-        piece.textContent = item.label;
+        // A wave's choices show the wave beside its name
+        const icon = ctx.setting === 'wave' ? waveIcon(item.label) : '';
+        if (icon) piece.innerHTML = icon;
+        piece.append(item.label);
         piece.dataset.group = String(g);
         piece.dataset.item = String(i);
         if (item.act.type === 'kind') piece.dataset.kind = item.act.kind;

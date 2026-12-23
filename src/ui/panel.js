@@ -7,6 +7,7 @@ import { variableSliderRange } from './write-back.js';
 import { envelopeShape } from './envelope-shape.js';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables, isInherited, inheritedValue, shownAttributes, foldLabel } from './panel-layout.js';
 import { swatchFor } from './section-colors.js';
+import { waveIcon } from './icons.js';
 /**
  * ============================================================================
  * GENERIC UI GENERATOR
@@ -741,6 +742,8 @@ class UIGenerator {
     const kindSpan = document.createElement('span');
     kindSpan.className = 'module-kind';
     kindSpan.textContent = component.type;
+    // Noise is a wave of its own: its card shows it (CL-87)
+    if (component.type === 'noise') kindSpan.insertAdjacentHTML('afterbegin', waveIcon('noise'));
     header.appendChild(nameSpan);
     header.appendChild(kindSpan);
     section.appendChild(header);
@@ -1021,7 +1024,10 @@ class UIGenerator {
           const word = document.createElement('button');
           word.type = 'button';
           word.dataset.value = value;
-          word.textContent = value;
+          // A wave's choices show the wave beside its name (CL-87)
+          const icon = attrName === 'wave' ? waveIcon(value) : '';
+          if (icon) word.innerHTML = icon;
+          word.append(value);
           word.setAttribute('aria-pressed', String(value === String(current)));
           return word;
         }));

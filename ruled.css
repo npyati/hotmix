@@ -933,7 +933,9 @@
 :root[data-theme="ruled"] { --corner: 2px; }
 :root[data-theme="ruled"] #parameters .cm-line.has-section-color::before,
 :root[data-theme="ruled"] .controls-section.has-section-color h2::before,
-:root[data-theme="ruled"] .compact-keys .compact-row.has-section-color label::before { border-radius: var(--corner) !important; }
+:root[data-theme="ruled"] .compact-keys .compact-row.has-section-color label::before,
+:root[data-theme="ruled"] .command-mark.is-kind::before,
+:root[data-theme="ruled"] .tray-group.is-kind .tray-group-name::before { border-radius: var(--corner) !important; }
 
 /* Problems: the wavy line under the words is the mark (hover for the
    message). The gutter's triangles sat on the colour squares. */

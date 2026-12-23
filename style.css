@@ -639,6 +639,64 @@ input[type="range"]::-moz-range-thumb:hover {
   color: var(--text-muted);
 }
 
+/* Small line icons (src/ui/icons.js): a 1px stroke like the rules, in the
+   colour of the text beside them */
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  overflow: visible;
+}
+.icon path { vector-effect: non-scaling-stroke; }
+
+/* A command's mark, left of its name: a line icon, or for one that adds
+   a section a square in its kind's colour, as the colour dots are */
+.command-item:has(> .command-mark) {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  column-gap: var(--space-3);
+}
+.command-item > .command-mark {
+  grid-row: 1 / 3;
+  align-self: start;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+.command-item > :not(.command-mark) { grid-column: 2; }
+.command-mark.is-kind::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 3px;
+  background: var(--kind-ink);
+}
+
+/* A wave's name with its picture (the panel's choices, the parts list) */
+.choice-words button:has(.icon),
+.tray-piece:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.module-kind .icon { vertical-align: -3px; margin-right: 4px; }
+
+/* The parts list's kinds, each marked in its colour */
+.tray-group.is-kind .tray-group-name::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  background: var(--piece-ink);
+}
+
 /* Syntax cheatsheet + help — same dialog frame */
 #cheatsheet,
 #help {
