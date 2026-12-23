@@ -1,8 +1,10 @@
 # hotmix.studio
 
-The homepage: one static page (`site/`) with no build step. It links to the
+The homepage: static pages (`site/`), with no build step on Cloudflare. It links to the
 instrument (play.hotmix.studio), the docs, the source on GitHub, and the
-community, which is marked as not yet open until the sharing site exists.
+community, which for now is the catalogue of starters at `/i/`, generated
+from `src/presets.js` by `npm run build:catalogue` (run it after changing a
+starter, and commit the output).
 
 The look is the instrument's Ruled style (paper, ink, rules, magenta, Inter
 and JetBrains Mono) laid out like a page from a standards manual: a 12-column

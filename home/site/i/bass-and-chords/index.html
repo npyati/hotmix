@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bass and Chords: a HOT MIX starter</title>
+  <meta name="description" content="Chord on top, a root-fifth bass line underneath in quarter notes.">
+  <meta property="og:title" content="Bass and Chords: a HOT MIX starter">
+  <meta property="og:description" content="Chord on top, a root-fifth bass line underneath in quarter notes.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/bass-and-chords/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.8</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.8</span>
+        <h1 class="starter-title">Bass and Chords</h1>
+        <p class="starter-desc">Chord on top, a root-fifth bass line underneath in quarter notes.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.XZDNcsIwDITvfgrN9FraBEIK5z6JGgviEluprdDh7Subn4TevCvvt7Jf4LPnaIEDCI-vgBCZZXVwB-nhC1OCwQWCKViKgVBNF-BnwigUIbBQejOGU-eGAYUjnOiSDMAvngkkOgzHgVSfeZg8QVPpedQwdLlVBYpgd4J1HkQaCBNBW1VPTOknP96hKZcvkJvtHZm3XRD1mKYkqPu2S3qtXcZj0gfMlF01J-tqEa2rZXZbVNkdPH7zleA6F45gI4-5VG_arDmU4NHlJugaVUJ-ZNi3xtx29WwJyl-r4E7yA1cZEvuL9B7q98YY_VKo_9Vmbz17Lty8zcOzrC4G-Sh-85y_mttnwNVsH6Z-QVOsjxnq9KZLPdky2D0GaO3e_AE">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Chord on top, a root-fifth bass line underneath in quarter notes.
+
+oscillator keys
+  wave triangle
+  volume 40
+  part chord
+  attack 20
+  release 600
+
+oscillator thump
+  wave square
+  volume 35
+  part bass
+  attack 2
+  sustain 60
+  release 120
+
+master
+  volume 80
+  attack 10
+  sustain 100
+  release 500
+  chord major
+  voicing drop2
+  leading on
+  register c4
+  tempo 96
+
+bass
+  mode fifth
+  octave -2
+  rhythm 1/4
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord dominant7
+key 4
+  chord major7
+key 5
+  chord minor7
+key 6
+  chord sus4
+key 7
+  chord diminished
+key 8
+  chord add9
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

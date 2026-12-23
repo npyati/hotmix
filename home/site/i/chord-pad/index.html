@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chord Pad: a HOT MIX starter</title>
+  <meta name="description" content="Hold a number key (1-8) for a chord, then play roots on the letter keys.">
+  <meta property="og:title" content="Chord Pad: a HOT MIX starter">
+  <meta property="og:description" content="Hold a number key (1-8) for a chord, then play roots on the letter keys.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/chord-pad/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.5</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.5</span>
+        <h1 class="starter-title">Chord Pad</h1>
+        <p class="starter-desc">Hold a number key (1-8) for a chord, then play roots on the letter keys.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.dVLLctswDLzzKzCTSzKTZCjbst1DT73kHzI9QCQUMeHDJSm5-vuAtCON-7gRS3B3seAdvASrAcGPrqMIHzTDffN0fIA-RIbVEKJ-hDyQh5PFGWIIOUHwBQJLOV8epWdxBz9KcwIXJoLkuHGwM3SUz8SvCdUADHH_vSXUxr8xzQOg15AyM3vCCGr3LMSE0WBnCc4YXR7gOzQbKeF1K-Uj7KWUP4UISRlrMbPLLuhZADcXWTznIsz1FOzoCLYtn08Y82UWLjBnVB-wk5KLSGwmUVW4YU2DcY7iP4g15dETHFeNzf809rca7Z8aY7fwG08rYbsQdpiSEDacT3yAFPrMN32kXyN5NV8TqhopePSKzQgRaaLYwYDWVr-K4-XwihdnfpdIhMOU63RXxUO7ut7UzjTyWoyH5u-c2IGxZfNXP9T3pPKX3hSMqts9kedyXXaleTNFmBctRJ2NLQVN9V_xOahc0nhqhChfsWGoRgoO30Os2GbFjL9i2wXTgVH0-VDx3e37C9jeElzA_QLy3LsKHVZSw50mDaTrxXG5QK2_iU8">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Hold a number key (1-8) for a chord, then play roots on the letter keys.
+# Chords move smoothly between each other (leading on) and stay near c4.
+
+variable warmth = 1200 [300, 6000]
+
+oscillator body
+  wave sawtooth
+  volume 35
+  part chord
+  attack 400
+  release 1200
+
+oscillator shimmer
+  wave sawtooth
+  detune 8
+  volume 25
+  part chord
+  attack 600
+  release 1500
+
+oscillator sub
+  wave sine
+  volume 55
+  part bass
+
+lowpass soft
+  frequency warmth
+  resonance 2
+
+reverb hall
+  decay 3000
+  mix 35
+
+master
+  volume 75
+  attack 200
+  sustain 100
+  release 1200
+  filter soft
+  effect hall
+  voicing open
+  leading on
+  register c4
+
+bass
+  mode root
+  octave -1
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord dominant7
+key 4
+  chord major7
+key 5
+  chord minor7
+key 6
+  chord sus4
+key 7
+  chord diminished
+key 8
+  chord add9
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>
