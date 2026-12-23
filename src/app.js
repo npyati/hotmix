@@ -56,6 +56,8 @@ import { setupController, toggleController, refreshController, controllerMIDI, c
 import { inputsOff, setInputOn, learnedPads } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
 import { matchController } from './controllers/index.js';
+import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
+import { lineChanges } from './editor/doc-merge.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -83,7 +85,7 @@ function initializeNewArchitecture() {
     });
   }
   const tray = document.getElementById('component-tray');
-  if (tray) palette = initTray(tray, () => editorView);
+  if (tray) palette = initTray(tray, () => editorView, { onTake: takePiece, onCloseSource: () => setRemixSource(null) });
   // The parser resets its store on every keystroke. The engine keeps its
   // own, so a half-typed score can't change the patch a loop is playing
   const engine = initializeAudioEngine(audioContext, new InstanceStore());
@@ -1543,6 +1545,19 @@ async function openShareLink(view) {
     showNotice('That share link couldn\'t be read (it may have been cut short). Your work is unchanged.');
     return;
   }
+  // Over unsaved work, ask: open it in place of yours (yours is kept), or
+  // keep yours open and take pieces from it
+  const current = view.state.doc.toString();
+  const unsaved = !library.current() && current.trim() && current !== text && !replaceableTexts().includes(current);
+  if (unsaved) {
+    showNotice('A shared instrument is waiting.', {
+      actions: [
+        { label: 'replace yours', run: () => switchTo(view, null, text, { opened: 'a shared instrument' }) },
+        { label: 'take pieces', run: () => setRemixSource({ name: 'a shared link', text }) },
+      ],
+    });
+    return;
+  }
   switchTo(view, null, text, { opened: 'a shared instrument' });
 }
 
@@ -1643,6 +1658,135 @@ function wireFileDrop() {
     if (isAudioFile(file)) addSampleFile(file);
     else openFile(file);
   }, true);
+}
+
+// ============================================================================
+// REMIX (take sections from another instrument; src/remix.js)
+// ============================================================================
+
+// Another instrument open beside this one: { name, text }. Its sections
+// are listed in the component palette and in the commands.
+let remixSource = null;
+
+function setRemixSource(source) {
+  remixSource = source && source.text?.trim() ? source : null;
+  palette?.setSource(remixSource);
+  refreshRemixCommands();
+  if (remixSource) {
+    const count = sectionsOf(remixSource.text).length;
+    flashStatus(`${remixSource.name} is open beside yours: take any of its ${count} sections from the palette`, 5000);
+  }
+}
+
+// One section (and what it names) into the document, as one undo step
+function takePiece(key, where = {}) {
+  if (!editorView || !remixSource) return;
+  const text = editorView.state.doc.toString();
+  const out = takeSection(text, remixSource, key, where.head === undefined && !Number.isFinite(where.at)
+    ? { head: editorView.state.selection.main.head } : where);
+  if (!out) return;
+  if (out.text === text) {
+    flashStatus(`${key} is here already`, 3000);
+    return;
+  }
+  editorView.dispatch({
+    changes: lineChanges(text, out.text),
+    selection: out.caret != null ? { anchor: out.caret } : undefined,
+    scrollIntoView: true,
+    userEvent: 'input.complete',
+  });
+  editorView.focus();
+  const said = [`took ${key}`];
+  if (out.added.length > 1) said.push(`with ${out.added.slice(1).join(', ')}`);
+  if (out.renamed.length) said.push(`(${out.renamed.map(([a, b]) => `${a} is ${b}`).join(', ')})`);
+  if (out.replaced.length) said.push(`replacing your ${out.replaced.join(', ')}`);
+  flashStatus(said.join(' '), 5000);
+}
+
+function refreshRemixCommands() {
+  if (!paletteCommands) return;
+  for (let i = paletteCommands.length - 1; i >= 0; i--) {
+    if (paletteCommands[i].remix) paletteCommands.splice(i, 1);
+  }
+  if (!remixSource) return;
+  for (const section of sectionsOf(remixSource.text)) {
+    paletteCommands.push({
+      remix: true,
+      name: `Take From ${remixSource.name}: ${section.label}`,
+      description: 'Add this section, with what it names, after the block the cursor is in',
+      run: () => takePiece(section.key),
+    });
+  }
+  paletteCommands.push({
+    remix: true,
+    name: `Close ${remixSource.name}`,
+    description: 'Put the instrument you are taking pieces from away',
+    run: () => setRemixSource(null),
+  });
+}
+
+async function takePiecesFromLink(link) {
+  const payload = sharePayload(String(link).replace(/^[^#]*/, '')) ?? (/^z\./.test(link) ? link : null);
+  let text = null;
+  try {
+    if (payload !== null) text = await decodeShare(payload);
+  } catch (e) { /* said below */ }
+  if (!text || !text.trim()) {
+    flashStatus('that isn\'t a HOT MIX share link (or it was cut short)', 4000);
+    return;
+  }
+  setRemixSource({ name: 'a shared link', text });
+}
+
+function chooseRemixFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const result = await readInstrumentFile(file);
+    if (result.error) { flashStatus(result.error, 4000); return; }
+    setRemixSource({ name: sourceNameFromFile(file.name), text: result.text });
+  });
+  input.click();
+}
+
+function remixCommands() {
+  return [
+    {
+      name: 'Take Pieces From a File…',
+      description: 'Open another instrument beside this one and take sections from it',
+      run: () => chooseRemixFile(),
+    },
+    {
+      name: 'Take Pieces From a Link…',
+      description: 'Paste a share link: its sections are listed in the palette to take',
+      run: () => askInPalette({
+        prompt: 'Take pieces from',
+        value: '',
+        placeholder: 'paste a share link',
+        hint: 'Enter opens it beside yours · Esc cancels',
+        onSubmit: (text) => {
+          if (!text.trim()) return 'Paste a link first.';
+          takePiecesFromLink(text.trim());
+        },
+      }),
+    },
+    {
+      name: 'Take Pieces From a Saved Instrument…',
+      description: 'Open one of your saved instruments beside this one',
+      run: () => {
+        const names = library.names();
+        if (!names.length) { flashStatus('no saved instruments yet', 3000); return; }
+        chooseInPalette('Take pieces from', names.map(name => ({
+          name,
+          description: 'Open it beside this one',
+          run: () => setRemixSource({ name, text: library.get(name) ?? '' }),
+        })));
+      },
+    },
+  ];
 }
 
 function libraryCommands() {
@@ -1851,7 +1995,7 @@ function createAppEditor(initialDoc) {
   ];
 
   setSectionColorSource(() => currentSectionColors);
-  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...themeCommands(), ...layoutCommands()]);
+  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...remixCommands(), ...themeCommands(), ...layoutCommands()]);
   refreshInstrumentCommands();
   showInstrumentName();
   const paletteKeymap = setupPalette(() => editorView, paletteCommands);

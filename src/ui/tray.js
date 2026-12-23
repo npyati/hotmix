@@ -29,6 +29,7 @@ import {
 import { paletteContext, actChange, dropPlace, acceptsOn } from '../editor/palette-context.js';
 import { colorValue } from './section-colors.js';
 import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole } from '../dsl/schemas.js';
+import { sectionsOf } from '../remix.js';
 
 // Outside a block, kinds sit in groups by what they do, read from the
 // schemas: what makes sound, what moves other values, and what shapes
@@ -84,9 +85,14 @@ const DRAG_START = 5; // px of movement before a press becomes a drag
 /**
  * @param {HTMLElement} root - the palette element (filled here)
  * @param {() => import('@codemirror/view').EditorView} getView
- * @returns {{ refresh(): void }} call when the text or the cursor changes
+ * @param {object} [o]
+ * @param {(key: string, where: { at?: number, head?: number }) => void} [o.onTake] -
+ *   a section of the open source (setSource) clicked or dropped
+ * @param {() => void} [o.onCloseSource]
+ * @returns {{ refresh(): void, setSource(source: {name, text}|null): void }}
+ *   refresh when the text or the cursor changes
  */
-export function initTray(root, getView) {
+export function initTray(root, getView, { onTake = () => {}, onCloseSource = () => {} } = {}) {
   root.classList.add('component-tray');
   root.setAttribute('role', 'toolbar');
   root.setAttribute('aria-label', 'What can be written at the cursor: click to add it there, or drag it into the document');
@@ -94,18 +100,31 @@ export function initTray(root, getView) {
   let ctx = { kind: 'top' };
   let groups = [];
   let shown = null; // what is drawn, to skip redrawing the same
+  // Another instrument open beside this one (remix): its sections, to take
+  let source = null;
+
+  function sourceGroup() {
+    if (!source) return [];
+    const items = sectionsOf(source.text).map(s => ({
+      label: s.label,
+      act: { type: 'take', key: s.key },
+      title: `Take ${s.label} from ${source.name}, with what it names: click to add it after the cursor's block, or drag it into place`,
+    }));
+    items.push({ label: 'close', act: { type: 'close-source' }, title: `Put ${source.name} away` });
+    return [{ name: `from ${source.name}`, ink: 'pink', items, source: true }];
+  }
 
   function render() {
-    groups = ctx.kind === 'top'
+    groups = [...sourceGroup(), ...(ctx.kind === 'top'
       ? kindGroups()
-      : ctx.groups.map(g => ({ ...g, ink: inkOf(g.name), items: g.items.map(i => ({ ...i, title: titleOf(i, ctx) })) }));
+      : ctx.groups.map(g => ({ ...g, ink: inkOf(g.name), items: g.items.map(i => ({ ...i, title: titleOf(i, ctx) })) })))];
     const key = JSON.stringify([ctx.heading || '', groups.map(g => [g.name, g.items.map(i => i.label)])]);
     if (key === shown) return;
     shown = key;
     const parts = [];
     if (ctx.heading) parts.push(el('div', 'tray-heading', ctx.heading));
-    groups.forEach(({ name, ink, items }, g) => {
-      const group = el('div', 'tray-group');
+    groups.forEach(({ name, ink, items, source: fromSource }, g) => {
+      const group = el('div', fromSource ? 'tray-group tray-source' : 'tray-group');
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', name);
       group.style.setProperty('--piece-ink', colorValue(ink));
@@ -119,6 +138,7 @@ export function initTray(root, getView) {
         piece.dataset.group = String(g);
         piece.dataset.item = String(i);
         if (item.act.type === 'kind') piece.dataset.kind = item.act.kind;
+        if (item.act.type === 'close-source') piece.classList.add('tray-close');
         piece.title = item.title || item.label;
         pieces.append(piece);
       });
@@ -142,6 +162,12 @@ export function initTray(root, getView) {
   }
   render();
 
+  function setSource(next) {
+    source = next && typeof next.text === 'string' ? { name: next.name || 'another instrument', text: next.text } : null;
+    shown = null;
+    render();
+  }
+
   const itemOf = (piece) => groups[Number(piece.dataset.group)]?.items[Number(piece.dataset.item)] || null;
 
   let press = null; // { item, piece, ctx, x, y, id, dragging }
@@ -153,7 +179,7 @@ export function initTray(root, getView) {
     // On a touch screen a piece is tapped, not dragged
     if (e.pointerType === 'touch') return;
     const item = itemOf(piece);
-    if (!item) return;
+    if (!item || item.act.type === 'close-source') return;
     press = { item, piece, ctx, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
   });
 
@@ -226,6 +252,8 @@ export function initTray(root, getView) {
     const view = getView();
     if (!item || !view) return;
     const text = view.state.doc.toString();
+    if (item.act.type === 'close-source') { setSource(null); onCloseSource(); return; }
+    if (item.act.type === 'take') { onTake(item.act.key, { head: view.state.selection.main.head }); return; }
     if (item.act.type === 'kind') {
       const block = blockFor(item.act.kind, text);
       if (block && !goToSingle(view, block)) {
@@ -258,6 +286,7 @@ export function initTray(root, getView) {
     const view = getView();
     if (!view) return null;
     if (item.act.type === 'kind') return kindTarget(view, x, y, item.act.kind);
+    if (item.act.type === 'take') return kindTarget(view, x, y, null);
     const box = view.scrollDOM.getBoundingClientRect();
     if (x < box.left || x > box.right || y < box.top || y > visibleBottom(box)) return null;
     const text = view.state.doc.toString();
@@ -330,6 +359,10 @@ export function initTray(root, getView) {
     const view = getView();
     if (!view) return;
     const text = view.state.doc.toString();
+    if (item.act.type === 'take') {
+      onTake(item.act.key, { at: Number.isFinite(t.at) ? t.at : text.split('\n').length });
+      return;
+    }
     if (item.act.type !== 'kind') {
       apply(view, actChange(text, item.act, t.place ? { place: t.place } : { line: t.line }));
       return;
@@ -347,7 +380,7 @@ export function initTray(root, getView) {
     }
   }
 
-  return { refresh };
+  return { refresh, setSource };
 }
 
 // The editor runs under the keyboard strip: its visible bottom is the

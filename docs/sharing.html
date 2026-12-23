@@ -17,7 +17,7 @@
 
   <h2 id="share">Share links</h2>
   <p><strong>share</strong> in the top bar, or <strong>Copy Share Link</strong> in the palette, copies a link that opens this exact instrument. The whole document travels inside the link, compressed. Nothing is stored on a server, so the link works for as long as HOT MIX does.</p>
-  <p>Opening a link never loses your work. What you had open is kept in the library as "untitled" with the date, and a notice under the editor offers to go back.</p>
+  <p>Opening a link never loses your work. What you had open is kept in the library as "untitled" with the date, and a notice under the editor offers to go back. If what you had open isn't saved, the notice asks first: <strong>replace yours</strong>, or <strong>take pieces</strong> from the link instead.</p>
   <p>The <strong>open in HOT MIX</strong> links on these pages are share links.</p>
   <p>A link carries text only. A <a href="./oscillators.html#samples">sample</a>'s sound file stays in your browser; whoever opens the link is told it isn't included and can drop the same file on the page to hear it.</p>
 
@@ -32,6 +32,15 @@
 
   <h2 id="files">Files</h2>
   <p><strong>Save to File</strong> downloads the instrument as a <code>.mix</code> file. It is the document as plain text, so any text editor opens it. <strong>Open File…</strong> opens one, or drop a <code>.mix</code> file anywhere on the page. As with a share link, what you had open is kept in the library.</p>
+
+  <h2 id="remix">Taking pieces</h2>
+  <p>You can take a section from another instrument without opening it in place of yours. <strong>Take Pieces From a File…</strong>, <strong>From a Link…</strong> or <strong>From a Saved Instrument…</strong> in the palette opens it beside your document, and its sections are listed at the top of the component palette. Click one to add it after the block the cursor is in, or drag it into place.</p>
+  <ul>
+    <li>A section comes with what it names: an oscillator brings its lfo and its filter, master its effect, a loop its instruments.</li>
+    <li>A name your document already uses for something else is renamed in what you take (<code>vibrato</code> becomes <code>vibrato_2</code>). One that is already there word for word is shared, not copied.</li>
+    <li>A section there is only one of, such as <code>master</code> or <code>key 1</code>, replaces yours. Undo brings yours back.</li>
+    <li>A comment at the top of your document says where it came from: <code># from dusk pad</code>.</li>
+  </ul>
 
   <h2 id="starters">Starters</h2>
   <p><strong>starters</strong> in the top bar lists ready-made instruments: chord pads, strums, arpeggios, a MIDI controller setup, and loops and songs. Opening one keeps your work in the library, the same as a share link. The full list is under <a href="./commands.html#starters">commands</a>.</p>
