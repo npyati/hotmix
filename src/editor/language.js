@@ -127,6 +127,9 @@ export const hotmixLanguage = StreamLanguage.define({
         }
       }
       for (const w of components) {
+        // `mix 30` under a delay is its wet/dry; `mix drums` declares a mix
+        // only at the margin or directly inside an instrument
+        if (w === 'mix' && stream.indentation() > 0 && !(state.inInstrument && stream.indentation() <= 2)) continue;
         if (matchWord(stream, w)) {
           if (state.inInstrument) state.headerIndent = stream.indentation();
           state.header = stream.indentation() === 0;

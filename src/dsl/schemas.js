@@ -50,7 +50,9 @@ const ComponentRole = {
   // Modulates other parameters (lfo, envelope)
   MODULATOR: 'modulator',
   // Processes audio signal (filter, compressor)
-  PROCESSOR: 'processor'
+  PROCESSOR: 'processor',
+  // A named point sounds go into (`mix drums`), with processors of its own
+  MIX: 'mix'
 };
 
 /**
@@ -294,6 +296,29 @@ const COMPONENT_SCHEMAS = {
         default: undefined,
         description: 'Effects on this oscillator alone, after its filter, in the order they are heard: several names on one line (effect grit wide), or one effect line each. Each note gets its own; a delay or reverb is shared by every note of the oscillator'
       }
+    }
+  },
+
+  // A named point other things feed with `into <name>` (CL-60, Dec 23). It
+  // takes filter, effect and compressor lines as master does, then goes on
+  // to master, or into another mix. Its other lines (into, send, feedback)
+  // are added with the routing words below.
+  mix: {
+    role: ComponentRole.MIX,
+    description: 'A named point sounds go into (into name): heard together through its own filters and effects, then on to master or into another mix',
+    attributes: {
+      volume: {
+        type: AttributeType.PERCENTAGE,
+        min: 0,
+        max: 100,
+        step: 1,
+        default: undefined,
+        unset: 100,
+        description: 'Level of the mix on its way out (100 unless set)',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage'
+      },
     }
   },
 
@@ -1444,6 +1469,132 @@ for (const name of ['chord', 'mode', 'cycles', 'sets']) {
 TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord played while this button is held (it sends the CC at 64 or more)';
 TRIGGER_SCHEMAS.cc.attributes.mode.description = 'Play mode while this button is held';
 TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button holds a chord (chord, mode)';
+
+/**
+ * ============================================================================
+ * ROUTING (CL-60, Nick Dec 23): send, into, mix, feedback
+ * ============================================================================
+ *
+ * Unwritten, the path is today's: notes -> master's compressor -> filters ->
+ * effects -> limiter. Three small words change it where written:
+ *  - `send echo 30`: a share of an oscillator, instrument, track or mix also
+ *    goes to an effect (or a mix) by name, whose output joins master's chain
+ *  - `into drums`: instead of straight to master, into the mix of that name
+ *  - `feedback 30` under a mix: its output back into its own input, or
+ *    `feedback pre 30` into a mix upstream of it; kept from running away
+ * The mixes, sends and feedback are built in src/engine/routing.js.
+ */
+const PROCESSOR_TYPES = Object.keys(COMPONENT_SCHEMAS)
+  .filter(type => COMPONENT_SCHEMAS[type].role === ComponentRole.PROCESSOR);
+
+const INTO_ATTRIBUTE = {
+  type: AttributeType.COMPONENT_REF,
+  acceptsComponents: ['mix'],
+  default: undefined,
+  notASlot: true, // not one of the places a mix is named "to sound": it is a destination
+  description: 'Where this goes instead of straight to master: a mix by name (into drums)',
+};
+
+const SEND_ATTRIBUTE = {
+  type: AttributeType.COMPONENT_REF,
+  acceptsComponents: [...PROCESSOR_TYPES, 'mix'],
+  list: true,
+  withAmount: true, // each name takes a share: send echo 30
+  routing: true,    // the panel shows it as written
+  notASlot: true,
+  default: undefined,
+  example: 'room 30',
+  exampleNeeds: ['reverb room\n  mix 100', ''],
+  description: 'A share of this, in percent, that also goes to an effect or a mix by name (send echo 30): one line each, or several pairs on one line. Set the effect\'s own mix to 100 to hear only its return',
+};
+
+const FEEDBACK_ATTRIBUTE = {
+  type: AttributeType.PERCENTAGE,
+  min: 0,
+  max: 95,
+  step: 1,
+  default: undefined,
+  withTarget: true, // feedback 30, or feedback pre 30
+  routing: true,
+  example: '30',
+  noModulation: 'it is read as written; give it a variable to move it with a knob',
+  canReference: [AttributeType.VARIABLE_REF],
+  description: 'Its output back into its own input (feedback 30), or into a mix upstream of it (feedback pre 30), in percent; at most 95, and softly limited so it can never run away',
+};
+
+COMPONENT_SCHEMAS.mix.attributes.compressor = {
+  ...TRIGGER_SCHEMAS.master.attributes.compressor,
+  description: 'A compressor on everything in the mix',
+};
+COMPONENT_SCHEMAS.mix.attributes.filter = {
+  ...TRIGGER_SCHEMAS.master.attributes.filter,
+  description: 'Filters on everything in the mix, in the order they are heard (filter warm thin)',
+};
+COMPONENT_SCHEMAS.mix.attributes.effect = {
+  ...TRIGGER_SCHEMAS.master.attributes.effect,
+  description: 'Effects on everything in the mix, in the order they are heard (effect grit room)',
+};
+COMPONENT_SCHEMAS.mix.attributes.into = { ...INTO_ATTRIBUTE, description: 'Another mix this one goes into, instead of straight to master' };
+COMPONENT_SCHEMAS.mix.attributes.send = { ...SEND_ATTRIBUTE };
+COMPONENT_SCHEMAS.mix.attributes.feedback = { ...FEEDBACK_ATTRIBUTE };
+
+for (const type of ['oscillator', 'sample']) {
+  COMPONENT_SCHEMAS[type].attributes.into = { ...INTO_ATTRIBUTE };
+  COMPONENT_SCHEMAS[type].attributes.send = { ...SEND_ATTRIBUTE };
+}
+
+// A named instrument is playable from anywhere (CL-60): the keyboard (master
+// `instrument lead`), a held key or pad, a note section, a range of keys
+// (`range c1 b2`), a MIDI channel (`channel 2`) or a track. The loose
+// oscillators are the unnamed instrument, played when nothing names one.
+const INSTRUMENT_CHOICE = {
+  type: AttributeType.ENUM,
+  values: [], // the document's instruments (the panel lists them)
+  default: undefined,
+  allowCustom: true,
+  validate: identifierRule,
+  ui: { control: 'select', options: 'instruments' },
+  example: 'felt',
+  exampleNeeds: ['instrument felt\n  oscillator soft\n    wave triangle', ''],
+};
+TRIGGER_SCHEMAS.master.attributes.instrument = {
+  ...INSTRUMENT_CHOICE,
+  description: 'The instrument the keyboard plays, and every track that names none; unset, the oscillators at the left margin',
+};
+for (const type of ['key', 'pad', 'note']) {
+  TRIGGER_SCHEMAS[type].attributes.instrument = {
+    ...INSTRUMENT_CHOICE,
+    description: type === 'note'
+      ? 'The instrument this note plays'
+      : `The instrument the notes play while this ${type} is held`,
+  };
+}
+const NOTE_RANGE = /^(c|c#|d|d#|e|f|f#|g|g#|a|a#|b)(-1|[0-9])$/;
+TRIGGER_SCHEMAS.instrument.attributes.range = {
+  type: AttributeType.ENUM,
+  values: [],
+  default: undefined,
+  allowCustom: true,
+  validate: (value) => {
+    const notes = value.split(/\s+/);
+    return notes.length === 2 && notes.every(n => NOTE_RANGE.test(n)) ? null : 'the lowest and highest note it plays, like c1 b2';
+  },
+  example: 'c1 b2',
+  description: 'The keys that play this instrument, lowest and highest (range c1 b2), on the keyboard or a MIDI controller',
+};
+TRIGGER_SCHEMAS.instrument.attributes.channel = {
+  type: AttributeType.INTEGER,
+  min: 1,
+  max: 16,
+  step: 1,
+  default: undefined,
+  description: 'The MIDI channel that plays this instrument (1 to 16)',
+  ui: { control: 'slider' },
+  noModulation: 'it says which MIDI channel plays the instrument',
+};
+TRIGGER_SCHEMAS.instrument.attributes.into = { ...INTO_ATTRIBUTE, description: 'Where every oscillator of this instrument goes instead of straight to master: a mix by name' };
+TRIGGER_SCHEMAS.instrument.attributes.send = { ...SEND_ATTRIBUTE, description: 'A share of the whole instrument, in percent, that also goes to an effect or a mix by name (send echo 30)' };
+TRIGGER_SCHEMAS.instrument.description = 'A sound of its own: played by a track, the keyboard (master instrument), a held key or pad, a note, a range of keys or a MIDI channel';
 
 // Every section can set its colour (src/ui/section-colors.js): it marks the
 // section's heading, panel card and keys. Unset, one is picked for it.

@@ -45,6 +45,9 @@ const GENERAL = [
   ['pad 1\n  variable vibrato_depth = 40', 'held, a pad or key sets the variable for everything sounding; let go, it goes back'],
   ['play\n  mode arp\n  sync off', 'arpeggios and bass lines step together on the beat of master tempo, from the next step; sync off starts them at the key press'],
   ['bass\n  mode walk', 'a walking bass through the chord, each fourth step a semitone into the root'],
+  ['oscillator lead\n  send echo 30\n  into bus', 'send a share to an effect or mix; go into a mix instead of straight to master'],
+  ['mix bus\n  filter warm\n  feedback 30', 'a mix: filters and effects on everything in it; feedback back into itself (or a mix upstream), at most 95'],
+  ['master\n  instrument lead\ninstrument bass\n  range c1 b2\n  channel 2', 'a named instrument plays from the keyboard, a range of keys, a MIDI channel, a held key or pad, or a note section'],
   ['display\n  front pink\n  slices colors', "Terrain's colours: the front slice's fill, and a palette colour for each slice (or name them: slices pink blue)"],
   ['# comment', 'ignored, on its own line or after a value'],
 ];
@@ -56,6 +59,7 @@ export const LOOPS = [
   ['song\n  1 bar air\n  2 bars air pulse\n  2 beats pulse\n\nloop glow\n  track air\n    note g4 for 16\n  track pulse\n    note g3', 'each row: how long, then the tracks to hear; the song plays once'],
   ['song\n  2 bars verse: bass\n  2 bars bass.lift\n\nloop dawn\n  track bass\n    phrase verse\n      note a2 for 4\n    phrase lift\n      note c3 for 4', 'a label picks the phrase of that name on each track; track.phrase picks one for one track'],
   ['loop evening\n  track keys\n    instrument felt\n    note c4 for 2\n\ninstrument felt\n  oscillator soft\n    wave triangle\n    volume 20', 'a track can play its own instrument, defined at the left margin with at least one oscillator'],
+  ['loop evening\n  track keys\n    send echo 40\n    into bus\n    note c4 for 2\n\ndelay echo\n  mix 100\n\nmix bus\n\noscillator soft\n  wave triangle', 'a track sends a share of itself to an effect or mix, and can go into a mix'],
   ['loop a\n  note c4 chord major7 for 4', 'a named chord for four steps'],
   ['loop a\n  note g3\n    chord sus4 for 2\n    chord dominant7 for 2', 'hold the shared notes through a chord change; the lengths add up'],
   ['loop a\n  rest for 2', 'two silent steps; notes, chords and rests last one step unless given a length'],
@@ -170,6 +174,10 @@ const BASICS = [
   ['oscillator kick\n  wave sine\n  octave -2\n  pitch 0\n    modulation drop\n    modulation wobble * 0.2\n\nenvelope drop\n  attack 0\n  decay 120\n  sustain 0\n  depth -2400\n\nlfo wobble\n  rate 6', 'several modulations on one number are summed; a negative depth moves the other way (a pitch drop for a kick)'],
   ['note c4\n  first\n  chord minor\n\nkey 1\n  chord major', 'a held key or pad wins over note c4, which wins over note c; a section that says first goes ahead of the others'],
   ['oscillator lead\n  part chord\n\noscillator low\n  part bass\n\nbass\n  mode root', 'part picks which part an oscillator sounds in: chord, bass or both (written plays before)'],
+  ['oscillator lead\n  send echo 30\n\ndelay echo\n  mix 100', 'send: a share of a sound (an oscillator, instrument, mix or track), in percent, also goes to an effect or a mix; the effect then joins master\'s chain'],
+  ['oscillator kick\n  into drums\n\noscillator snap\n  wave square\n  into drums\n\nmix drums\n  filter warm\n  volume 80\n\nlowpass warm\n  frequency 900', 'a mix: what goes into it is heard together through its own compressor, filters and effects, then master (or into another mix); two mixes side by side are parallel'],
+  ['oscillator drone\n  into loop\n\nmix loop\n  feedback 40', 'feedback under a mix: its output back into itself, or into a mix upstream (feedback pre 40); at most 95 and softly limited, so it never runs away'],
+  ['instrument lead\n  oscillator saw\n    wave sawtooth\n\ninstrument bass\n  range c1 b2\n  channel 2\n  oscillator sub\n\nmaster\n  instrument lead', 'a named instrument plays from anywhere: master (the keyboard), a key or pad held, a note, a range of keys or a MIDI channel, a track; the left-margin oscillators are the unnamed one'],
   ['# a comment on its own line\noscillator lead\n  volume 50   # or after a value', 'comments are ignored by the parser'],
 ];
 
@@ -179,6 +187,7 @@ function componentSlots() {
   const slots = new Map();
   for (const [section, schema] of Object.entries(TRIGGER_SCHEMAS)) {
     for (const [attribute, attr] of Object.entries(schema.attributes || {})) {
+      if (attr.notASlot) continue; // into and send name a destination
       for (const type of attr.acceptsComponents || []) {
         if (!slots.has(type)) slots.set(type, []);
         slots.get(type).push({ section, attribute });
@@ -194,7 +203,7 @@ function componentSlots() {
  * names)
  */
 function exampleValue(attrName, attr) {
-  if (attr.example) return { value: attr.example, needs: [] };
+  if (attr.example) return { value: attr.example, needs: attr.exampleNeeds || [] };
   if (attr.type === 'component_ref') {
     const name = `my_${attrName}`;
     return { value: name, needs: [`${attr.acceptsComponents[0]} ${name}`, ''] };
@@ -246,7 +255,7 @@ export function syntaxMarkdown() {
       for (const [attrName, attrSchema] of Object.entries(schema.attributes || {})) {
         let comment = attrSchema.description || '';
         if (attrSchema.acceptsComponents) comment += ` (the name of a ${attrSchema.acceptsComponents.join(', ')})`;
-        else if (attrSchema.values) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
+        else if (attrSchema.values?.length) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
         else if (attrSchema.min !== undefined && attrSchema.max !== undefined) {
           // The slider's range, and how far the text may go past it
           const { min, max } = textRange(attrSchema);
@@ -266,6 +275,8 @@ export function syntaxMarkdown() {
       }
       // An instrument needs an oscillator to make a sound
       if (type === 'instrument') body.push('  oscillator soft', '    wave triangle');
+      // A mix sounds once something goes into it
+      if (type === 'mix') body.push('', '# it sounds once something goes into it', 'oscillator tone', `  into ${name}`);
       // A component a section uses by name sounds only once it is named
       const uses = name && slots.get(type);
       if (uses) {

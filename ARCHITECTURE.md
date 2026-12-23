@@ -124,12 +124,16 @@ find the line a control writes to, and to place diagnostics.
 | `src/engine/dsp/next.js` | The engine switch: `new` (the processors above), `classic` (the browser's own nodes) or `synth` (every note in the Rust synth; `?engine=synth`, not yet the default). The choice is saved, `?engine=...` sets it for a visit, and until the worklet has loaded, or where AudioWorklet is missing, the classic processors are built. |
 | `dsp/src/synth/` | The Rust synth: a fixed pool of voices (oscillators with unison, filters, envelopes) and their modulators (lfo, noise, envelope, velocity, key, bend, pressure) routed in the units of `modulation.js`, rendering every note of up to 32 sounds in one pass. Allocates nothing while rendering. Its patch format is in `dsp/PATCH.md`. |
 | `src/engine/dsp/patch-format.js` | The synth's patch and a note's own note-time values in their flat form, in plain JavaScript, so the page describes sounds without loading the WebAssembly. |
+| `routing.js` | Sends, mixes and feedback (CL-60): where each oscillator goes (its own `into` and `send`, else its instrument's, else its track's), and the graph of mixes, send returns and limited feedback loops built with master's chain. Routed notes play as browser Voices. |
 | `src/engine/synth-patch.js` | Reads the document as `voice.js` does (oscillators, filters, inherited envelopes, modulation routes) and builds the patch for each sound. |
 | `src/engine/synth-host.js` | The page side of the synth engine: one `hotmix-synth` node, which sound sits in which patch slot, patches resent when the document changes (held notes glide), commands batched, notes reaped when the synth reports them ended. |
 | `src/engine/synth-voice.js` | A note the synth plays, shaped like a `voice.js` Voice for the engine and the players; each call becomes a command to the synth. Notes with effects in their own note or key section still play as Voices. |
 
 The master chain is
 `voices -> bus -> [compressor] -> [filter] -> [effect] -> [limiter] -> [volume modulation] -> master gain -> output`.
+Mixes and send returns (`routing.js`) play into the head of that chain, so
+master still finishes everything; a voice routed into a mix or a send
+reaches it through a permanent input the engine keeps for each name.
 
 ### Three engines
 

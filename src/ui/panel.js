@@ -938,6 +938,28 @@ class UIGenerator {
     label.htmlFor = controlId;
     const named = (el) => { if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel); return el; };
 
+    if (attrSchema.routing) {
+      // A send's shares (`echo 30%, room 10%`) or a mix's feedback: written
+      // in the text, where a name goes with its number; the panel shows it
+      control = named(document.createElement('span'));
+      control.id = controlId;
+      control.className = 'ref-chain';
+      const show = (raw) => {
+        const v = this._unwrap(raw);
+        const amount = (a) => (a && typeof a === 'object' ? a.value : a);
+        if (v && typeof v === 'object' && v.type === 'feedback') {
+          control.textContent = `${amount(v.amount)}%${v.to ? ` → ${v.to}` : ' → itself'}`;
+        } else {
+          const list = (Array.isArray(v) ? v : [v]).filter(r => r && typeof r === 'object' && r.amount !== undefined);
+          control.textContent = list.map(r => `${r.value} ${amount(r.amount)}%`).join(', ');
+        }
+      };
+      show(attrValue);
+      if (read) this._refreshers.push({ element: control, refresh: () => show(read()) });
+      container.append(label, control);
+      return container;
+    }
+
     if (attrSchema.withValue || attrSchema.needsChoices) {
       // A tap's action (`cycles pattern`, `sets pattern updown`): written
       // in the text; the panel shows what it does
@@ -972,6 +994,9 @@ class UIGenerator {
         const named = this.store.getTriggersByType('play')
           .filter(k => k !== 'play').map(k => k.slice('play_'.length));
         values = ['main', ...named];
+      } else if (attrSchema.ui && attrSchema.ui.options === 'instruments') {
+        // The document's named instruments
+        values = this.store.getTriggersByType('instrument').map(k => k.slice('instrument_'.length));
       } else if (attrSchema.ui && attrSchema.ui.options === 'samples') {
         // A sample's file: the sounds this browser keeps
         values = knownSamples().map(entry => fileValue(entry.name, entry.id));

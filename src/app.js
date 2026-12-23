@@ -430,7 +430,7 @@ function updateTopbarMeta() {
 
 // The keyboard plays the selected track's instrument. A re-voiced note
 // keeps the instrument it started with, and isn't written into the score
-function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifierScope(), revoice = false, instrument, chord = null } = {}) {
+function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifierScope(), revoice = false, instrument, chord = null, channel = null } = {}) {
   if (!audioEngine) return;
   const chordScopes = [...activeModifierScopes];
   if (!revoice) {
@@ -445,8 +445,10 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   // A chord change under a held note hands the old note to the new one:
   // shared tones and the bass keep sounding, an arpeggio keeps its place
   const from = revoice ? noteHandles.get(inputId) : null;
-  heldNotes.set(inputId, { midiNote, velocity, instrument, chord });
-  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, from }));
+  heldNotes.set(inputId, { midiNote, velocity, instrument, chord, channel });
+  // (no instrument chosen: the engine picks the one the document gives the
+  // note: a held key or pad, its note section, its MIDI channel or range)
+  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, channel, from }));
   if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord: chord });
   updateNoteDisplay();
 }
@@ -681,7 +683,9 @@ function writeVariable(name, value) {
 
 function isChordScope(scope) {
   const chord = instanceStore.getTriggerAttribute(scope, 'chord');
-  return !!((chord && chord !== 'none') || instanceStore.getTriggerAttribute(scope, 'mode'));
+  // (a key or pad that chooses an instrument changes held notes too)
+  return !!((chord && chord !== 'none') || instanceStore.getTriggerAttribute(scope, 'mode')
+    || instanceStore.getTriggerAttribute(scope, 'instrument'));
 }
 
 function handleMIDIMessage(message, portName = '') {
@@ -715,7 +719,7 @@ function handleMIDIMessage(message, portName = '') {
     }
     if (noteOn) {
       sustainedNotes.delete(inputId);
-      startNote(inputId, data1, { velocity: data2 });
+      startNote(inputId, data1, { velocity: data2, channel: channel + 1 });
     } else {
       midiNoteOff(inputId);
     }
@@ -968,8 +972,8 @@ function isChordKey(key) {
 }
 
 function revoiceHeldNotes() {
-  for (const [inputId, { midiNote, velocity, instrument, chord }] of [...heldNotes]) {
-    startNote(inputId, midiNote, { velocity, instrument, chord, revoice: true });
+  for (const [inputId, { midiNote, velocity, instrument, chord, channel }] of [...heldNotes]) {
+    startNote(inputId, midiNote, { velocity, instrument, chord, channel, revoice: true });
   }
 }
 

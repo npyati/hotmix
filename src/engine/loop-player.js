@@ -92,14 +92,15 @@ function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'clo
   attacks.sort((a, b) => a.start - b.start);
   // Ignore changes to comments, source line numbers and other editor metadata.
   const velocity = velocityOf(loop);
-  const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, shape, attacks]);
+  const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, loop.into, loop.sends?.map(s => [s.name, s.amount]), shape, attacks]);
   return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key };
 }
 
 // The phrase owns its notes. The enclosing track owns its sound, level and
 // step size. Compile each distinct phrase once, regardless of song length.
 function compile(track, tempo, origin, engine, arranged) {
-  const patch = engine.instrumentFor(track.instrument);
+  // (its into and send lines go with every note: CL-60)
+  const patch = engine.instrumentFor(track.instrument, track);
   const shape = shapeOf(engine);
   if (!track.phrases) return compileCycle(track, tempo, origin, engine.chordTable, patch, shape);
   const phrases = new Map();
@@ -286,7 +287,7 @@ export class LoopPlayer {
     if (event?.midi == null) return;
     const when = this.clock.currentTime;
     const duration = Math.min(0.6, event.duration * loop.step * 240 / tempo);
-    const patch = this.engine.instrumentFor(loop.instrument);
+    const patch = this.engine.instrumentFor(loop.instrument, loop);
     for (const midi of pitches(event, this.engine.chordTable, shapeOf(this.engine))) {
       this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch);
     }

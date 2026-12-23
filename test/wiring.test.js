@@ -80,7 +80,7 @@ describe('The rule: every number takes a modulation line', () => {
     }
   });
 
-  it('only reverb decay, a sample\'s start and end, and the bend range cannot', () => {
+  it('only reverb decay, a sample\'s start and end, the bend range, a mix\'s feedback and an instrument\'s channel cannot', () => {
     const cannot = [];
     for (const [type, schema] of all) {
       for (const [name, attr] of Object.entries(schema.attributes)) {
@@ -88,7 +88,8 @@ describe('The rule: every number takes a modulation line', () => {
       }
     }
     // (a sample's start and end are cut as the sound is loaded)
-    expect(cannot).toEqual(['reverb.decay', 'sample.start', 'sample.end', 'master.bend']);
+    // (feedback is read as written, so it can't grow; a channel is a choice)
+    expect(cannot.sort()).toEqual(['instrument.channel', 'master.bend', 'mix.feedback', 'reverb.decay', 'sample.end', 'sample.start']);
   });
 
   it('the syntax reference says how each attribute takes modulation', () => {

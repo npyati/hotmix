@@ -64,6 +64,14 @@ spaces, and a `modulation` line under an attribute is indented four.
   `compressor`. `master` names the filter, effect and compressor the whole
   instrument goes through; an oscillator's own `filter tone` gives each of
   its notes a filter.
+- **Routing:** unwritten, everything goes through master's chain.
+  `send echo 30` sends a share of an oscillator, instrument, mix or track to
+  an effect as well; `into drums` sends it into a `mix` of that name instead,
+  heard through the mix's own filters and effects; `feedback 30` under a mix
+  feeds it back into itself (at most 95, softly limited).
+- **Instruments:** a named `instrument` plays from a track, from master
+  (`instrument lead`: the keyboard), a held key or pad, a note section, a
+  range of keys (`range c1 b2`) or a MIDI channel (`channel 2`).
 - **Movement:** `lfo`, `envelope` and `noise`, plus the built-in sources
   `velocity`, `key`, `bend` and `pressure`. Almost every number can take a `modulation`, at a
   depth (`modulation vibrato * 0.5`) that can itself be a variable. A delay
