@@ -166,3 +166,40 @@ fn links_decode_from_routes_whose_source_is_an_oscillator() {
     missing[route_at + 8] = 5.0;
     assert!(Patch::decode(&missing).is_none());
 }
+
+#[test]
+fn a_patch_without_links_sounds_the_same_on_the_plain_path() {
+    // Patches with no links and no noise take a loop of their own
+    // (voice.rs render_plain); a zero-amount link sends the same patch
+    // through the full one, which must make the very same samples
+    let heavy = |links: Vec<Link>| {
+        let mut a = osc(Wave::Sawtooth, 40.0);
+        a.unison = 3;
+        a.spread = 12.0;
+        a.filter = Some(crate::filter::Mode::Lowpass);
+        a.cutoff = 1200.0;
+        a.resonance = 6.0;
+        a.envelope = Adsr { attack: 0.01, decay: 0.3, sustain: 0.7, release: 0.4 };
+        let mut b = osc(Wave::Pulse, 25.0);
+        b.unison = 3;
+        b.duty = 30.0;
+        let mut p = linked(vec![a, b], links);
+        p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 0, rate: 5.0, depth: 20.0, envelope: Adsr::default(), ext: ModExt::default() });
+        p.mods.push(ModPatch {
+            kind: ModKind::Envelope,
+            wave: 0,
+            rate: 0.0,
+            depth: 80.0,
+            envelope: Adsr { attack: 0.01, decay: 0.4, sustain: 0.2, release: 0.3 },
+            ext: ModExt { curve: 40.0, ..ModExt::default() },
+        });
+        p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 1.0 });
+        p.routes.push(Route { source: 1, target: Target::Osc(0, OscParam::Cutoff), unit: Unit::Frequency, amount: 1.0 });
+        p.routes.push(Route { source: 0, target: Target::Osc(1, OscParam::Volume), unit: Unit::Percentage, amount: 0.5 });
+        p
+    };
+    let plain = play(heavy(vec![]), 220.0, 24000);
+    let full = play(heavy(vec![link(1, 0, LinkKind::Fm, 0.0)]), 220.0, 24000);
+    assert!(plain.iter().any(|x| x.abs() > 0.01));
+    assert_eq!(plain, full);
+}

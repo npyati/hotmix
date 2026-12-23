@@ -73,10 +73,11 @@ function referenceTime(seconds) {
 }
 
 // The synth renders each copy band-limited, filtered and enveloped, with
-// its modulation, in about the time of a bare Math.sin per sample (1.3 to
-// 1.6 times it, Dec 23, M-series Mac, about 8% of real time); three times
-// slower than that fails
-const RELATIVE_BUDGET = 4;
+// its modulation, in about the time of a bare Math.sin per sample (1.6 to
+// 1.7 times it, Dec 23, M-series Mac, about 9% of real time). A third
+// slower fails here: the FM merge's 2.1 would have. CI's shared Linux
+// machines, whose ratio isn't known yet, get more room
+const RELATIVE_BUDGET = process.env.CI ? 3 : 2;
 
 describe('the Rust synth stays inside its time budget', () => {
   it(`renders ${NOTES} heavy notes well inside real time`, () => {

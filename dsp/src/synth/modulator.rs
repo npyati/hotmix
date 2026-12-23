@@ -100,6 +100,8 @@ pub struct Envelope {
     curve: f64, // -100..100
     repeat: bool,
     attack_from: f64,
+    /// No delay, hold, curve or repeat: tick takes the straight path
+    plain: bool,
 }
 
 const MIN_STAGE: f64 = 0.003;
@@ -120,6 +122,7 @@ impl Envelope {
             curve: 0.0,
             repeat: false,
             attack_from: 0.0,
+            plain: true,
         }
     }
 
@@ -143,6 +146,7 @@ impl Envelope {
         self.hold = hold.max(0.0) * sample_rate;
         self.curve = if curve.is_finite() { curve.clamp(-100.0, 100.0) } else { 0.0 };
         self.repeat = repeat;
+        self.plain = self.delay == 0.0 && self.hold == 0.0 && self.curve == 0.0 && !repeat;
         if self.delay > 0.0 {
             self.stage = Stage::Delay;
         }
@@ -161,6 +165,7 @@ impl Envelope {
         self.curve = 0.0;
         self.repeat = false;
         self.attack_from = 0.0;
+        self.plain = true;
     }
 
     /// Let go: ramp from the value now to zero over the release time
@@ -193,6 +198,9 @@ impl Envelope {
     /// The value at this sample, then one sample on
     #[inline]
     pub fn tick(&mut self) -> f64 {
+        if self.plain {
+            return self.tick_plain();
+        }
         let c = self.curve;
         self.value = match self.stage {
             Stage::Idle | Stage::Done | Stage::Delay => 0.0,
@@ -225,6 +233,36 @@ impl Envelope {
                 } else {
                     self.stage = Stage::Sustain;
                 }
+            }
+            Stage::Release if self.pos >= self.release => {
+                self.stage = Stage::Done;
+            }
+            _ => {}
+        }
+        self.value
+    }
+
+    /// tick for the plain shape (every oscillator's envelope, and an
+    /// envelope modulator with no delay, hold, curve or repeat): straight
+    /// stages, as before those were added
+    #[inline(always)]
+    pub fn tick_plain(&mut self) -> f64 {
+        self.value = match self.stage {
+            Stage::Idle | Stage::Done | Stage::Delay => 0.0,
+            Stage::Attack => self.pos / self.attack,
+            Stage::Hold => 1.0,
+            Stage::Decay => 1.0 + (self.sustain - 1.0) * (self.pos / self.decay),
+            Stage::Sustain => self.sustain,
+            Stage::Release => self.from * (1.0 - self.pos / self.release),
+        };
+        self.pos += 1.0;
+        match self.stage {
+            Stage::Attack if self.pos >= self.attack => {
+                self.stage = Stage::Decay;
+                self.pos -= self.attack;
+            }
+            Stage::Decay if self.pos >= self.decay => {
+                self.stage = Stage::Sustain;
             }
             Stage::Release if self.pos >= self.release => {
                 self.stage = Stage::Done;
