@@ -395,6 +395,122 @@ impl Voice {
         out_r: &mut [f32],
         ended: &mut bool,
     ) {
+        // Most patches have no oscillator driving another and no noise
+        // oscillator: they take the loop without that work in it, which
+        // runs about a fifth faster (test/synth-budget.test.js)
+        let plain = patch.links.is_empty() && !patch.oscs.iter().any(|o| matches!(o.wave, Wave::Noise | Wave::PinkNoise));
+        if plain {
+            self.render_plain(patch, live, globals, samples, out_l, out_r, ended);
+        } else {
+            self.render_full(patch, live, globals, samples, out_l, out_r, ended);
+        }
+    }
+
+    /// render with no links and no noise oscillators: the same sound as
+    /// render_full makes for such a patch, without its per-sample checks
+    #[allow(clippy::too_many_arguments)]
+    fn render_plain(
+        &mut self,
+        patch: &Patch,
+        live: &Live,
+        globals: &Globals,
+        samples: &[Option<SampleBuf>],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        ended: &mut bool,
+    ) {
+        let n = out_l.len();
+        let n_oscs = self.osc_count.min(patch.oscs.len());
+        for s in 0..n {
+            if self.control_left == 0 {
+                self.control(patch, live, globals);
+                self.control_left = CONTROL;
+            }
+            let t = 1.0 - self.control_left as f64 / CONTROL as f64;
+            self.control_left -= 1;
+            let (mut l, mut r) = (0.0, 0.0);
+            for i in 0..n_oscs {
+                let o = &mut self.oscs[i];
+                // (an oscillator's envelope is always the plain shape: no delay,
+                // hold, curve or repeat)
+                let env = o.envelope.tick_plain();
+                let tremolo = o.tremolo_from + (o.tremolo_to - o.tremolo_from) * t;
+                let level = live.osc_volume(i) / 100.0;
+                let count = o.unison;
+                let (mut xl, mut xr);
+                let freq = self.freq;
+                let sr = globals.sample_rate;
+                // A sample oscillator reads its recording; a wave, its oscillator
+                let recording = o.sample.and_then(|src| src.slot.and_then(|s| samples.get(s)?.as_ref()).map(|b| (b, src.looped)));
+                let is_sample = o.sample.is_some();
+                let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
+                    if !is_sample {
+                        return o.copies[c].tick(freq * o.ratios[c]);
+                    }
+                    let Some((buf, looped)) = recording else { return 0.0 };
+                    let x = read_sample(&buf.data, o.positions[c], looped);
+                    o.positions[c] += freq * o.ratios[c] / SAMPLE_ROOT_HZ * buf.rate / sr;
+                    if looped && !buf.data.is_empty() {
+                        let len = buf.data.len() as f64;
+                        if o.positions[c] >= len {
+                            o.positions[c] %= len;
+                        }
+                    }
+                    x
+                };
+                if count == 1 {
+                    let x = tick(o, 0);
+                    xl = x;
+                    xr = x;
+                    if o.filter.is_some() {
+                        xl = o.filters[0].tick(xl);
+                        xr = xl;
+                    }
+                } else {
+                    xl = 0.0;
+                    xr = 0.0;
+                    for c in 0..count {
+                        let x = tick(o, c);
+                        xl += x * o.pans[c].0;
+                        xr += x * o.pans[c].1;
+                    }
+                    let norm = 1.0 / (count as f64).sqrt();
+                    xl *= norm;
+                    xr *= norm;
+                    if o.filter.is_some() {
+                        xl = o.filters[0].tick(xl);
+                        xr = o.filters[1].tick(xr);
+                    }
+                }
+                let g = env * tremolo * level;
+                l += xl * g;
+                r += xr * g;
+            }
+            let g = self.gain * self.fade;
+            if self.fade_step > 0.0 {
+                self.fade = (self.fade - self.fade_step).max(0.0);
+            }
+            out_l[s] += (l * g) as f32;
+            out_r[s] += (r * g) as f32;
+        }
+        if self.done() {
+            self.active = false;
+            *ended = true;
+        }
+    }
+
+    /// render for any patch: links, noise oscillators and all
+    #[allow(clippy::too_many_arguments)]
+    fn render_full(
+        &mut self,
+        patch: &Patch,
+        live: &Live,
+        globals: &Globals,
+        samples: &[Option<SampleBuf>],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        ended: &mut bool,
+    ) {
         let n = out_l.len();
         let n_oscs = self.osc_count.min(patch.oscs.len());
         for s in 0..n {

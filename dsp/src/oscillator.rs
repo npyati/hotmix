@@ -115,7 +115,10 @@ impl Oscillator {
     /// One sample at `frequency` Hz
     #[inline]
     pub fn tick(&mut self, frequency: f64) -> f64 {
-        self.tick_offset(frequency, 0.0)
+        let p = self.phase;
+        let y = self.shape(p, frequency);
+        self.phase = wrap(p + frequency / self.sample_rate);
+        y
     }
 
     /// One sample at `frequency` Hz, read `offset` cycles ahead of where it
@@ -123,6 +126,14 @@ impl Oscillator {
     #[inline]
     pub fn tick_offset(&mut self, frequency: f64, offset: f64) -> f64 {
         let p = if offset == 0.0 { self.phase } else { wrap(self.phase + offset) };
+        let y = self.shape(p, frequency);
+        self.phase = wrap(self.phase + frequency / self.sample_rate);
+        y
+    }
+
+    /// The wave at phase `p` played at `frequency`
+    #[inline(always)]
+    fn shape(&self, p: f64, frequency: f64) -> f64 {
         // Above Nyquist nothing can be heard but aliases: stay silent there
         let dt = (frequency / self.sample_rate).abs();
         let y = if dt >= 0.5 {
@@ -155,7 +166,6 @@ impl Oscillator {
                 }
             }
         };
-        self.phase = wrap(self.phase + frequency / self.sample_rate);
         y
     }
 }
