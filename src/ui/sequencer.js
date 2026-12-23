@@ -851,5 +851,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     get hasLoop() { return !!loop; },
     get instrument() { return loop?.instrument; },
     get running() { return player.running; },
+    // The tempo and downbeat of what is playing, for MIDI clock out
+    get beat() { return player.beat(); },
   };
 }

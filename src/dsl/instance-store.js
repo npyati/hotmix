@@ -71,6 +71,10 @@ class InstanceStore {
     // Effects something sends a share to (`send echo 30`): the parser
     // lists them (tracks' sends too), the engine builds one return each
     this.sendTargets = new Set();
+    // MIDI devices named in the text (CL-79, CL-63): `device pads =
+    // launchpad`, with what is indented under it. name -> { name, match,
+    // clock: 'in' | 'out' | null, sends: [{ cc, value, channel, line }], line }
+    this.devices = new Map();
   }
 
   setWordLink(ownerKey, attribute, variable) {

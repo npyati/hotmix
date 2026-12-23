@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['loop', 'variable', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['loop', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -109,7 +109,8 @@ export const hotmixLanguage = StreamLanguage.define({
         if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
       }
       // First word on the line decides its role
-      if (matchWord(stream, 'variable')) {
+      // A device line names a MIDI device (device pads = launchpad)
+      if (matchWord(stream, 'variable') || (stream.indentation() === 0 && matchWord(stream, 'device'))) {
         state.role = 'decl';
         return 'keyword';
       }

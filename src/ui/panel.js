@@ -1003,6 +1003,9 @@ class UIGenerator {
       } else if (attrSchema.ui && attrSchema.ui.options === 'samples') {
         // A sample's file: the sounds this browser keeps
         values = knownSamples().map(entry => fileValue(entry.name, entry.id));
+      } else if (attrSchema.ui && attrSchema.ui.options === 'devices') {
+        // A section's `from`: the devices the document names
+        values = [...(this.store.devices?.keys() ?? [])];
       }
       // A value typed in the text that isn't a listed choice (a chord
       // written as intervals, `chord 0 4 7`) still shows as the choice

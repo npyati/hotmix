@@ -21,6 +21,7 @@
  */
 import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { InstanceStore } from '../dsl/instance-store.js';
+import { instrumentOutput } from '../dsl/output.js';
 import { Voice, playGroupOf } from './voice.js';
 import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
@@ -87,6 +88,9 @@ export class AudioEngine {
     // The shared beat: arpeggio and bass steps sit on a grid of the tempo
     // counted from here (a loop that starts moves it to its own downbeat)
     this.beatOrigin = 0;
+    // MIDI out (src/midi-out.js), set by the app once MIDI is connected:
+    // an instrument or track with `output midi` plays hardware through it
+    this.midiOut = null;
 
     // Chord name -> semitones (0 = root)
     this.chordTable = {};
@@ -692,6 +696,9 @@ export class AudioEngine {
     // document gives this note (a held key, the note, its channel or range)
     const patch = this.instrumentFor(instrument || this.instrumentAt(midiNote, { keyScope, chordScopes, channel }));
     const { notes, label } = this.chordNotes(midiNote, keyScope, chordScopes, chord);
+    // `output midi` on the instrument: the chord goes to a MIDI device
+    // too, or instead of the synth (src/dsl/output.js)
+    const output = instrumentOutput(instrument, this.store);
     if (from && !this.handles.has(from.id)) from = null;
     // A re-voiced note keeps its press: velocity, seed and when it began
     velocity = from ? from.velocity : this._curveVelocity(velocity);
@@ -719,7 +726,17 @@ export class AudioEngine {
       off: (opts = {}) => this.noteOff(handle, opts),
     };
 
-    if (this._masterSetting('voices') === 'mono') {
+    if (output?.midi) {
+      this._releaseMIDI(from, t);
+      handle.midiHeld = this.midiOut?.hold(output, notes, velocity, t) ?? null;
+    }
+    if (output && !output.synth) {
+      // MIDI only: no voice of its own; a re-voiced note lets its old ones go
+      if (from) {
+        this.handles.delete(from.id);
+        this._silence(from, t, Infinity, { cut: true });
+      }
+    } else if (this._masterSetting('voices') === 'mono') {
       handle.mono = true;
       if (from) this._monoReplace(from, handle, t);
       else this._monoOn(handle, t);
@@ -1091,6 +1108,7 @@ export class AudioEngine {
     if (!handle || !this.handles.has(handle.id)) return;
     const t = this._time(when);
     this.handles.delete(handle.id);
+    this._releaseMIDI(handle, t);
     if (handle.mono) this._monoOff(handle, t);
     else this._silence(handle, t);
   }
@@ -1103,7 +1121,15 @@ export class AudioEngine {
    * long as the first was held. `cut` (a chord change, or everything off)
    * cancels whatever hasn't started.
    */
+  /** A held note's MIDI out notes go off */
+  _releaseMIDI(handle, t) {
+    if (!handle?.midiHeld) return;
+    this.midiOut?.release(handle.midiHeld, t);
+    handle.midiHeld = null;
+  }
+
   _silence(handle, t, maxRelease = Infinity, { cut = false } = {}) {
+    this._releaseMIDI(handle, t);
     handle.stopped = true;
     handle.cut = cut || Number.isFinite(maxRelease);
     const keep = (event) => event.first && !handle.cut;

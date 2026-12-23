@@ -36,7 +36,7 @@ export function content() {
     from C3 on <kbd>Z</kbd> upwards. In the Full tour starter, hold a number key from <kbd>1</kbd> to <kbd>8</kbd>
     for a chord while you play a letter for its root; hold two for one chord (<kbd>2</kbd>, minor, with <kbd>3</kbd>, dominant7, plays minor7).
     <kbd>-</kbd> and <kbd>=</kbd> move the keys down or up an octave. A MIDI keyboard works too, with velocity, aftertouch and its pitch wheel:
-    choose <em>Connect MIDI</em> in the commands; a <code>key c1</code> section makes its low keys chord keys. The <em>Controller</em> command draws it, and a click on a knob, pad or key chooses what it drives. <kbd>Esc</kbd> takes you back to the text.</p>
+    choose <em>Connect MIDI</em> in the commands; a <code>key c1</code> section makes its low keys chord keys. The <em>Controller</em> command draws it, and a click on a knob, pad or key chooses what it drives. A <code>device</code> line names a device, for <code>from</code>, <code>output midi</code> and the MIDI clock. <kbd>Esc</kbd> takes you back to the text.</p>
     <p>Choose <em>+ loop</em> to write a phrase one key press at a time, then add tracks and arrange them into a song.
     Tap the visualizer to switch between Terrain and Trace.</p>
     <p class="help-starters">Starters to hear, each a link you can copy and send:

@@ -45,6 +45,14 @@ changes with it: the text is always the instrument.
   drives a variable across its range). A MIDI key can be a chord key by its
   note (`key c1` with `chord minor`), and so can a button that sends a CC
   (`cc 20` with `chord minor7`), so a controller alone can play chords.
+- `device pads = launchpad` names a MIDI device by a piece of its port
+  name; `from pads` in a `pad`, `cc` or MIDI `key` section limits it to
+  that device, so two controllers can each have their own `cc 74`.
+- MIDI out: `output midi fm channel 2` in a loop track or an instrument
+  sends its notes to a device (`output synth midi fm` for both). Under a
+  device, `sends cc 74 cutoff` sends a variable as a control change
+  whenever it changes, `clock in` follows the device's MIDI clock (tempo,
+  start and stop), and `clock out` sends it HOT MIX's while a loop plays.
 - The **Controller** command draws your controller (an Arturia MiniLab
   mkII for now): click a knob, pad, key or strip to choose what it drives,
   and the binding is written into the document. Drawings are data files
