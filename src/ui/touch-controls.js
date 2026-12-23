@@ -49,7 +49,18 @@ function heldLabel(store, scope) {
   if (words.length) return words.join(' ');
   const attrs = store.components?.triggers?.[scope]?.attributes || {};
   const tap = plain(attrs.cycles) || plain(attrs.sets);
-  return tap ? String(tap) : '';
+  if (tap) return String(tap);
+  // What a pad does to the loop, the mix or the scene (CL-62)
+  const said = (word, value) => {
+    const v = plain(value);
+    if (v === undefined || v === null || v === false) return '';
+    return v === true || v === '' ? word : `${word} ${Array.isArray(v) ? v.join(' ') : v}`;
+  };
+  return [
+    said('starts', attrs.starts), said('stops', attrs.stops), said('goes to', attrs.goes),
+    said('scene', attrs.scene), said('turns', attrs.turns), said('adds', attrs.adds),
+    said('octave', attrs.octave), said('voicing', attrs.voicing),
+  ].filter(Boolean)[0] || '';
 }
 
 /**

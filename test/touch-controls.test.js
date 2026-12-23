@@ -124,3 +124,31 @@ pad 1
     expect(messageFor(knob, { value: 64 })).toEqual({ kind: 'cc', number: 74, value: 64, device: 'knobs' });
   });
 });
+
+describe('a pad that runs the loop says what it does', () => {
+  it('labels starts, scene and turns', () => {
+    const store = storeOf(`oscillator a
+  wave sine
+delay echo
+  time 1/8 bar
+master
+  effect echo
+loop l
+  track t
+    note c4 for 4
+scene s
+  a.volume 40
+pad 1
+  latch
+  starts t
+pad 2
+  scene s
+pad 3
+  turns echo on
+`);
+    const labels = Object.fromEntries(touchBindings(store).map(b => [b.name, b.label]));
+    expect(labels['pad 1']).toBe('starts t');
+    expect(labels['pad 2']).toBe('scene s');
+    expect(labels['pad 3']).toMatch(/^turns echo/);
+  });
+});

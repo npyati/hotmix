@@ -530,7 +530,7 @@ let lastNoteDisplay = null;
 
 // "c major" for each chord the loop is sounding now
 function sequencerChordLabels() {
-  return (sequencer?.events ?? []).filter(e => e.chord)
+  return (sequencer?.events ?? []).filter(e => e?.chord && e.pitch)
     .map(e => e.pitch.replace(/-?\d+$/, '') + ' ' + e.chord);
 }
 // The lock screen's media control (src/ui/media-session.js)
