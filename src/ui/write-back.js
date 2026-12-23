@@ -24,12 +24,14 @@ export function formatWriteBackValue(value) {
 
 /**
  * Where a trailing `# comment` starts (the parser skips whole-line ones).
- * The # must follow a space: `register c#4` is a value, not a comment.
+ * As the parser reads it (stripComment): a # after a space and before a
+ * space or the line's end. `register c#4` and `color #aa3366` are values.
  */
 function commentStart(text, from) {
-  const m = /\s#/.exec(text.slice(from));
+  const m = /\s#(?=\s|$)/.exec(text.slice(from));
   return m ? from + m.index + 1 : text.length;
 }
+const isCommentAt = (text, i) => text[i] === '#' && (i + 1 >= text.length || /\s/.test(text[i + 1]));
 
 /** End of the value: before any comment, trailing space dropped */
 function trimEnd(text, from, to) {
@@ -59,7 +61,7 @@ export function valueSpan(lineText, kind) {
   if (!m) return null;
   const afterName = m[0].length;
   const ws = /^[ \t]+/.exec(lineText.slice(afterName));
-  if (!ws || lineText[afterName + ws[0].length] === '#' || afterName + ws[0].length >= lineText.length) {
+  if (!ws || isCommentAt(lineText, afterName + ws[0].length) || afterName + ws[0].length >= lineText.length) {
     // `  filter` or `  filter # note`: no value yet, insert one after the name
     return { from: afterName, to: afterName, pad: ' ' };
   }

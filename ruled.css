@@ -606,7 +606,7 @@
 :root[data-theme="ruled"] .choice-words button:hover { color: var(--ink); }
 
 /* Colours: a row of flat squares, the chosen one ringed in ink; the last
-   opens the system picker for any colour (CL-75) */
+   opens the picker for any colour (CL-75, src/ui/color-picker.js) */
 .slider-container.has-swatches select { display: none; }
 .choice-swatches {
   grid-area: value;
@@ -641,14 +641,119 @@
   line-height: 1;
   color: var(--ink, currentColor);
 }
-.choice-swatches .swatch-custom input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
+.choice-swatches .swatch-custom[aria-expanded="true"] { outline-color: var(--ink, currentColor); }
+
+/* The any-colour picker (src/ui/color-picker.js), under the row: the
+   colour and its hex, three OKLCH tracks painted with what they'd give,
+   lighter and darker, the document's other colours, and the colour on
+   the day and night paper */
+.colour-picker {
+
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 0;
+  border-top: var(--rule, 1px solid currentColor);
+  border-bottom: var(--rule, 1px solid currentColor);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+.colour-picker[hidden] { display: none; }
+.colour-head { display: flex; align-items: center; gap: 12px; }
+.colour-chip { width: 40px; height: 40px; flex: none; border: 1px solid var(--ink, currentColor); }
+.colour-hex {
+  width: 9ch;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ink, currentColor);
+  text-transform: lowercase;
+}
+.colour-drop {
+  margin-left: auto;
+  padding: 0;
+  font: inherit;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid currentColor;
   cursor: pointer;
 }
+.colour-drop:hover { color: var(--ink, currentColor); }
+.colour-tracks { display: grid; gap: 8px; }
+.colour-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2ch 1fr 6ch;
+  align-items: center;
+  gap: 8px;
+}
+.colour-track-name { color: var(--text-muted); }
+.colour-track-value { text-align: right; }
+/* (scoped past the panel's own ruler rules for a cell's slider) */
+:root[data-theme="ruled"] .slider-container .colour-track input[type="range"] {
+  grid-area: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--ink, currentColor);
+  cursor: pointer;
+}
+:root[data-theme="ruled"] .slider-container .colour-track input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 26px;
+  background: var(--paper, #fff);
+  border: 1.5px solid var(--ink, #000);
+  cursor: ew-resize;
+}
+:root[data-theme="ruled"] .slider-container .colour-track input[type="range"]::-moz-range-thumb {
+  width: 6px;
+  height: 24px;
+  background: var(--paper, #fff);
+  border: 1.5px solid var(--ink, #000);
+}
+:root[data-theme="ruled"] .slider-container .colour-track input[type="range"]:focus-visible { outline: 2px solid var(--magenta, #ec008c); outline-offset: 2px; }
+/* Open, the colour's cell takes the card's whole row, the picker under
+   the swatches */
+:root[data-theme="ruled"] .slider-container.has-swatches:has(> .colour-picker:not([hidden])) {
+  grid-column: 1 / -1;
+  grid-template-areas:
+    "label range"
+    "value value"
+    "picker picker"
+    "source source";
+}
+:root[data-theme="ruled"] .slider-container .colour-picker { grid-area: picker; max-width: 560px; }
+.colour-scale { display: grid; grid-template-columns: repeat(9, 1fr); }
+.colour-mini {
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  margin: 0;
+  background: var(--swatch);
+  border: 0;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  cursor: pointer;
+}
+.colour-mini:hover { outline-color: var(--text-muted, currentColor); }
+.colour-mini.is-current { outline-color: var(--ink, currentColor); outline-offset: 0; position: relative; z-index: 1; }
+.colour-recent { display: flex; align-items: center; gap: 12px; }
+.colour-recent[hidden] { display: none; }
+.colour-row-name { color: var(--text-muted); }
+.colour-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.colour-chips .colour-mini { width: 24px; }
+.colour-papers { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink, currentColor); }
+.colour-paper { display: flex; align-items: center; gap: 8px; padding: 8px; }
+.colour-paper-dot { width: 12px; height: 12px; flex: none; }
+.colour-paper.is-faint .colour-paper-word { text-decoration: underline wavy var(--magenta, #ec008c); text-underline-offset: 3px; }
 
 /* A dropdown (a long list, or a component by name): flat, underlined */
 :root[data-theme="ruled"] .slider-container select {
@@ -1064,3 +1169,20 @@
 .prefs-controls button:not([aria-pressed]) { color: var(--text); }
 .prefs-controls button:disabled { color: var(--text-off); cursor: default; }
 .prefs-value { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* The picker's rows sit in its own grid, whatever a cell's label does */
+:root[data-theme="ruled"] .slider-container .colour-picker :is(label, span, div, button, input) { grid-area: auto; }
+:root[data-theme="ruled"] .slider-container .colour-picker .colour-track {
+  display: grid;
+  grid-template-columns: 2ch 1fr 6ch;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+/* On the phone: tall tracks to touch, a narrow handle so the colour shows */
+:root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"] { height: 36px; margin: 0; }
+:root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"]::-webkit-slider-thumb { width: 10px; height: 42px; background: var(--paper, #fff); border: 2px solid var(--ink, #000); }
+:root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"]::-moz-range-thumb { width: 10px; height: 40px; background: var(--paper, #fff); border: 2px solid var(--ink, #000); }

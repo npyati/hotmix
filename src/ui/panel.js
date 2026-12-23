@@ -6,7 +6,8 @@ import { resolveNumeric } from '../engine/resolve.js';
 import { variableSliderRange } from './write-back.js';
 import { envelopeShape } from './envelope-shape.js';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables, isInherited, inheritedValue, shownAttributes, foldLabel } from './panel-layout.js';
-import { swatchFor } from './section-colors.js';
+import { swatchFor, colorValue } from './section-colors.js';
+import { createColorPicker } from './color-picker.js';
 import { renderStepRow } from './step-row.js';
 import { waveIcon } from './icons.js';
 /**
@@ -213,22 +214,33 @@ class UIGenerator {
    */
   /**
    * Colour swatches: one button per palette colour, and a last one that
-   * opens the system colour picker for any other colour. Picking sets
-   * `control.value` and fires its change event, as the dropdown does.
-   * Returns { el, mark(value) } (mark shows which one is chosen).
+   * opens the any-colour picker (src/ui/color-picker.js) under the row.
+   * Picking sets `control.value` and fires its change event, as the
+   * dropdown does. Dragging in the picker repaints the swatch and the card
+   * only (a colour changes no sound); letting go writes the text once, so
+   * a drag is one undo step. Returns { el, mark(value), picker }.
    */
   _swatches(control, values, labelText) {
     const el = document.createElement('div');
     el.className = 'choice-swatches';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', labelText);
+    let written = null; // the value the text holds
     const pick = (value) => {
       const option = document.createElement('option');
       option.value = value;
       control.replaceChildren(option);
       control.value = value;
       control.dispatchEvent(new Event('change'));
+      written = value;
       mark(value);
+      preview(colorValue(value) || '');
+    };
+    // The card's own colour square follows at once (the text is re-read
+    // without rebuilding the panel, so it would otherwise wait)
+    const preview = (css) => {
+      const c = el.closest('.has-section-color');
+      if (c && css) c.style.setProperty('--sec', css);
     };
     const buttons = values.map(name => {
       const b = document.createElement('button');
@@ -238,27 +250,56 @@ class UIGenerator {
       b.title = name;
       b.setAttribute('aria-label', name);
       b.style.setProperty('--swatch', `var(--spray-${name})`);
-      b.addEventListener('click', () => pick(name));
+      b.addEventListener('click', () => { picker.close(); pick(name); });
       return b;
     });
-    // Any other colour: the system picker, behind a swatch of its own
-    const custom = document.createElement('label');
+    // Any other colour: the picker, behind a swatch of its own
+    const custom = document.createElement('button');
+    custom.type = 'button';
     custom.className = 'swatch swatch-custom';
     custom.title = 'any colour';
-    const input = document.createElement('input');
-    input.type = 'color';
-    input.setAttribute('aria-label', 'any colour');
-    input.addEventListener('change', () => pick(input.value));
-    custom.appendChild(input);
+    custom.setAttribute('aria-label', 'any colour');
+    custom.setAttribute('aria-expanded', 'false');
+    const root = () => getComputedStyle(document.documentElement);
+    const picker = createColorPicker({
+      label: labelText,
+      palette: () => Object.fromEntries(values.map(n => [n, root().getPropertyValue(`--spray-${n}`).trim()])),
+      recent: () => [...this.sectionColors.values()]
+        .map(c => c.name)
+        .filter(n => n && !values.includes(n) && n !== written),
+      papers: () => ({ day: '#f5f3ee', night: '#161513' }),
+      onPreview: (hex) => {
+        custom.classList.add('is-chosen');
+        custom.style.setProperty('--swatch', hex);
+        for (const b of buttons) b.setAttribute('aria-pressed', 'false');
+        preview(hex);
+      },
+      onCommit: (word) => pick(word),
+      // Esc drops a drag not yet let go of: the swatches show the text again
+      onCancel: () => {
+        mark(written);
+        preview(colorValue(written) || '');
+        custom.focus();
+      },
+      onClose: () => custom.setAttribute('aria-expanded', 'false'),
+    });
+    custom.addEventListener('click', () => {
+      if (picker.isOpen) { picker.close(); return; }
+      written = written ?? control.value ?? null;
+      picker.open(written);
+      custom.setAttribute('aria-expanded', 'true');
+      picker.el.querySelector('input[type="range"]')?.focus({ preventScroll: true });
+    });
     el.append(...buttons, custom);
     const mark = (raw) => {
       const { palette, custom: other } = swatchFor(raw);
+      if (raw !== undefined && raw !== null && !picker.isOpen) written = String(raw);
       for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.value === palette));
       custom.classList.toggle('is-chosen', !!other);
       custom.style.setProperty('--swatch', other || 'transparent');
-      if (other && /^#[0-9a-f]{6}$/i.test(other)) input.value = other;
+      picker.sync(raw);
     };
-    return { el, mark };
+    return { el, mark, picker: picker.el };
   }
 
   _controlId(ownerType, ownerName, attrName) {
@@ -1024,7 +1065,7 @@ class UIGenerator {
       // A short list of choices is also a row of words (the ruled look
       // shows the words, the others the dropdown): a click picks one
       // A colour is a row of swatches: the palette, then one more for any
-      // colour (the system picker), which writes its hex into the text
+      // colour (the picker under the row), which writes a name or a hex
       const swatches = attrSchema.ui?.control === 'swatches' ? this._swatches(control, values, label.textContent) : null;
       if (swatches) {
         container.classList.add('has-swatches');
@@ -1033,6 +1074,7 @@ class UIGenerator {
         swatches.mark(currentValue);
         container.appendChild(label);
         container.appendChild(swatches.el);
+        container.appendChild(swatches.picker);
         container.appendChild(source);
         return container;
       }

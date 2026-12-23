@@ -66,6 +66,15 @@ describe('formatWriteBackValue', () => {
 });
 
 describe('panel write-back into the text', () => {
+  it('a hex colour is a value, not a comment: picking one replaces it', () => {
+    expect(writeBack(['oscillator lead', '  color blue'], 'oscillator', 'lead', 'color', '#00682d'))
+      .toEqual(['oscillator lead', '  color #00682d']);
+    expect(writeBack(['oscillator lead', '  color #aa3366'], 'oscillator', 'lead', 'color', 'blue'))
+      .toEqual(['oscillator lead', '  color blue']);
+    expect(writeBack(['oscillator lead', '  color #aa3366 # rose'], 'oscillator', 'lead', 'color', '#112233'))
+      .toEqual(['oscillator lead', '  color #112233 # rose']);
+  });
+
   it('moving a slider keeps a trailing comment and the indent', () => {
     const out = writeBack(['oscillator lead', '  octave 0 # keep me'], 'oscillator', 'lead', 'octave', 2);
     expect(out).toEqual(['oscillator lead', '  octave 2 # keep me']);
