@@ -222,10 +222,14 @@ export function takeSection(text, source, key, where = {}) {
     const head = lines.slice(0, line).join('\n').length + (line > 0 ? 1 : 0);
     change = sectionInsertion(afterRemoval, head, block);
   }
-  let out = afterRemoval.slice(0, change.from) + change.insert + afterRemoval.slice(change.from);
+  // One blank line before what is taken, however the place it goes ends
+  const blockAt = change.from + change.insert.length - change.insert.replace(/^\n+/, '').length;
+  const before = (afterRemoval.slice(0, change.from) + change.insert.slice(0, blockAt - change.from)).replace(/\n{3,}$/, '\n\n');
+  const rest = change.insert.slice(blockAt - change.from) + afterRemoval.slice(change.from);
+  let out = before + rest;
   // the caret at the end of the taken section's header
   const headerText = renameIn([keep[0].lines[keep[0].header]], renames)[0];
-  let caret = change.from + change.insert.indexOf(headerText) + headerText.length;
+  let caret = before.length + rest.indexOf(headerText) + headerText.length;
   const from = withFromLine(out, source.name);
   out = from.text;
   if (from.added && from.at <= caret) caret += from.added;

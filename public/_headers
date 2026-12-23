@@ -7,9 +7,14 @@
 # - midi=(self) keeps Web MIDI working for controllers; the rest are switched
 #   off because the app never uses them.
 # - The app may be framed only by its own pages (SAMEORIGIN).
+# - The service worker is always checked with the server, so a release
+#   reaches it on the next visit (src/pwa.js, scripts/sw-template.js).
 /*
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: midi=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()
+
+/sw.js
+  Cache-Control: no-cache

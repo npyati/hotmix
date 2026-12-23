@@ -58,6 +58,8 @@ import { padFor } from './midi-pads.js';
 import { matchController } from './controllers/index.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
 import { lineChanges } from './editor/doc-merge.js';
+import { registerServiceWorker } from './pwa.js';
+import { startPerfLine } from './ui/perf-line.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -2099,6 +2101,19 @@ document.addEventListener('DOMContentLoaded', () => {
     showOctave();
 
     initClaudePanel({ getDoc: getDocumentText, setDoc: setDocumentText });
+
+    // Latency, voices and load under "playing"
+    startPerfLine(document.getElementById('perf-line'), {
+      getContext: () => audioContext,
+      getEngine: () => audioEngine,
+    });
+    // Offline and installable; a new release says so quietly
+    registerServiceWorker({
+      onUpdated: () => showNotice('HOT MIX has been updated.', {
+        timeout: 10000,
+        actions: [{ label: 'reload', run: () => location.reload() }],
+      }),
+    });
 
     // A link pasted into a tab that already has HOT MIX open
     openShareLink(editorView);

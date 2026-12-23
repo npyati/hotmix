@@ -288,7 +288,15 @@ layout.
 - *Copy Share Link* puts the whole instrument, compressed, into a URL.
   Opening a link, a starter or another instrument never loses unsaved work:
   it is kept in the library as "untitled" with a date, and a notice under
-  the editor offers to go back.
+  the editor offers to go back. A link opened over unsaved work asks
+  first: replace yours, or take pieces.
+- *Take Pieces From a File, a Link or a Saved Instrument* opens another
+  instrument beside yours. Its sections are listed in the component
+  palette: click or drag one in, and it comes with what it names (renamed
+  if your document uses the name already). `# from <name>` at the top
+  records where it came from.
+- Installed from the browser (to the dock or home screen), HOT MIX opens
+  offline. A new release arrives on the next visit with a connection.
 - *Start Recording* captures the output; *Stop Recording & Download* saves
   a compressed file (.webm, or .m4a in Safari) and *Stop Recording &
   Download WAV* a full-quality one.

@@ -82,10 +82,16 @@ describe('the Rust synth stays inside its time budget', () => {
   it(`renders ${NOTES} heavy notes well inside real time`, () => {
     renderTime(4, 0.1); // warm up (the WebAssembly compiles on first use)
     referenceTime(0.1);
-    // the best of three of each, so a busy moment doesn't fail it by chance
-    const runs = [0, 1, 2].map(() => renderTime(NOTES, SECONDS));
-    const synth = Math.min(...runs.map(r => r.elapsed));
-    const reference = Math.min(...[0, 1, 2].map(() => referenceTime(SECONDS).elapsed));
+    // the best of five of each, taken in turn, so a busy moment (the other
+    // test files run alongside) doesn't fail it by chance
+    const runs = [];
+    const refs = [];
+    for (let i = 0; i < 5; i++) {
+      runs.push(renderTime(NOTES, SECONDS / 2));
+      refs.push(referenceTime(SECONDS / 2).elapsed);
+    }
+    const synth = Math.min(...runs.map(r => r.elapsed)) * 2;
+    const reference = Math.min(...refs) * 2;
     expect(runs[0].active).toBe(NOTES);
     expect(runs[0].peak).toBeGreaterThan(0);
     expect(synth / reference).toBeLessThan(RELATIVE_BUDGET);

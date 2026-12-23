@@ -137,6 +137,12 @@ describe('remix: taking a section', () => {
     expect(formatDocument(out).split('\n')[0]).toBe('# from dusk pad');
   });
 
+  it('leaves one blank line before what it takes, even under a comment', () => {
+    const out = takeSection(SEED_DOCUMENT, source, 'key 1', { head: 0 });
+    expect(out.text).not.toMatch(/\n\n\n/);
+    expect(out.text.slice(0, out.caret).endsWith('key 1')).toBe(true);
+  });
+
   it('names a file source without its extension', () => {
     expect(sourceNameFromFile('dusk pad.mix')).toBe('dusk pad');
   });

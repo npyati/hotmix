@@ -122,7 +122,6 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
     if (key === shown) return;
     shown = key;
     const parts = [];
-    if (ctx.heading) parts.push(el('div', 'tray-heading', ctx.heading));
     groups.forEach(({ name, ink, items, source: fromSource }, g) => {
       const group = el('div', fromSource ? 'tray-group tray-source' : 'tray-group');
       group.setAttribute('role', 'group');
@@ -144,6 +143,8 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
       });
       parts.push(group);
     });
+    // the cursor's heading over its own groups, under the source's
+    if (ctx.heading) parts.splice(groups.filter(g => g.source).length, 0, el('div', 'tray-heading', ctx.heading));
     root.replaceChildren(...parts);
   }
 
