@@ -1,118 +1,169 @@
 /**
- * The any-colour picker under a colour row in the panel (after Swatch,
- * npyati.github.io/swatch). Three tracks in OKLCH: lightness, chroma and
- * hue, so equal steps look equal and turning the hue keeps the lightness.
- * Each track is painted with the colours it would give from here. Colours
- * a screen can't show are brought back in by lowering chroma, and the
- * chroma track shows where that edge is.
+ * The any-colour picker under a colour row in the panel, adapted from
+ * Swatch (github.com/npyati/swatch, index.html: the Picker section). It
+ * keeps Swatch's sliders and how they move:
+ *
+ * - R, G, B and Lt. Lt is anchored on the colour as it is: sliding down
+ *   heads to black, sliding up heads to white (setBrightness).
+ * - Or H, S, L, behind the RGB / HSL switch. The hue is held while the
+ *   colour passes through grey, black or white (syncHslFromRgb).
+ * - Every track is painted with what it would give from here (update).
+ *
+ * Swatch's tints and shades (getScaleColors) and contrast check come too,
+ * the contrast measured on Hot Mix's day and night paper. Its recent
+ * colours become the document's other colours.
  *
  * Dragging previews; letting go commits (the panel writes one `color`
- * line, one undo step). Esc puts back what was there when it opened.
+ * line, one undo step), as Swatch records a colour on `change`.
  */
 
+import { getPref, setPref } from '../prefs.js';
+
 // ---------------------------------------------------------------------------
-// Colour maths: sRGB <-> OKLab <-> OKLCH (Björn Ottosson's matrices)
+// Colour utilities (Swatch's, as they are)
 // ---------------------------------------------------------------------------
 
-const toLinear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const fromLinear = c => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
-
-/** [r, g, b] in 0..1 (may fall outside) from OKLCH (L 0..1, C, H degrees) */
-export function oklchToRgb(L, C, H) {
-  const h = (H * Math.PI) / 180;
-  const a = C * Math.cos(h);
-  const b = C * Math.sin(h);
-  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
-  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
-  const l = l_ ** 3, m = m_ ** 3, s = s_ ** 3;
-  return [
-    fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-    fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-    fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
-  ];
+export function clamp255(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(255, Math.round(value))) : 0;
 }
 
-/** OKLCH { l, c, h } from [r, g, b] in 0..1 */
-export function rgbToOklch([r, g, b]) {
-  const R = toLinear(r), G = toLinear(g), B = toLinear(b);
-  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
-  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
-  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
-  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
-  const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
-  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
-  const C = Math.hypot(a, bb);
-  let H = (Math.atan2(bb, a) * 180) / Math.PI;
-  if (H < 0) H += 360;
-  return { l: L, c: C, h: H };
+/** "#rrggbb" from 0..255 channels */
+export function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(v => clamp255(v).toString(16).padStart(2, '0')).join('');
 }
 
-const EPS = 1e-4;
-export const inGamut = rgb => rgb.every(v => v >= -EPS && v <= 1 + EPS);
+const isValidHexCode = str => /^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/.test(str);
 
-/** The most chroma a screen can show at this lightness and hue */
-export function maxChroma(L, H) {
-  if (L <= 0 || L >= 1) return 0;
-  let lo = 0, hi = 0.4;
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2;
-    if (inGamut(oklchToRgb(L, mid, H))) lo = mid; else hi = mid;
-  }
-  return lo;
+export function hexToRGB(hexColor) {
+  let h = String(hexColor).replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** Bring a colour into sRGB by lowering its chroma, keeping L and H */
-export function toGamut(L, C, H) {
-  if (inGamut(oklchToRgb(L, C, H))) return { l: L, c: C, h: H };
-  return { l: L, c: Math.min(C, maxChroma(L, H)), h: H };
+/** A canonical lowercase "#rrggbb", or null if it isn't a hex colour */
+export function normalizeHex(str) {
+  if (typeof str !== 'string') return null;
+  let h = str.trim();
+  if (!h.startsWith('#')) h = '#' + h;
+  if (!isValidHexCode(h)) return null;
+  return rgbToHex(...hexToRGB(h));
 }
 
-const clamp01 = v => Math.min(1, Math.max(0, v));
-const hex2 = v => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0');
-
-export function rgbToHex(rgb) { return '#' + rgb.map(hex2).join(''); }
-
-export function hexToRgb(hex) {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || '').trim());
-  if (!m) return null;
-  const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1];
-  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+/** Perceived brightness (0-255), weighted for the eye's sensitivity to green */
+export function getBrightness(r, g, b) {
+  return Math.round((r * 299 + g * 587 + b * 114) / 1000);
 }
 
-export function normalizeHex(hex) {
-  const rgb = hexToRgb(hex);
-  return rgb ? rgbToHex(rgb) : null;
+const hslString = (h, s, l) => `hsl(${Math.round(h)}, ${Math.round(s)}%, ${Math.round(l)}%)`;
+
+/** WCAG 2.x relative luminance (0-1) */
+function relativeLuminance(rgb) {
+  const [r, g, b] = rgb.map(v => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** The hex a screen shows for this OKLCH colour (out-of-gamut is mapped in) */
-export function oklchHex(L, C, H) {
-  const g = toGamut(L, C, H);
-  return rgbToHex(oklchToRgb(g.l, g.c, g.h));
-}
-
-/** WCAG contrast ratio between two hex colours */
-export function contrastRatio(a, b) {
-  const lum = hex => {
-    const rgb = hexToRgb(hex);
-    if (!rgb) return 0;
-    const [R, G, B] = rgb.map(toLinear);
-    return 0.2126 * R + 0.7152 * G + 0.0722 * B;
-  };
-  const x = lum(a), y = lum(b);
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+export function contrastRatio(rgbA, rgbB) {
+  const la = relativeLuminance(rgbA);
+  const lb = relativeLuminance(rgbB);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 /** Below this a colour mark is hard to see on the paper (WCAG, non-text) */
 export const FAINT_RATIO = 3;
 
-/** Four lighter, the colour, four darker: lightness steps, hue held */
-export function tintsAndShades({ l, c, h }) {
-  const out = [];
-  for (let i = 4; i >= 1; i--) out.push(l + (0.97 - l) * (i / 5));
-  out.push(l);
-  for (let i = 1; i <= 4; i++) out.push(l - (l - 0.12) * (i / 5));
-  return out.map((L, i) => (i === 4 ? oklchHex(l, c, h) : oklchHex(L, c, h)));
+export function mixRgb(a, b, t) {
+  return [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+}
+
+export function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h, s;
+  const l = (max + min) / 2;
+  if (max === min) {
+    h = s = 0;
+  } else {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: h = ((b - r) / d + 2) / 6; break;
+      default: h = ((r - g) / d + 4) / 6; break;
+    }
+  }
+  return [h * 360, s * 100, l * 100];
+}
+
+export function hslToRgb(h, s, l) {
+  h /= 360; s /= 100; l /= 100;
+  let r, g, b;
+  if (s === 0) {
+    r = g = b = l;
+  } else {
+    const hue2rgb = (p, q, t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    r = hue2rgb(p, q, h + 1 / 3);
+    g = hue2rgb(p, q, h);
+    b = hue2rgb(p, q, h - 1 / 3);
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+/** Four tints toward white, the colour itself, four shades toward black */
+export function getScaleColors(rgb) {
+  const white = [255, 255, 255];
+  const black = [0, 0, 0];
+  const steps = [0.8, 0.6, 0.4, 0.2];
+  return [
+    ...steps.map(t => mixRgb(rgb, white, t)),
+    rgb,
+    ...steps.slice().reverse().map(t => mixRgb(rgb, black, t)),
+  ].map(c => rgbToHex(...c));
+}
+
+/**
+ * Where the Lt slider sits for a colour, and the colour it is anchored on
+ * (Swatch: hold). Sliding it calls setBrightness(hold, value).
+ */
+export function brightnessHold(rgb) {
+  return [...rgb, getBrightness(...rgb) / 2.55];
+}
+
+/** Moves the anchored colour toward white (above the anchor) or black (below it) */
+export function setBrightness(hold, value) {
+  const [hr, hg, hb, hv] = hold;
+  if (value >= hv) {
+    const t = hv >= 100 ? 0 : (value - hv) / (100 - hv);
+    return [clamp255(hr + (255 - hr) * t), clamp255(hg + (255 - hg) * t), clamp255(hb + (255 - hb) * t)];
+  }
+  const t = hv <= 0 ? 0 : value / hv;
+  return [clamp255(hr * t), clamp255(hg * t), clamp255(hb * t)];
+}
+
+/**
+ * Only overwrite hue and saturation when the colour carries them, so
+ * sliding lightness through black or white doesn't reset the hue
+ */
+export function syncHslFromRgb(hsl, rgb) {
+  const [h, s, l] = rgbToHsl(...rgb);
+  const out = [...hsl];
+  out[2] = l;
+  if (l > 0 && l < 100) out[1] = s;
+  if (s > 0.5 && l > 0 && l < 100) out[0] = h;
+  return out;
 }
 
 /**
@@ -134,13 +185,15 @@ export function colourWord(hex, palette = {}) {
 // The picker
 // ---------------------------------------------------------------------------
 
-const TRACKS = [
-  { key: 'l', label: 'lightness', short: 'L', min: 0, max: 100, step: 1, big: 10, show: v => `${Math.round(v)}` },
-  { key: 'c', label: 'chroma', short: 'C', min: 0, max: 37, step: 0.5, big: 5, show: v => (v / 100).toFixed(3) },
-  { key: 'h', label: 'hue', short: 'H', min: 0, max: 360, step: 1, big: 30, show: v => `${Math.round(v)}°` },
+const SLIDERS = [
+  { id: 'red', key: 'R', model: 'rgb', max: 255, show: v => `${v}` },
+  { id: 'green', key: 'G', model: 'rgb', max: 255, show: v => `${v}` },
+  { id: 'blue', key: 'B', model: 'rgb', max: 255, show: v => `${v}` },
+  { id: 'brightness', key: 'Lt', model: 'rgb', max: 100, show: v => `${v}%`, label: 'brightness' },
+  { id: 'hue', key: 'H', model: 'hsl', max: 360, show: v => `${v}°` },
+  { id: 'saturation', key: 'S', model: 'hsl', max: 100, show: v => `${v}%` },
+  { id: 'lightness', key: 'L', model: 'hsl', max: 100, show: v => `${v}%` },
 ];
-
-const STOPS = 18;
 
 /**
  * @param {object} opts
@@ -150,7 +203,7 @@ const STOPS = 18;
  * @param {() => {day:string, night:string}} opts.papers
  * @param {(hex:string) => void} opts.onPreview   while dragging
  * @param {(word:string) => void} opts.onCommit   on letting go, a tap, Enter
- * @param {(word:string|null) => void} opts.onCancel   Esc: the value at opening
+ * @param {() => void} opts.onCancel    Esc
  * @param {() => void} [opts.onClose]
  */
 export function createColorPicker(opts) {
@@ -160,9 +213,12 @@ export function createColorPicker(opts) {
   el.setAttribute('aria-label', `${opts.label || 'colour'}: any colour`);
   el.hidden = true;
 
-  let state = { l: 0.62, c: 0.14, h: 240 };
-  let openedWith = null;
+  // Swatch's state: the channels, the HSL it remembers, the Lt anchor
+  let rgb = [0, 0, 0];
+  let hsl = [0, 0, 0];
+  let hold = brightnessHold(rgb);
   let palette = {};
+  let model = readModel();
 
   // Head: the colour, its hex (editable), the eyedropper
   const head = document.createElement('div');
@@ -183,54 +239,71 @@ export function createColorPicker(opts) {
     drop.addEventListener('click', async () => {
       try {
         const { sRGBHex } = await new window.EyeDropper().open();
-        setHex(sRGBHex);
+        loadHex(sRGBHex);
         commit();
       } catch { /* cancelled */ }
     });
     head.append(drop);
   }
 
-  // The three tracks
-  const rows = TRACKS.map(t => {
+  // RGB / HSL
+  const switcher = document.createElement('div');
+  switcher.className = 'colour-model';
+  switcher.setAttribute('role', 'group');
+  switcher.setAttribute('aria-label', 'sliders');
+  const modelButtons = ['rgb', 'hsl'].map(m => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.model = m;
+    b.textContent = m.toUpperCase();
+    b.addEventListener('click', () => setModel(m));
+    return b;
+  });
+  switcher.append(...modelButtons);
+
+  // The sliders
+  const rows = SLIDERS.map(def => {
     const row = document.createElement('label');
-    row.className = 'colour-track';
+    row.className = `colour-track colour-${def.model}`;
     const name = document.createElement('span');
     name.className = 'colour-track-name';
-    name.textContent = t.short;
+    name.textContent = def.key;
     const input = document.createElement('input');
     input.type = 'range';
-    input.min = t.min;
-    input.max = t.max;
-    input.step = t.step;
-    input.setAttribute('aria-label', t.label);
+    input.min = 0;
+    input.max = def.max;
+    input.step = 1;
+    input.setAttribute('aria-label', def.label || def.id);
     const value = document.createElement('span');
     value.className = 'colour-track-value';
     row.append(name, input, value);
     input.addEventListener('input', () => {
-      const v = parseFloat(input.value);
-      state = { ...state, [t.key]: t.key === 'h' ? v : v / 100 };
-      paint({ fromTrack: t.key });
+      const v = parseInt(input.value, 10);
+      switch (def.id) {
+        case 'red': rgb[0] = v; break;
+        case 'green': rgb[1] = v; break;
+        case 'blue': rgb[2] = v; break;
+        case 'brightness': rgb = setBrightness(hold, v); break;
+        case 'hue': hsl[0] = v; break;
+        case 'saturation': hsl[1] = v; break;
+        case 'lightness': hsl[2] = v; break;
+      }
+      update(def.id);
       opts.onPreview?.(currentHex());
     });
+    // `change` fires once on release, so a drag writes once
     input.addEventListener('change', () => commit());
-    input.addEventListener('keydown', e => {
-      if (!e.shiftKey || !/^Arrow/.test(e.key)) return;
-      e.preventDefault();
-      const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : -1;
-      input.value = Math.min(t.max, Math.max(t.min, parseFloat(input.value) + dir * t.big));
-      input.dispatchEvent(new Event('input'));
-      commit();
-    });
-    return { t, row, input, value };
+    return { def, row, input, value };
   });
+  const byId = Object.fromEntries(rows.map(r => [r.def.id, r]));
   const tracks = document.createElement('div');
   tracks.className = 'colour-tracks';
   tracks.append(...rows.map(r => r.row));
 
-  // Lighter and darker, then the document's other colours
+  // Tints and shades, then the document's other colours
   const scale = document.createElement('div');
   scale.className = 'colour-row colour-scale';
-  scale.setAttribute('aria-label', 'lighter and darker');
+  scale.setAttribute('aria-label', 'tints and shades');
   const recentRow = document.createElement('div');
   recentRow.className = 'colour-row colour-recent';
   const recentName = document.createElement('span');
@@ -240,7 +313,7 @@ export function createColorPicker(opts) {
   recentChips.className = 'colour-chips';
   recentRow.append(recentName, recentChips);
 
-  // On the paper: day and night, with a mark when it would be faint
+  // Contrast, on the day and night paper
   const papers = document.createElement('div');
   papers.className = 'colour-papers';
   const paperCells = ['day', 'night'].map(which => {
@@ -255,7 +328,7 @@ export function createColorPicker(opts) {
   });
   papers.append(...paperCells.map(p => p.cell));
 
-  el.append(head, tracks, scale, recentRow, papers);
+  el.append(head, switcher, tracks, scale, recentRow, papers);
 
   const chipButton = (hex, label) => {
     const b = document.createElement('button');
@@ -270,98 +343,122 @@ export function createColorPicker(opts) {
   const pickFrom = (e) => {
     const b = e.target.closest('button[data-hex]');
     if (!b) return;
-    setHex(b.dataset.hex);
+    loadHex(b.dataset.hex);
     commit();
   };
   scale.addEventListener('click', pickFrom);
   recentChips.addEventListener('click', pickFrom);
 
-  hexField.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (setHex(hexField.value)) commit();
-    }
-  });
   hexField.addEventListener('input', () => {
-    if (normalizeHex(hexField.value)) { setHex(hexField.value, { keepField: true }); opts.onPreview?.(currentHex()); }
+    const h = normalizeHex(hexField.value);
+    if (!h) return;
+    rgb = hexToRGB(h);
+    update('hex-input');
+    opts.onPreview?.(currentHex());
   });
-  hexField.addEventListener('change', () => { if (setHex(hexField.value)) commit(); });
+  hexField.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (normalizeHex(hexField.value)) commit();
+  });
+  hexField.addEventListener('change', () => {
+    hexField.value = currentHex();
+    commit();
+  });
 
   el.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    opts.onCancel?.(openedWith);
+    opts.onCancel?.();
     close();
   });
 
-  function currentHex() { return oklchHex(state.l, state.c, state.h); }
+  function currentHex() { return rgbToHex(...rgb); }
 
-  function setHex(hex, { keepField = false } = {}) {
-    const rgb = hexToRgb(hex);
-    if (!rgb) return false;
-    const next = rgbToOklch(rgb);
-    // A grey carries no hue: keep the one we had, so sliding through
-    // grey, black or white and back doesn't lose it
-    if (next.c < 0.002) next.h = state.h;
-    state = next;
-    paint({ keepField });
+  function readModel() {
+    try { return getPref('colourSliders') === 'hsl' ? 'hsl' : 'rgb'; } catch { return 'rgb'; }
+  }
+
+  function setModel(m) {
+    model = m === 'hsl' ? 'hsl' : 'rgb';
+    el.dataset.model = model;
+    for (const b of modelButtons) b.setAttribute('aria-pressed', String(b.dataset.model === model));
+    try { setPref('colourSliders', model); } catch { /* storage unavailable */ }
+  }
+
+  function loadHex(hex) {
+    const h = normalizeHex(hex);
+    if (!h) return false;
+    rgb = hexToRGB(h);
+    update('hex');
     return true;
   }
 
   function commit() {
-    const word = colourWord(currentHex(), palette);
-    opts.onCommit?.(word);
+    opts.onCommit?.(colourWord(currentHex(), palette));
   }
 
-  function gradient(fn) {
-    const stops = [];
-    for (let i = 0; i <= STOPS; i++) stops.push(fn(i / STOPS));
-    return `linear-gradient(to right, ${stops.join(', ')})`;
-  }
-
-  function paint({ fromTrack = null, keepField = false } = {}) {
-    const { l, c, h } = state;
+  // Swatch's update(source): the source slider is left where the hand is
+  function update(source) {
+    const isHslSource = source === 'hue' || source === 'saturation' || source === 'lightness';
+    if (isHslSource) rgb = hslToRgb(hsl[0], hsl[1], hsl[2]);
+    else hsl = syncHslFromRgb(hsl, rgb);
+    const [red, green, blue] = rgb;
     const hex = currentHex();
+
+    byId.hue.input.style.background = 'linear-gradient(to right, '
+      + [0, 60, 120, 180, 240, 300, 360].map(h => hslString(h, 100, 50)).join(', ') + ')';
+    byId.saturation.input.style.background = `linear-gradient(to right, ${hslString(hsl[0], 0, hsl[2])}, ${hslString(hsl[0], 100, hsl[2])})`;
+    byId.lightness.input.style.background = `linear-gradient(to right, ${hslString(hsl[0], hsl[1], 0)}, ${hslString(hsl[0], hsl[1], 50)}, ${hslString(hsl[0], hsl[1], 100)})`;
+    if (!isHslSource) {
+      byId.hue.input.value = Math.round(hsl[0]);
+      byId.saturation.input.value = Math.round(hsl[1]);
+      byId.lightness.input.value = Math.round(hsl[2]);
+    }
+
+    byId.red.input.style.background = `linear-gradient(to right, rgb(0,${green},${blue}), rgb(255,${green},${blue}))`;
+    byId.green.input.style.background = `linear-gradient(to right, rgb(${red},0,${blue}), rgb(${red},255,${blue}))`;
+    byId.blue.input.style.background = `linear-gradient(to right, rgb(${red},${green},0), rgb(${red},${green},255))`;
+    if (source !== 'red' && source !== 'green' && source !== 'blue') {
+      byId.red.input.value = red;
+      byId.green.input.value = green;
+      byId.blue.input.value = blue;
+    }
+
+    if (source !== 'brightness') {
+      // Anchor Lt on the current colour: down heads to black, up to white
+      hold = brightnessHold(rgb);
+      byId.brightness.input.style.background = `linear-gradient(to right, rgb(0,0,0), rgb(${red},${green},${blue}) ${hold[3]}%, rgb(255,255,255))`;
+      byId.brightness.input.value = Math.round(hold[3]);
+    }
+
+    for (const r of rows) {
+      const v = r.def.id === 'brightness' ? parseInt(r.input.value, 10)
+        : r.def.model === 'hsl' ? Math.round(hsl[['hue', 'saturation', 'lightness'].indexOf(r.def.id)])
+          : rgb[['red', 'green', 'blue'].indexOf(r.def.id)];
+      r.value.textContent = r.def.show(v);
+    }
+
     el.style.setProperty('--picked', hex);
     chip.style.background = hex;
-    if (!keepField) hexField.value = hex;
-    const top = maxChroma(l, h);
-    for (const r of rows) {
-      const { key } = r.t;
-      const v = key === 'h' ? h : (key === 'c' ? c : l) * 100;
-      if (fromTrack !== key) r.input.value = v;
-      r.value.textContent = r.t.show(v);
-      if (key === 'l') r.input.style.background = gradient(t => oklchHex(t, c, h));
-      if (key === 'h') r.input.style.background = gradient(t => oklchHex(l, c, t * 360));
-      if (key === 'c') {
-        // Past the edge a screen can show: hatched paper, not colour
-        const edge = Math.min(100, (top / 0.37) * 100);
-        const stops = [];
-        for (let i = 0; i <= STOPS; i++) {
-          const t = i / STOPS;
-          stops.push(`${oklchHex(l, top * t, h)} ${(edge * t).toFixed(2)}%`);
-        }
-        stops.push(`transparent ${edge.toFixed(2)}%`);
-        r.input.style.background = `linear-gradient(to right, ${stops.join(', ')}), `
-          + 'repeating-linear-gradient(135deg, var(--paper, #fff) 0 4px, var(--text-off, #999) 4px 5px)';
-        r.input.classList.toggle('is-past-edge', c > top + 1e-3);
-      }
-    }
-    scale.replaceChildren(...tintsAndShades(state).map((x, i) => {
-      const b = chipButton(x, i < 4 ? 'lighter' : i > 4 ? 'darker' : 'this colour');
+    if (source !== 'hex-input') hexField.value = hex;
+
+    scale.replaceChildren(...getScaleColors(rgb).map((x, i) => {
+      const b = chipButton(x, i < 4 ? 'tint' : i > 4 ? 'shade' : 'this colour');
       if (i === 4) b.classList.add('is-current');
       return b;
     }));
+
     const p = opts.papers?.() || {};
     for (const cell of paperCells) {
       const paper = p[cell.which] || (cell.which === 'day' ? '#f5f3ee' : '#161513');
-      const ratio = contrastRatio(hex, paper);
+      const ratio = contrastRatio(rgb, hexToRGB(paper));
       cell.cell.style.background = paper;
+      cell.cell.style.color = cell.which === 'day' ? '#000' : '#ece9e2';
       cell.dot.style.background = hex;
       cell.cell.classList.toggle('is-faint', ratio < FAINT_RATIO);
       cell.word.textContent = `${cell.which} ${ratio.toFixed(1)}${ratio < FAINT_RATIO ? ' faint' : ''}`;
-      cell.cell.style.color = cell.which === 'day' ? '#000' : '#ece9e2';
     }
   }
 
@@ -374,9 +471,9 @@ export function createColorPicker(opts) {
 
   function open(value) {
     palette = opts.palette?.() || {};
-    openedWith = value ?? null;
-    const hex = palette[value] || normalizeHex(value) || cssToHex(value);
-    if (hex) setHex(hex); else paint();
+    setModel(readModel());
+    const hex = palette[value] || normalizeHex(value) || cssToHex(value) || currentHex();
+    loadHex(hex);
     renderRecent();
     el.hidden = false;
   }
@@ -386,11 +483,11 @@ export function createColorPicker(opts) {
     opts.onClose?.();
   }
 
-  /** The text changed (or a commit came back): follow it unless it's ours */
+  /** The text changed: follow it unless it's what we already show */
   function sync(value) {
     if (el.hidden) return;
-    const hex = palette[value] || normalizeHex(value);
-    if (hex && hex !== currentHex()) setHex(hex);
+    const hex = normalizeHex(palette[value] || '') || normalizeHex(value);
+    if (hex && hex !== currentHex()) loadHex(hex);
   }
 
   return {
@@ -407,12 +504,11 @@ export function createColorPicker(opts) {
 function cssToHex(value) {
   if (!value || typeof document === 'undefined') return null;
   const probe = document.createElement('span');
-  probe.style.color = '';
   probe.style.color = String(value);
   if (!probe.style.color) return null;
   document.body.appendChild(probe);
-  const rgb = getComputedStyle(probe).color;
+  const color = getComputedStyle(probe).color;
   probe.remove();
-  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(rgb);
-  return m ? rgbToHex([m[1], m[2], m[3]].map(v => Number(v) / 255)) : null;
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(color);
+  return m ? rgbToHex(+m[1], +m[2], +m[3]) : null;
 }

@@ -643,10 +643,10 @@
 }
 .choice-swatches .swatch-custom[aria-expanded="true"] { outline-color: var(--ink, currentColor); }
 
-/* The any-colour picker (src/ui/color-picker.js), under the row: the
-   colour and its hex, three OKLCH tracks painted with what they'd give,
-   lighter and darker, the document's other colours, and the colour on
-   the day and night paper */
+/* The any-colour picker (src/ui/color-picker.js, adapted from Swatch),
+   under the row: the colour and its hex, R G B and Lt (or H S L) painted
+   with what they'd give, tints and shades, the document's other colours,
+   and the colour on the day and night paper */
 .colour-picker {
 
   display: grid;
@@ -688,7 +688,7 @@
 .colour-track {
   position: relative;
   display: grid;
-  grid-template-columns: 2ch 1fr 6ch;
+  grid-template-columns: 3ch 1fr 5ch;
   align-items: center;
   gap: 8px;
 }
@@ -1174,7 +1174,7 @@
 :root[data-theme="ruled"] .slider-container .colour-picker :is(label, span, div, button, input) { grid-area: auto; }
 :root[data-theme="ruled"] .slider-container .colour-picker .colour-track {
   display: grid;
-  grid-template-columns: 2ch 1fr 6ch;
+  grid-template-columns: 3ch 1fr 5ch;
   align-items: center;
   gap: 10px;
   padding: 0;
@@ -1186,3 +1186,19 @@
 :root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"] { height: 36px; margin: 0; }
 :root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"]::-webkit-slider-thumb { width: 10px; height: 42px; background: var(--paper, #fff); border: 2px solid var(--ink, #000); }
 :root[data-theme="ruled"][data-layout="player"] .slider-container .colour-track input[type="range"]::-moz-range-thumb { width: 10px; height: 40px; background: var(--paper, #fff); border: 2px solid var(--ink, #000); }
+
+/* RGB / HSL: words, the chosen one underlined, as the panel's other choices */
+.colour-model { display: flex; gap: 16px; }
+.colour-model button {
+  padding: 0 0 2px;
+  font: inherit;
+  color: var(--text-off);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  cursor: pointer;
+}
+.colour-model button[aria-pressed="true"] { color: var(--ink, currentColor); border-bottom-color: var(--ink, currentColor); }
+.colour-model button:hover { color: var(--ink, currentColor); }
+:root[data-theme="ruled"] .slider-container .colour-picker[data-model="rgb"] .colour-hsl,
+:root[data-theme="ruled"] .slider-container .colour-picker[data-model="hsl"] .colour-rgb { display: none; }

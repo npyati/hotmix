@@ -26,6 +26,7 @@ export const PREF_DEFAULTS = Object.freeze({
   midiOff: [],            // MIDI inputs turned off, by device name
   midiPads: {},           // pads learned for a device with no drawing, by name
   controllerLearned: {},  // the controller view's learned controls, by drawing
+  colourSliders: 'rgb',   // the colour picker's sliders: 'rgb' (with Lt) or 'hsl'
 });
 
 const json = (raw) => JSON.parse(raw);
