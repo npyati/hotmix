@@ -21,7 +21,7 @@
 import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { InstanceStore } from '../dsl/instance-store.js';
 import { Voice, playGroupOf } from './voice.js';
-import { onEngineChange, usesSynth } from './dsp/next.js';
+import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
 import { createProcessor, createModulatorFor, createLimiter, processorSignature, roleOf } from './component-factory.js';
 import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.js';
@@ -56,6 +56,7 @@ export class AudioEngine {
     this.audioContext = audioContext;
     this.store = store;
     this.maxVoices = maxVoices;
+    this._noteHosts = new Map(); // engine name -> its synth host (./synth-host.js)
 
     // Permanent output stage — the visualizer connects to masterGain once
     this.masterGain = audioContext.createGain();
@@ -131,18 +132,16 @@ export class AudioEngine {
     if (midiNote === null || midiNote === undefined) {
       this._pressure = value;
       if (this.pressureNode) glideTo(this.pressureNode.offset);
-      this._synthHost?.setPressure(value);
+      for (const host of this._noteHosts.values()) host.setPressure(value);
       return;
     }
     for (const handle of this.handles.values()) {
       if (handle.midi !== midiNote) continue;
       handle.pressure = value;
       if (handle.pressureNode) glideTo(handle.pressureNode.offset);
-      if (this._synthHost) {
-        for (const { voiceId } of handle.voices) {
-          const voice = this.voices.get(voiceId);
-          if (voice?.synthId) this._synthHost.setNotePressure(voice, value);
-        }
+      for (const { voiceId } of handle.voices) {
+        const voice = this.voices.get(voiceId);
+        if (voice?.synthId) voice.host.setNotePressure(voice, value);
       }
     }
   }
@@ -175,7 +174,7 @@ export class AudioEngine {
   setBend(amount) {
     const position = Math.max(-1, Math.min(1, Number(amount) || 0));
     this._bend = position;
-    this._synthHost?.setBend(position);
+    for (const host of this._noteHosts.values()) host.setBend(position);
     if (!this.bendSource) return;
     const semitones = this._num('master', 'bend', 2);
     const cents = position * semitones * 100;
@@ -386,7 +385,7 @@ export class AudioEngine {
     // Held notes follow the document too: a knob, a strip or a typed
     // number moves vibrato depth, oscillator levels, note filters...
     for (const voice of this.voices.values()) voice.refresh(this.store);
-    this._synthHost?.refresh(this.store);
+    for (const host of this._noteHosts.values()) host.refresh(this.store);
 
     const volume = resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
       TRIGGER_SCHEMAS.master.attributes.volume.default);
@@ -1138,11 +1137,32 @@ export class AudioEngine {
     return voice.id;
   }
 
-  /** The synth node, when the synth engine is chosen and loaded */
+  /**
+   * The chosen engine's synth host, when its notes go to one (the synth
+   * engine, or another registered in ./dsp/next.js). Each engine keeps its
+   * own host; one no longer chosen is let go once its notes have ended.
+   */
   _synth() {
-    if (!usesSynth(this.audioContext)) return null;
-    this._synthHost ??= new SynthHost(this.audioContext, this.busIn);
-    return this._synthHost;
+    const chosen = noteEngine(this.audioContext);
+    for (const [name, host] of this._noteHosts) {
+      if (name === chosen?.name || host.sounding) continue;
+      host.dispose();
+      this._noteHosts.delete(name);
+    }
+    if (!chosen) return null;
+    let host = this._noteHosts.get(chosen.name);
+    if (!host) {
+      host = new SynthHost(this.audioContext, this.busIn, chosen.make(this.audioContext, this.busIn));
+      host.engineName = chosen.name;
+      this._noteHosts.set(chosen.name, host);
+    }
+    return host;
+  }
+
+  /** The chosen engine's synth host, if it has made one */
+  get _synthHost() {
+    const chosen = noteEngine(this.audioContext);
+    return (chosen && this._noteHosts.get(chosen.name)) || undefined;
   }
 
   _stealCandidate() {

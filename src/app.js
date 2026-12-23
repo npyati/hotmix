@@ -16,7 +16,7 @@ import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
 import { Transport } from './engine/transport.js';
-import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE } from './engine/dsp/next.js';
+import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
@@ -2044,6 +2044,14 @@ document.addEventListener('DOMContentLoaded', () => {
       engine: audioEngine, view: editorView, flush: flushSync, updateDisplay: updateNoteDisplay,
     });
     window.hotmixEditor = editorView; // debug/e2e handle
+    // Engines as components (ENGINES.md): try one from the console with
+    // hotmixEngines.register({ name, module: url, notes: { processor } }) and .choose(name)
+    window.hotmixEngines = {
+      register: registerEngine,
+      choose: chooseEngine,
+      list: () => ENGINES.map(engineInfo),
+      chosen: chosenEngine,
+    };
     // e2e handle: feed MIDI bytes and devices as a controller would
     window.hotmixMIDI = { message: (data, port) => handleMIDIMessage({ data }, port), bind: bindMIDIInputs };
     setupController({
