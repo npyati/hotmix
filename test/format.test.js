@@ -87,4 +87,26 @@ describe('Format Document', () => {
     const fixed = formatDocument('pad 2\nchord minor\n');
     expect(instrumentOf(fixed)).toEqual(instrumentOf('pad 2\n  chord minor\n'));
   });
+  // CL-82: the device starters, typed messily, came back wrong
+  describe('ragged short form', () => {
+    it("reads a delay's mix under master as the delay's setting, not a mix", () => {
+      expect(formatDocument('oscillator a\nmaster\n\tdelay 1/8\n    \t feedback 30\n\t\tmix 18\n')).toBe(
+        'oscillator a\n\nmaster\n  delay 1/8\n    feedback 30\n    mix 18\n');
+    });
+
+    it("puts a setting only the oscillator takes back under it, after its short-form filter", () => {
+      expect(formatDocument('oscillator a\n\tlowpass 800\n        resonance 4\n    send hall 30\n\nreverb hall\n')).toBe(
+        'oscillator a\n  lowpass 800\n    resonance 4\n  send hall 30\n\nreverb hall\n');
+    });
+
+    it("keeps a filter typed under an instrument's oscillator as that oscillator's own", () => {
+      expect(formatDocument('instrument hat\n\toscillator\n        wave noise\n\t\thighpass 6000\n   oscillator\n')).toBe(
+        'instrument hat\n  oscillator\n    wave noise\n    highpass 6000\n  oscillator\n');
+    });
+
+    it("puts a track's pattern line with the track", () => {
+      expect(formatDocument('pattern a\n  1 c2\nloop g\n\ttrack b\n    volume 60\n\t\t\tpattern a\n')).toBe(
+        'pattern a\n  1 c2\n\nloop g\n  track b\n    volume 60\n    pattern a\n');
+    });
+  });
 });

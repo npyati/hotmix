@@ -32,8 +32,8 @@ describe('Shipped documents parse clean', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('all 11 starter instruments have no errors or warnings', () => {
-    expect(PRESETS).toHaveLength(11);
+  it('all 15 starter instruments have no errors or warnings', () => {
+    expect(PRESETS).toHaveLength(15);
     for (const preset of PRESETS) {
       const result = parser.parse(preset.doc);
       expect({ name: preset.name, errors: result.errors, warnings: result.warnings })
