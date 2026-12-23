@@ -5,6 +5,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { spreadColumns, spreadColumnOf } from '../src/ui/spread.js';
 import { SEED_DOCUMENT } from '../src/seed-document.js';
+import { PRESETS } from '../src/presets.js';
+const TOUR = PRESETS.find(p => p.name === 'Full tour').doc;
 
 describe('spread', () => {
   it('sorts each kind into its column', () => {
@@ -38,15 +40,20 @@ describe('spread', () => {
     expect(columns[2].blocks[0]).toEqual({ header: 10, text: 'master\n  volume 80' });
   });
 
-  it('shows the whole seed document, every line in some block', () => {
-    const columns = spreadColumns(SEED_DOCUMENT);
+  it('shows the whole Full tour, every line in some block', () => {
+    const columns = spreadColumns(TOUR);
     expect(columns.map(c => c.id)).toEqual(['variables', 'sound', 'motion', 'filters', 'effects', 'sections']);
     const shown = columns.flatMap(c => c.blocks.map(b => b.text)).join('\n');
-    for (const line of SEED_DOCUMENT.split('\n')) {
+    for (const line of TOUR.split('\n')) {
       if (line.trim() && !line.startsWith('#')) expect(shown).toContain(line);
     }
-    const lines = SEED_DOCUMENT.split('\n');
+    const lines = TOUR.split('\n');
     for (const block of columns.flatMap(c => c.blocks)) expect(block.text).toContain(lines[block.header]);
+  });
+
+  it('shows the short seed: its filter and effects sit inside their blocks', () => {
+    const columns = spreadColumns(SEED_DOCUMENT);
+    expect(columns.map(c => c.id)).toEqual(['variables', 'sound', 'sections']);
   });
 
   it('is empty for an empty document', () => {
