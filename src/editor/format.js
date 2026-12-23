@@ -155,15 +155,29 @@ export function formatDocument(text) {
         const holder = SchemaUtils.getTriggerSchema(section.kind)?.canContainComponents ||
           // (the short form: `lowpass 800` written under an oscillator)
           (componentTypes.has(section.kind) && takesInline(section.kind, kind));
-        if (holder && componentTypes.has(kind) && !isAttributeOf(section.kind, kind)) {
-          component = { type: kind, pad: e.pad };
+        // (a word that is a setting of the short-form component open above,
+        // such as a delay's mix, is that setting, not a new component)
+        const ownSetting = component && isAttributeOf(component.type, kind);
+        // (the short form inside a section's component: a filter or effect
+        // typed deeper under an instrument's oscillator, `highpass 1200`,
+        // is that oscillator's own)
+        const nested = component && e.raw > component.raw && !ownSetting
+          && SchemaUtils.getComponentSchema(kind)?.role === 'processor' && takesInline(component.type, kind);
+        if (nested) {
+          guess = 2;
+        } else if (holder && componentTypes.has(kind) && !isAttributeOf(section.kind, kind) && !ownSetting) {
+          component = { type: kind, pad: e.pad, raw: e.raw };
           e.role = 'header';
           guess = 1;
         } else if (component && e.ragged) {
-          // Typed with the same (or less) indentation as the component
-          // header, only the component's own setting stays under it
-          const own = isAttributeOf(component.type, kind) && !isAttributeOf(section.kind, kind);
-          guess = component.pad.startsWith(e.pad) && !own ? 1 : 2;
+          // A setting only the component takes stays under it, and one
+          // only the section takes goes back to the section; a word both
+          // take goes by its indentation: typed with the same (or less)
+          // indentation as the component header, it is the section's
+          const ofComponent = isAttributeOf(component.type, kind);
+          const ofSection = isAttributeOf(section.kind, kind);
+          if (ofComponent !== ofSection) guess = ofComponent ? 2 : 1;
+          else guess = component.pad.startsWith(e.pad) ? 1 : 2;
         } else {
           guess = 1;
         }
@@ -200,7 +214,7 @@ export function formatDocument(text) {
         eventLevel = 3;
         return 2;
       }
-      if (['step', 'volume', 'instrument'].includes(word)) return Math.min(eventLevel, 2);
+      if (['step', 'volume', 'instrument', 'pattern'].includes(word)) return Math.min(eventLevel, 2);
       if (word === 'note' || word === 'rest') return eventLevel;
       if (word === 'chord') return eventLevel + 1;
       return null;

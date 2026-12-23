@@ -18,6 +18,7 @@ import { AudioEngine } from '../src/engine/engine.js';
 import { Voice } from '../src/engine/voice.js';
 import { SynthVoice } from '../src/engine/synth-voice.js';
 import { Synth } from '../src/engine/dsp/kernel.js';
+import { DRIFT_CENTS } from '../src/engine/synth-patch.js';
 import { runSynthCommand } from '../src/engine/dsp/synth-commands.js';
 import { _markLoaded, _setChosen } from '../src/engine/dsp/next.js';
 import { SEED_DOCUMENT } from '../src/seed-document.js';
@@ -160,7 +161,9 @@ function compare({ doc, midi = 60, envelope = false }) {
   const from = Math.round(0.02 * SR);
   const to = Math.round(0.52 * SR);
   const mono = sound.l.map((v, i) => v + sound.r[i]);
-  const expected = b.freqs.filter(f => !stillVoices.freqs.some(g => Math.abs(1200 * Math.log2(f / g)) < 1));
+  // (a note left on browser voices drifts, as the new engine's do, by up
+  // to DRIFT_CENTS: a note sent or routed into a mix, CL-82's starters)
+  const expected = b.freqs.filter(f => !stillVoices.freqs.some(g => Math.abs(1200 * Math.log2(f / g)) < DRIFT_CENTS + 1));
   const level = (f) => Math.max(...[-10, -5, 0, 5, 10].map(c => magnitude(mono, f * cents(c), from, to)));
   const floor = (f) => Math.min(magnitude(mono, f * cents(-80), from, to), magnitude(mono, f * cents(80), from, to));
   for (const f of new Set(expected.map(f => Math.round(f * 100) / 100))) {
