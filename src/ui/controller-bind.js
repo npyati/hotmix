@@ -8,6 +8,9 @@
  *   a pad (channel 10, 36-51)     ->  pad 3 / chord minor
  *   a key                         ->  note c4 / chord major
  *   the pitch strip (bend)        ->  master / bend 2
+ *
+ * With several devices, a part's section says which one it is from
+ * (CL-79): `device pads = launchpad`, then `cc 74 / from pads`.
  */
 import { COMPONENT_SCHEMAS } from '../dsl/schemas.js';
 import { valueSpan, formatWriteBackValue } from './write-back.js';
@@ -51,12 +54,27 @@ export function targetOf(message) {
 const plain = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
 
 /**
+ * The target as one device's: its section says `from <device>` and its
+ * scope is "cc_74 from pads". A null device: the section with no `from`.
+ */
+export function fromDevice(target, device) {
+  if (!target || target.kind === 'bend') return target;
+  const base = target.base ?? target.scopeKey;
+  return { ...target, base, from: device ?? null, scopeKey: device ? `${base} from ${device}` : base };
+}
+
+/**
  * What the document says about a target: { bound, scopeKey (whose colour
  * to use), label (a word or two to draw beside it), value }.
  */
 export function bindingOf(target, store) {
   if (!target || !store) return { bound: false, label: '' };
   const triggers = store.components?.triggers || {};
+  // One device's part with no section of its own answers to the one for any device
+  if (target.from && !triggers[target.scopeKey]) {
+    const any = bindingOf({ ...target, from: null, scopeKey: target.base }, store);
+    return { ...any, own: false };
+  }
   if (target.kind === 'cc') {
     const name = plain(store.getTriggerAttribute(target.scopeKey, 'controls'));
     return triggers[target.scopeKey]
@@ -85,17 +103,28 @@ const blank = (line) => line.trim() === '';
 const sameHeader = (line, header) => indentOf(line) === 0
   && line.replace(/\s#.*$/, '').trim().replace(/\s+/g, ' ') === header;
 
-/** 0-based first and last line of the section `header` (at the margin), or null */
-export function sectionBounds(lines, header) {
-  const start = lines.findIndex(l => sameHeader(l, header));
-  if (start < 0) return null;
-  let end = start;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (blank(lines[i])) continue;
-    if (indentOf(lines[i]) === 0) break;
-    end = i;
+/**
+ * 0-based first and last line of the section `header` (at the margin), or
+ * null. `from`: the one written from that device; null, the one with no
+ * `from` line; left out, the first.
+ */
+export function sectionBounds(lines, header, from) {
+  for (let start = 0; start < lines.length; start++) {
+    if (!sameHeader(lines[start], header)) continue;
+    let end = start;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (blank(lines[i])) continue;
+      if (indentOf(lines[i]) === 0) break;
+      end = i;
+    }
+    const bounds = { start, end };
+    if (from === undefined) return bounds;
+    const at = attributeLine(lines, bounds, 'from');
+    const device = at >= 0 ? lines[at].replace(/\s#.*$/, '').trim().split(/\s+/)[1] ?? null : null;
+    if (device === from) return bounds;
+    start = end;
   }
-  return { start, end };
+  return null;
 }
 
 /** Index of the section's own `attr` line (not one inside a nested component), or -1 */
@@ -137,9 +166,9 @@ function newSectionAt(lines, header) {
  * section, if it isn't written yet. Only the value changes on an existing
  * line (a comment after it stays).
  */
-export function setAttribute(text, header, attr, value) {
+export function setAttribute(text, header, attr, value, from) {
   const lines = text.split('\n');
-  const bounds = sectionBounds(lines, header);
+  const bounds = sectionBounds(lines, header, from);
   const written = formatWriteBackValue(value);
   if (bounds) {
     const at = attributeLine(lines, bounds, attr);
@@ -155,7 +184,7 @@ export function setAttribute(text, header, attr, value) {
     }
     return lines.join('\n');
   }
-  const block = [header, `  ${attr} ${written}`];
+  const block = from ? [header, `  from ${from}`, `  ${attr} ${written}`] : [header, `  ${attr} ${written}`];
   const after = newSectionAt(lines, header);
   if (after >= 0) {
     // Right after the last section of its kind
@@ -168,9 +197,9 @@ export function setAttribute(text, header, attr, value) {
 }
 
 /** Take `attr` out of section `header` (no change when it isn't there) */
-export function removeAttribute(text, header, attr) {
+export function removeAttribute(text, header, attr, from) {
   const lines = text.split('\n');
-  const bounds = sectionBounds(lines, header);
+  const bounds = sectionBounds(lines, header, from);
   if (!bounds) return text;
   const at = attributeLine(lines, bounds, attr);
   if (at < 0) return text;
@@ -179,9 +208,9 @@ export function removeAttribute(text, header, attr) {
 }
 
 /** Take the whole section `header` out, with a blank line beside it */
-export function removeSection(text, header) {
+export function removeSection(text, header, from) {
   const lines = text.split('\n');
-  const bounds = sectionBounds(lines, header);
+  const bounds = sectionBounds(lines, header, from);
   if (!bounds) return text;
   let { start, end } = bounds;
   const lastEmpty = end + 1 === lines.length - 1 && lines[end + 1] === '';
@@ -209,6 +238,39 @@ export function addVariable(text, name, value, min, max) {
   return lines.join('\n');
 }
 
+/**
+ * `device name = match`, after the last device line (and what is indented
+ * under it), else after the last variable, else at the top under any
+ * opening comment
+ */
+export function addDevice(text, name, match) {
+  const line = `device ${name} = ${match}`;
+  const lines = text.split('\n');
+  let last = -1;
+  for (const type of ['device', 'variable']) {
+    lines.forEach((l, i) => { if (indentOf(l) === 0 && new RegExp(`^${type}\\s`).test(l)) last = i; });
+    if (last >= 0) {
+      while (last + 1 < lines.length && !blank(lines[last + 1]) && indentOf(lines[last + 1]) > 0) last++;
+      lines.splice(last + 1, 0, line);
+      return lines.join('\n');
+    }
+  }
+  let at = 0;
+  while (at < lines.length && (blank(lines[at]) || lines[at].trim().startsWith('#'))) at++;
+  lines.splice(at, 0, ...(at < lines.length ? [line, ''] : [line]));
+  return lines.join('\n');
+}
+
+/** A device name and the words to find it by, for a port: from its drawing, else its own name */
+export function deviceFor(portName, controller = null) {
+  const port = String(portName || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const piece = controller?.match?.find(p => port.includes(p));
+  const match = piece || port;
+  const source = piece || port.split(' ')[0] || 'device';
+  const name = source.replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1') || 'device';
+  return { name, match };
+}
+
 /** A name not yet taken: `base`, else base_2, base_3... */
 export function freeName(base, taken) {
   const clean = String(base).toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^(\d)/, '_$1');
@@ -222,10 +284,10 @@ export function freeName(base, taken) {
  * Bind cc `n` to a component's setting: a variable takes the setting's
  * value and range, the setting reads the variable, and `cc n` controls it.
  */
-export function wireSetting(text, { cc, type, component, attribute, value, min, max, name }) {
+export function wireSetting(text, { cc, type, component, attribute, value, min, max, name, from }) {
   let out = setAttribute(text, `${type} ${component}`, attribute, name);
   out = addVariable(out, name, value, min, max);
-  return setAttribute(out, `cc ${cc}`, 'controls', name);
+  return setAttribute(out, `cc ${cc}`, 'controls', name, from);
 }
 
 // ---------------------------------------------------------------------------

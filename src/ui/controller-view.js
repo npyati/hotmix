@@ -9,6 +9,10 @@
  * picker is open learns the cc it really sends, kept in this browser, for
  * controllers set up differently from the factory.
  *
+ * With more than one device connected, a click writes which device the
+ * part is from (`from pads`, and a `device pads = launchpad` line if the
+ * document has none for it), so each device can drive its own things.
+ *
  * Drawings are data (src/controllers/); this file never special-cases one.
  */
 import './controller.css';
@@ -16,8 +20,9 @@ import { CONTROLLERS, matchController, genericController, withLearned, GENERIC_I
 import { messageOf, keyGeometry, controlMatches, readMessage } from '../controllers/spec.js';
 import {
   targetOf, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting,
-  freeName, ccChoices, QUICK_CHORDS, BEND_RANGES,
+  freeName, ccChoices, QUICK_CHORDS, BEND_RANGES, fromDevice, addDevice, deviceFor, sectionBounds,
 } from './controller-bind.js';
+import { devicesForPort } from '../midi-devices.js';
 import { mergeUpdate } from '../editor/doc-merge.js';
 import { holdFocus } from './dialog.js';
 import { learnedPads, saveLearnedPads } from '../midi-inputs.js';
@@ -82,7 +87,36 @@ function colorOf(binding) {
 }
 
 function bindingFor(message) {
-  return bindingOf(targetOf(message), deps.getStore());
+  return bindingOf(deviceTarget(targetOf(message)).target, deps.getStore());
+}
+
+/** The port the drawing on show is for: the connected device it matched, or '' */
+function drawingPort() {
+  const controller = currentController();
+  if (controller.id === GENERIC_ID) return undrawnDevice();
+  return devicesOn().find(n => matchController(n)?.id === controller.id) || '';
+}
+
+/**
+ * The target as this drawing's device has it (CL-79): its own section
+ * (`from pads`) when the document has one, or when more than one device
+ * is connected, so a click binds this device only. `create` is the device
+ * line to add first when the document doesn't name the device yet.
+ */
+function deviceTarget(target) {
+  // (a key writes a note section, which every device plays)
+  if (!target || !['cc', 'pad'].includes(target.kind)) return { target, create: null };
+  const store = deps.getStore();
+  const port = drawingPort();
+  const devices = store?.devices || new Map();
+  const named = port ? devicesForPort(devices, port)[0] : null;
+  const triggers = store?.components?.triggers || {};
+  if (named && triggers[`${target.scopeKey} from ${named}`]) return { target: fromDevice(target, named), create: null };
+  if (!port || devicesOn().length < 2) return { target: fromDevice(target, null), create: null };
+  if (named) return { target: fromDevice(target, named), create: null };
+  const wanted = deviceFor(port, matchController(port));
+  const name = freeName(wanted.name, new Set(devices.keys()));
+  return { target: fromDevice(target, name), create: { name, match: wanted.match } };
 }
 
 function styleFor(color) {
@@ -365,7 +399,8 @@ function pickerTarget() {
   const message = k.kind === 'keys'
     ? { type: 'note', number: picker.note, channel: k.channel ?? 1 }
     : messageOf(k);
-  return { control: k, message, target: targetOf(message) };
+  const { target, create } = deviceTarget(targetOf(message));
+  return { control: k, message, target, create };
 }
 
 const button = (action, label, { value = '', current = false, detail = '' } = {}) =>
@@ -382,12 +417,12 @@ function renderPicker() {
   const label = control.label || '';
   const named = control.kind === 'keys' ? target.title
     : (/^\d+$/.test(label) || !label ? `${what} ${label}`.trim() : `${label} ${what}`);
-  rows.push(`<p class="ctl-pick-title">${esc(named)}${target.kind !== 'note' && named !== target.title ? ` <span class="ctl-detail">${esc(target.title)}</span>` : ''}</p>`);
+  rows.push(`<p class="ctl-pick-title">${esc(named)}${target.kind !== 'note' && named !== target.title ? ` <span class="ctl-detail">${esc(target.title)}</span>` : ''}${target.from ? ` <span class="ctl-detail">from ${esc(target.from)}</span>` : ''}</p>`);
 
   if (target.kind === 'cc') {
     if (target.number === 64) rows.push('<p class="ctl-pick-note">holds notes while pressed; it can move a variable too</p>');
     if (binding.bound) {
-      rows.push(`<p class="ctl-pick-now">controls <b>${esc(binding.label)}</b></p>`);
+      rows.push(`<p class="ctl-pick-now">controls <b>${esc(binding.label)}</b>${binding.own === false ? ' <span class="ctl-detail">from any device</span>' : ''}</p>`);
     }
     if (control.cc !== undefined && currentController().id !== GENERIC_ID) {
       rows.push('<p class="ctl-pick-note">move it on your controller to check its number; a different one is learned</p>');
@@ -476,11 +511,11 @@ function applyText(next) {
   if (changes.length) view.dispatch({ changes, userEvent: 'input.controller' });
 }
 
-function goToSection(header) {
+function goToSection(header, from) {
   const view = deps.getView();
   if (!view) return;
   const lines = view.state.doc.toString().split('\n');
-  const i = lines.findIndex(l => !/^\s/.test(l) && l.replace(/\s#.*$/, '').trim().replace(/\s+/g, ' ') === header);
+  const i = sectionBounds(lines, header, from)?.start ?? -1;
   closeController({ restore: false });
   if (i >= 0) {
     const line = view.state.doc.line(i + 1);
@@ -495,32 +530,36 @@ function onPick(e) {
   e.stopPropagation();
   const found = pickerTarget();
   if (!found) return;
-  const { control, target } = found;
+  const { control, target, create } = found;
   const view = deps.getView();
   if (!view) return;
-  const text = view.state.doc.toString();
+  const from = target.from;
+  // A device the document doesn't name yet gets its line with the first binding
+  const text = create && b.dataset.action !== 'edit' && b.dataset.action !== 'remove' && b.dataset.action !== 'bend'
+    ? addDevice(view.state.doc.toString(), create.name, create.match)
+    : view.state.doc.toString();
   const { action, value } = b.dataset;
   const store = deps.getStore();
   const taken = new Set(store.nameRegistry ? store.nameRegistry.keys() : []);
 
-  if (action === 'edit') { goToSection(target.header); return; }
-  if (action === 'remove') applyText(removeSection(text, target.header));
-  else if (action === 'variable') applyText(setAttribute(text, target.header, 'controls', value));
+  if (action === 'edit') { goToSection(target.header, from); return; }
+  if (action === 'remove') applyText(removeSection(text, target.header, from));
+  else if (action === 'variable') applyText(setAttribute(text, target.header, 'controls', value, from));
   else if (action === 'new-variable') {
     const name = freeName(control.kind === 'keys' ? 'key' : `${control.kind}_${control.label || control.id}`, taken);
-    applyText(setAttribute(addVariable(text, name, 50, 0, 100), target.header, 'controls', name));
+    applyText(setAttribute(addVariable(text, name, 50, 0, 100), target.header, 'controls', name, from));
     status = `${name} is new: use it in a setting, like "frequency ${name}".`;
   } else if (action === 'setting') {
     const s = ccChoices(store, deps.getSourceMap()).settings[Number(value)];
     if (!s) return;
     const name = freeName(`${s.component}_${s.attribute}`, taken);
-    applyText(wireSetting(text, { cc: target.number, ...s, name }));
+    applyText(wireSetting(text, { cc: target.number, ...s, name, from }));
   } else if (action === 'bend') applyText(setAttribute(text, 'master', 'bend', Number(value)));
-  else if (action === 'chord') applyText(setAttribute(text, target.header, 'chord', value));
+  else if (action === 'chord') applyText(setAttribute(text, target.header, 'chord', value, from));
   else if (action === 'mode') {
     // A pad that only changes how notes are played still needs a chord to play
-    let next = setAttribute(text, target.header, 'mode', value);
-    if (!store.getTriggerAttribute(target.scopeKey, 'chord') && value !== 'chord') next = setAttribute(next, target.header, 'chord', 'major');
+    let next = setAttribute(text, target.header, 'mode', value, from);
+    if (!store.getTriggerAttribute(target.scopeKey, 'chord') && value !== 'chord') next = setAttribute(next, target.header, 'chord', 'major', from);
     applyText(next);
   }
   closePicker();

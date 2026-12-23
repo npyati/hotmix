@@ -67,6 +67,11 @@ class InstanceStore {
     // pattern`): 'owner|attribute' -> variable. The attribute holds the
     // word itself; the panel changes the variable instead.
     this.wordLinks = new Map();
+
+    // MIDI devices named in the text (CL-79, CL-63): `device pads =
+    // launchpad`, with what is indented under it. name -> { name, match,
+    // clock: 'in' | 'out' | null, sends: [{ cc, value, channel, line }], line }
+    this.devices = new Map();
   }
 
   setWordLink(ownerKey, attribute, variable) {

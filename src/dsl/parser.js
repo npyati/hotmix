@@ -8,6 +8,7 @@ import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
 import { resolveNumeric } from '../engine/resolve.js';
+import { parseOutput } from './output.js';
 /**
  * ============================================================================
  * GENERIC PARSER
@@ -249,6 +250,10 @@ class ParseContext {
     this.usedNames = new Set();
     // Components a section (master) refers to: they sound outside any note
     this.masterUsed = new Set();
+
+    // The device line above (`device pads = launchpad`), while the lines
+    // indented under it are read
+    this.currentDevice = null;
   }
 
   getCurrentScope() {
@@ -295,6 +300,8 @@ class Parser {
     this.context.reset();
 
     const lines = text.split('\n');
+    // Kept for looking ahead: a section's `from` line names its device
+    this._lines = lines;
     let loop = null;
     let song = null;
     let look = null;
@@ -362,6 +369,7 @@ class Parser {
     this._checkPairedAttributes();
     this._checkFeedback();
     this._checkInstruments(loop);
+    this._checkDevices(loop);
     if (song) attachSong(song, loop, this.context.errors);
 
     // Source map: line <-> node lookups for editor features
@@ -428,9 +436,12 @@ class Parser {
       ctx.currentTrigger = null;
       ctx.currentAttribute = null;
       ctx.skipIndent = null;
+      ctx.currentDevice = null;
 
       if (first === 'variable') {
         this._parseVariable(content, indent);
+      } else if (first === 'device') {
+        this._parseDevice(content);
       } else if (this._isTriggerType(first)) {
         this._parseTrigger(words, indent);
       } else if (this._isComponentType(first)) {
@@ -445,6 +456,12 @@ class Parser {
     if (ctx.skipIndent !== null) {
       if (indent > ctx.skipIndent) return;
       ctx.skipIndent = null;
+    }
+
+    // Under a device line: clock in, clock out, sends cc 74 64
+    if (ctx.currentDevice) {
+      this._parseDeviceSetting(words);
+      return;
     }
 
     // Dedenting to (or above) an attribute ends its modulation block; to
@@ -504,6 +521,93 @@ class Parser {
     ctx.currentTrigger = null;
     ctx.currentAttribute = null;
     ctx.skipIndent = null;
+    ctx.currentDevice = null;
+  }
+
+  /**
+   * `device pads = launchpad`: a name for the MIDI device whose port name
+   * contains the words after =, so `from pads`, `output midi pads` and
+   * clock lines can say which device they mean (CL-79, CL-63)
+   */
+  _parseDevice(content) {
+    const ctx = this.context;
+    const match = content.match(/^device\s+([^\s=]+)\s*=\s*(.*)$/);
+    if (!match || !match[2].trim()) {
+      ctx.addError('Name a MIDI device by a piece of its name: device pads = launchpad');
+      ctx.skipIndent = 0;
+      return;
+    }
+    const [, name, words] = match;
+    const badName = identifierRule(name);
+    if (badName) {
+      ctx.addError(`Invalid device name "${name}": ${badName}`);
+      ctx.skipIndent = 0;
+      return;
+    }
+    const existing = this.store.devices.get(name);
+    if (existing) {
+      ctx.addError(`A device named "${name}" is already on line ${existing.line}. Give each device a different name.`);
+      ctx.skipIndent = 0;
+      return;
+    }
+    const device = { name, match: words.trim().toLowerCase().replace(/\s+/g, ' '), clock: null, sends: [], line: ctx.lineNumber };
+    this.store.devices.set(name, device);
+    ctx.currentDevice = device;
+    this._recordSource({ kind: 'device', name });
+  }
+
+  /** A line under a device: `clock in`, `clock out` or `sends cc 74 64 [channel 2]` */
+  _parseDeviceSetting(words) {
+    const ctx = this.context;
+    const device = ctx.currentDevice;
+    this._recordSource({ kind: 'device', name: device.name });
+    if (words[0] === 'clock') {
+      if (words.length !== 2 || !['in', 'out'].includes(words[1])) {
+        ctx.addError('Write "clock in" to follow this device\'s tempo, or "clock out" to send it HOT MIX\'s');
+      } else if (device.clock && device.clock !== words[1]) {
+        ctx.addError(`"${device.name}" can't both send and take the clock: choose clock in or clock out`);
+      } else {
+        device.clock = words[1];
+      }
+      return;
+    }
+    if (words[0] === 'sends') {
+      const m = words.join(' ').match(/^sends\s+cc\s+(\d+)\s+(\S+)(?:\s+channel\s+(\d+))?$/);
+      const cc = m && Number(m[1]);
+      const channel = m && (m[3] ? Number(m[3]) : 1);
+      if (!m) {
+        ctx.addError('Write what to send as "sends cc 74 64": the cc number, then a value from 0 to 127 or a variable (and "channel 2" if not 1)');
+      } else if (cc > 127) {
+        ctx.addError(`cc ${cc} isn't a MIDI cc: they run from 0 to 127`);
+      } else if (channel < 1 || channel > 16) {
+        ctx.addError(`channel ${channel} isn't a MIDI channel: they run from 1 to 16`);
+      } else if (/^\d+$/.test(m[2]) && Number(m[2]) > 127) {
+        ctx.addError(`A cc value runs from 0 to 127, not ${m[2]}`);
+      } else if (!/^\d+$/.test(m[2]) && !IDENTIFIER.test(m[2])) {
+        ctx.addError(`Send a number from 0 to 127 or a variable's name, not "${m[2]}"`);
+      } else {
+        device.sends.push({ cc, value: /^\d+$/.test(m[2]) ? Number(m[2]) : m[2], channel, line: ctx.lineNumber });
+      }
+      return;
+    }
+    ctx.addError(`Under a device, write "clock in", "clock out" or "sends cc 74 64", not "${words.join(' ')}"`);
+  }
+
+  /**
+   * A pad, key or cc section with a `from` line belongs to that device: its
+   * scope is "cc_74 from pads", so another device's cc 74 can be its own
+   * section. Look ahead for the line before the section is opened.
+   */
+  _fromBelow(indent) {
+    const lines = this._lines || [];
+    for (let i = this.context.lineNumber; i < lines.length; i++) {
+      const line = stripComment(lines[i]);
+      if (line.trim() === '' || line.trim().startsWith('#')) continue;
+      if (this._getIndent(line) <= indent) return null;
+      const words = line.trim().split(/\s+/);
+      if (words[0] === 'from' && words.length === 2 && IDENTIFIER.test(words[1])) return words[1];
+    }
+    return null;
   }
 
   /**
@@ -757,11 +861,13 @@ class Parser {
       }
     }
 
-    // Unnamed sections (master, play, bass) are their own scope
-    const scopeKey = triggerName ? `${triggerType}_${triggerName}` : triggerType;
+    // Unnamed sections (master, play, bass) are their own scope; one that
+    // says which device it is from is its own too (cc_74 from pads)
+    const from = ['pad', 'key', 'cc'].includes(triggerType) ? this._fromBelow(indent) : null;
+    const scopeKey = (triggerName ? `${triggerType}_${triggerName}` : triggerType) + (from ? ` from ${from}` : '');
 
     if (ctx.sectionLines.has(scopeKey)) {
-      ctx.addWarning(`"${triggerName ? `${triggerType} ${triggerName}` : triggerType}" is already defined on line ${ctx.sectionLines.get(scopeKey)}; these lines add to it`);
+      ctx.addWarning(`"${triggerName ? `${triggerType} ${triggerName}` : triggerType}${from ? ` from ${from}` : ''}" is already defined on line ${ctx.sectionLines.get(scopeKey)}; these lines add to it`);
     } else {
       ctx.sectionLines.set(scopeKey, ctx.lineNumber);
     }
@@ -1576,6 +1682,44 @@ class Parser {
     for (const track of loop?.tracks ?? []) {
       if (track.instrument && !names.has(track.instrument)) {
         error(track.instrumentLine, `Unknown instrument "${track.instrument}". Define "instrument ${track.instrument}" at the left margin or remove this line to use the main sound.`);
+      }
+    }
+  }
+
+  /**
+   * Every name a `from`, `output` or `sends` line gives is a device or
+   * variable the document declares; one device at most gives the clock
+   */
+  _checkDevices(loop) {
+    const devices = this.store.devices;
+    const error = (line, message) => this.context.errors.push({ line, message });
+    const unknown = (name) => `No device is named "${name}": name it at the left margin, like "device ${name} = launchpad"`;
+    const plain = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
+    for (const [line, node] of this.context.sourceMap) {
+      if (node.kind !== 'attribute' || node.owner?.kind !== 'trigger') continue;
+      const value = plain(this.store.getTriggerAttribute(node.owner.scopeKey, node.attribute));
+      if (node.attribute === 'from' && typeof value === 'string') {
+        if (!devices.has(value)) error(line, unknown(value));
+        else if (node.owner.type === 'key' && !/^key_[a-g]#?-?\d/.test(node.owner.scopeKey)) {
+          this.context.addWarning('"from" is for a MIDI key, like "key c1": the computer\'s keys come from no device', line);
+        }
+      }
+      if (node.attribute === 'output' && typeof value === 'string') {
+        const out = parseOutput(value);
+        if (out.device && !devices.has(out.device)) error(line, unknown(out.device));
+      }
+    }
+    for (const track of loop?.tracks ?? []) {
+      if (track.output?.device && !devices.has(track.output.device)) error(track.outputLine, unknown(track.output.device));
+    }
+    const clocks = [...devices.values()].filter(d => d.clock === 'in');
+    for (const d of clocks.slice(1)) {
+      error(d.line, `Only one device can give the clock: "${clocks[0].name}" already does`);
+    }
+    for (const d of devices.values()) {
+      for (const send of d.sends) {
+        if (typeof send.value !== 'string') continue;
+        if (this.store.getNameInfo(send.value)?.type !== 'variable') error(send.line, `No variable is named "${send.value}"`);
       }
     }
   }

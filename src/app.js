@@ -55,6 +55,8 @@ import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
 import { inputsOff, setInputOn, learnedPads } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
+import { sectionFor, devicesForPort, ccSends } from './midi-devices.js';
+import { MidiOut, ClockOut, ClockIn } from './midi-out.js';
 import { matchController } from './controllers/index.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
@@ -91,6 +93,14 @@ function initializeNewArchitecture() {
   const transport = new Transport(audioContext);
   engine.setTransport(transport);
   transport.start();
+  // MIDI out (CL-63): tracks and instruments with `output midi` play
+  // hardware; the ports arrive when MIDI is connected
+  engine.midiOut = midiOut = new MidiOut({
+    clock: audioContext,
+    transport,
+    outputs: () => (midiAccess ? midiAccess.outputs.values() : []),
+    devices: () => engine.store.devices,
+  });
 }
 
 // ============================================================================
@@ -235,6 +245,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
     audioEngine.applySnapshot();
   }
   sequencer?.sync(result);
+  syncMIDIOut();
 
   if (rebuildUI) {
     updateFocusedPanel();
@@ -466,6 +477,8 @@ function stopAllNotes() {
   sustainedNotes.clear();
   sequencer?.stop();
   if (audioEngine) audioEngine.allOff();
+  // Hardware played through output midi lets go too
+  midiOut?.allOff();
   noteHandles.clear();
   heldNotes.clear();
   updateNoteDisplay();
@@ -552,7 +565,7 @@ const sustainedNotes = new Set(); // inputIds released while the pedal is down
 // CC mappings come from `cc <number>` triggers: the controller sweeps the
 // mapped variable across its [min, max] range, writing back into the text
 // like any panel edit
-function handleMIDIControlChange(ccNumber, ccValue) {
+function handleMIDIControlChange(ccNumber, ccValue, scope = `cc_${ccNumber}`) {
   if (ccNumber === 64) {
     setSustain(ccValue >= 64);
   } else if (ccNumber === 120 || ccNumber === 123) {
@@ -560,7 +573,7 @@ function handleMIDIControlChange(ccNumber, ccValue) {
     return;
   }
 
-  const target = instanceStore.getTriggerAttribute(`cc_${ccNumber}`, 'controls');
+  const target = scope && instanceStore.getTriggerAttribute(scope, 'controls');
   const varName = target && typeof target === 'object' ? target.value : target;
   if (!varName) return;
 
@@ -631,17 +644,19 @@ function padNumber(channel, note, portName) {
     note,
   });
 }
-function padScope(pad) {
-  if (!pad) return null;
-  const scope = `pad_${pad}`;
-  return instanceStore.components.triggers[scope] ? scope : null;
+// The section a device's pad, key or cc reaches (src/midi-devices.js): one
+// written `from` that device, else one with no `from` (any device)
+function deviceScope(base, portName) {
+  return sectionFor(instanceStore.components.triggers, instanceStore.devices, base, portName);
+}
+function padScope(pad, portName = '') {
+  return pad ? deviceScope(`pad_${pad}`, portName) : null;
 }
 
 // A `key c1` section turns that MIDI key into a chord key
-const MIDI_KEY_SCOPE = /^key_[a-g]#?-?\d$/;
-function midiKeyScope(note) {
-  const scope = `key_${midiName(note)}`;
-  return instanceStore.components.triggers[scope] ? scope : null;
+const MIDI_KEY_SCOPE = /^key_[a-g]#?-?\d(?: from \S+)?$/;
+function midiKeyScope(note, portName = '') {
+  return deviceScope(`key_${midiName(note)}`, portName);
 }
 
 // Press or lift a modifier (a chord key, pad or button). Pressing a chord
@@ -686,8 +701,13 @@ function isChordScope(scope) {
 
 function handleMIDIMessage(message, portName = '') {
   // The controller drawing lights what moved; while it learns pads it keeps the note
-  if (controllerMIDI(message.data, portName)) return;
   const [status, data1 = 0, data2 = 0] = message.data;
+  // Clock, start, continue and stop: real-time bytes, from one device
+  if (status >= 0xf8) {
+    clockMessage(status, portName, message.timeStamp);
+    return;
+  }
+  if (controllerMIDI(message.data, portName)) return;
   const kind = status & 0xf0;
   const channel = status & 0x0f;
   const noteOn = kind === 0x90 && data2 > 0;
@@ -695,20 +715,21 @@ function handleMIDIMessage(message, portName = '') {
 
   if (noteOn || noteOff) {
     const pad = padNumber(channel, data1, portName);
-    const scope = padScope(pad);
+    const scope = padScope(pad, portName);
     if (scope) {
       holdModifier(scope, noteOn);
       showMIDIActivity(`pad ${pad}`);
       return;
     }
     // A MIDI key with a `key c1` section holds its chord instead of playing
-    const midiKey = midiKeyScope(data1);
+    const midiKey = midiKeyScope(data1, portName);
     if (midiKey) {
       holdModifier(midiKey, noteOn);
       showMIDIActivity(`key ${midiName(data1)}`);
       return;
     }
-    const inputId = `midi-${channel}-${data1}`;
+    // Keyed by device too: two keyboards on one channel don't cut each other off
+    const inputId = `midi-${portName}-${channel}-${data1}`;
     if (noteOn && !audioAllowed()) {
       askForClick();
       return;
@@ -721,12 +742,12 @@ function handleMIDIMessage(message, portName = '') {
     }
   } else if (kind === 0xb0) {
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
-    const ccScope = `cc_${data1}`;
-    if (isChordScope(ccScope) || instanceStore.hasTaps(ccScope)) {
+    const ccScope = deviceScope(`cc_${data1}`, portName);
+    if (ccScope && (isChordScope(ccScope) || instanceStore.hasTaps(ccScope))) {
       const down = data2 >= 64;
       if (down !== activeModifierScopes.has(ccScope)) holdModifier(ccScope, down);
     }
-    handleMIDIControlChange(data1, data2);
+    handleMIDIControlChange(data1, data2, ccScope);
     showMIDIActivity(`cc ${data1} · ${data2}`);
   } else if (kind === 0xd0 || kind === 0xa0) {
     // Aftertouch: channel pressure moves every note, poly pressure one key's
@@ -790,6 +811,108 @@ function bindMIDIInputs(midiAccess) {
   if (!names.length) midiActivity = '';
   renderMIDIStatus();
   controllerDevices(names, off);
+  syncMIDIOut();
+}
+
+// ============================================================================
+// MIDI OUT AND CLOCK (CL-63)
+// ============================================================================
+//
+// A device line says what HOT MIX sends it and takes from it:
+//   device fm = fm-1        the device whose port name has "fm-1"
+//     clock out             24 clock ticks a beat and start/stop while a loop plays
+//     sends cc 74 cutoff    cc 74 follows the variable, scaled from its range
+//   device drums = ep-133
+//     clock in              its clock sets master tempo; its start and stop play the loop
+// Notes go out through `output midi` on a track or instrument
+// (src/engine/loop-player.js, engine.js); midiOut is made with the engine.
+
+let midiOut = null;
+const sentCCs = new Map(); // port id|channel|cc -> the value last sent
+let clockOut = null;
+let clockTimer = null;
+
+// The document's devices, as the engine has them (a clean parse)
+const outDevices = () => audioEngine?.store?.devices ?? instanceStore.devices;
+
+// After every parse and when ports come and go: send what changed, and
+// run the clock only while some device takes it
+function syncMIDIOut() {
+  if (!midiOut || !midiAccess) return;
+  const ports = new Set();
+  for (const send of ccSends(outDevices(), audioEngine?.store ?? instanceStore)) {
+    for (const port of midiOut.ports(send.device)) {
+      ports.add(port.id ?? port.name);
+      const key = `${port.id ?? port.name}|${send.channel}|${send.cc}`;
+      if (sentCCs.get(key) === send.value) continue;
+      sentCCs.set(key, send.value);
+      midiOut.send([port], [0xb0 | (send.channel - 1), send.cc, send.value]);
+    }
+  }
+  // A port unplugged and back gets everything again
+  for (const key of [...sentCCs.keys()]) if (!ports.has(key.split('|')[0])) sentCCs.delete(key);
+
+  const clocked = [...outDevices().values()].some(d => d.clock === 'out');
+  if (clocked && !clockTimer) {
+    clockOut = new ClockOut({
+      clock: audioContext,
+      state: () => {
+        const beat = sequencer?.beat;
+        return beat ? { running: true, ...beat } : { running: false };
+      },
+      send: (bytes, when) => {
+        for (const d of outDevices().values()) {
+          if (d.clock === 'out') midiOut.send(midiOut.ports(d.name), bytes, when);
+        }
+      },
+    });
+    clockTimer = setInterval(() => clockOut.tick(), 25);
+  } else if (!clocked && clockTimer) {
+    if (clockOut.running) clockOut.stop();
+    clearInterval(clockTimer);
+    clockTimer = null;
+    clockOut = null;
+  }
+}
+
+// Clock in: only from the device marked `clock in`. Its tempo is written
+// into master tempo (out of undo, like a knob), so the loop, arpeggios,
+// bass lines and synced delays follow it, and the text says what plays
+const clockIn = new ClockIn({
+  onTempo: (bpm) => followTempo(bpm),
+  onStart: () => {
+    if (!sequencer) return;
+    if (sequencer.running) sequencer.stop();
+    sequencer.toggle();
+  },
+  onContinue: () => { if (sequencer && !sequencer.running) sequencer.toggle(); },
+  onStop: () => { if (sequencer?.running) sequencer.stop(); },
+});
+
+function clockMessage(status, portName, timeStamp) {
+  const source = [...instanceStore.devices.values()].find(d => d.clock === 'in');
+  if (!source || !devicesForPort(instanceStore.devices, portName).includes(source.name)) return;
+  clockIn.message(status, timeStamp ?? performance.now());
+  if (status === 0xfa || status === 0xfc) showMIDIActivity(status === 0xfa ? 'clock start' : 'clock stop');
+}
+
+function followTempo(bpm) {
+  const now = tempoOf(instanceStore);
+  if (!Number.isFinite(bpm) || Math.abs(bpm - now) < 0.5) return;
+  const raw = instanceStore.getTriggerAttribute('master', 'tempo');
+  const name = raw && typeof raw === 'object' && raw.type === 'variable_ref' ? raw.value : null;
+  if (name) window.updateTextFromUIChange('variable', name, '', bpm, { history: false });
+  else if (!window.updateTextFromUIChange('master', '', 'tempo', bpm, { history: false }) && editorView
+    && !instanceStore.components.triggers.master) {
+    // No master section yet: one is added for the tempo
+    const end = editorView.state.doc.length;
+    const gap = editorView.state.doc.toString().endsWith('\n') ? '' : '\n';
+    editorView.dispatch({
+      changes: { from: end, insert: `${gap}\nmaster\n  tempo ${bpm}\n` },
+      annotations: [uiEditAnnotation.of(true), Transaction.addToHistory.of(false)],
+    });
+  }
+  showMIDIActivity(`clock ${bpm} bpm`);
 }
 
 function midiLabel(names, off) {

@@ -1,6 +1,7 @@
 import { CHORD_DEFINITIONS } from './chords.js';
 import { SCALE_NAMES, keyRule } from './scales.js';
 import { waveRule } from './wave-shape.js';
+import { outputRule } from './output.js';
 /**
  * ============================================================================
  * COMPONENT AND ATTRIBUTE SCHEMAS
@@ -910,6 +911,20 @@ const FIRST_ATTRIBUTE = {
   ui: { control: 'select' },
 };
 
+// `from pads` (CL-79): a pad, MIDI key or cc section answers only the
+// device named by a `device pads = launchpad` line. Without it, any device.
+const FROM_ATTRIBUTE = {
+  type: AttributeType.ENUM,
+  values: [], // the document's device names (panel)
+  allowCustom: true,
+  validate: (name) => (IDENTIFIER.test(name) ? null : 'the name of a device, from a line like "device pads = launchpad"'),
+  default: undefined,
+  example: 'pads',
+  exampleNeeds: ['device pads = launchpad', ''],
+  description: 'Only this device plays it: a name from a "device pads = launchpad" line. Without it, any device does',
+  ui: { control: 'select', options: 'devices' },
+};
+
 const TRIGGER_SCHEMAS = {
   master: {
     description: 'The whole instrument: level, the envelope oscillators inherit, chord, tempo, filter and effects',
@@ -1313,6 +1328,7 @@ const TRIGGER_SCHEMAS = {
     canContainComponents: false,
     canOverrideVariables: false,
     attributes: {
+      from: FROM_ATTRIBUTE,
       controls: {
         type: AttributeType.VARIABLE_REF,
         description: "Variable this CC controls (uses the variable's [min, max] range)",
@@ -1337,6 +1353,7 @@ const TRIGGER_SCHEMAS = {
       // `first` on its own line: this section wins over the others that
       // reach the same note (engine.js reachOrder)
       first: FIRST_ATTRIBUTE,
+      from: { ...FROM_ATTRIBUTE, description: 'For a MIDI key: only this device plays it, a name from a "device keys = minilab" line. Without it, any device does' },
       chord: {
         type: AttributeType.ENUM,
         values: ['none'], // Populated from chords.js via initializeChordValues()
@@ -1421,10 +1438,22 @@ TRIGGER_SCHEMAS.instrument = {
   canHaveAttributes: true,
   canContainComponents: true,
   canOverrideVariables: true,
-  attributes: Object.fromEntries(['attack', 'decay', 'sustain', 'release'].map(name => {
-    const attr = TRIGGER_SCHEMAS.master.attributes[name];
-    return [name, { ...attr, description: attr.description.replace('Master', 'Instrument') }];
-  })),
+  attributes: {
+    ...Object.fromEntries(['attack', 'decay', 'sustain', 'release'].map(name => {
+      const attr = TRIGGER_SCHEMAS.master.attributes[name];
+      return [name, { ...attr, description: attr.description.replace('Master', 'Instrument') }];
+    })),
+    // Where its notes go (CL-63): src/dsl/output.js
+    output: {
+      type: AttributeType.ENUM,
+      values: ['synth', 'midi', 'synth midi'],
+      allowCustom: true,
+      validate: outputRule,
+      default: undefined, // unset: the synth
+      description: 'Where its notes go: synth, midi (every MIDI output) or both (synth midi); after midi a device and channel, like "midi fm channel 2"',
+      ui: { control: 'select' },
+    },
+  },
 };
 
 TRIGGER_SCHEMAS.pad = {
@@ -1435,6 +1464,7 @@ TRIGGER_SCHEMAS.pad = {
     .map(([name, attr]) => [name, { ...attr }])),
 };
 TRIGGER_SCHEMAS.pad.attributes.chord.description = 'Chord played while this pad is held';
+TRIGGER_SCHEMAS.pad.attributes.from = FROM_ATTRIBUTE;
 
 // A controller button that sends a CC (127 pressed, 0 let go) can be a
 // chord key too: `cc 20` with `chord minor`

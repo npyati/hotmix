@@ -97,6 +97,13 @@ Elements inherit unless set expressly.
 | `tempo-sync.js` | Delay times and lfo rates written in bars or beats (`1/8 bar`), which follow master tempo. |
 | `name-pool.js` | Words for naming what the palette inserts. |
 | `loop.js`, `song.js` | The `loop` block (tracks, phrases, steps) and the `song` block that arranges it, parsed apart from the store. |
+| `output.js` | `output midi fm channel 2` on a track or instrument: where its notes go (the synth, MIDI or both). |
+
+A `device pads = launchpad` line names a MIDI device by a piece of its
+port name; the lines under it (`clock in`, `clock out`, `sends cc 74
+cutoff`) go into the store's `devices`. A `pad`, `cc` or MIDI `key`
+section with `from pads` has its own scope, `cc_74 from pads`, so each
+device can have its own section of the same number.
 
 The source map is `Map<line, node>`, where a node is a section, component,
 variable, attribute or modulation line, and an attribute's node points to
@@ -202,7 +209,9 @@ is in `src/controllers/README.md`.
 | File | What it does |
 | --- | --- |
 | `main.js` | Entry point: fonts, then `app.js`. |
-| `app.js` | Wires it all together: the parse and apply pipeline, write-back, the computer keyboard and MIDI (notes, bend, sustain, pads, CC), recording, the instrument library, share links, palette commands and layout. |
+| `app.js` | Wires it all together: the parse and apply pipeline, write-back, the computer keyboard and MIDI (notes, bend, sustain, pads, CC, each device's own sections, the clock in and out, `sends cc`), recording, the instrument library, share links, palette commands and layout. |
+| `midi-devices.js` | Which document device a port is, and the section a message from it reaches (one `from` it, else one for any device); the values `sends cc` lines send. |
+| `midi-out.js` | MIDI out: notes timed on the audio clock with their note-offs on the transport, so a stopped loop takes them back; clock out (24 ticks a beat, start, stop) and clock in (tempo over a beat, start, continue, stop). |
 | `seed-document.js` | The instrument a first visit opens with. |
 | `presets.js` | The starters, plain documents like the seed. |
 | `first-light.js` | The First Light starters: a multi-track loop and its full song. |
