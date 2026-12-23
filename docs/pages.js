@@ -16,6 +16,7 @@ export const PAGES = [
   { group: 'guide', file: 'envelopes.html', title: 'Envelopes and inheritance' },
   { group: 'guide', file: 'filters.html', title: 'Filters' },
   { group: 'guide', file: 'effects.html', title: "Effects and master's chain" },
+  { group: 'guide', file: 'routing.html', title: 'Sends, mixes and feedback' },
   { group: 'guide', file: 'modulation.html', title: 'LFOs and modulation' },
   { group: 'guide', file: 'variables.html', title: 'Variables and ranges' },
   { group: 'guide', file: 'chords.html', title: 'Notes, keys and chords' },

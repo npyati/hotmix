@@ -8,6 +8,8 @@
 //!   saturating band state
 //! - `reverb`: an eight-line feedback delay network with input diffusion
 //! - `drive`: the distortion curve at four times the sample rate
+//! - `crush`: fewer bits and a lower sample rate
+//! - `shift`: pitch shift by two crossfaded read heads
 //! - `oscillator`: band-limited sine, square, sawtooth and triangle
 //! - `tone`: one oscillator of a note, with its filter, envelope and level
 //! - `synth`: every note of a sound in one place, modulation included
@@ -15,17 +17,21 @@
 //! Everything is allocated when a processor is made; processing a block
 //! allocates nothing.
 
+pub mod crush;
 pub mod drive;
 pub mod ffi;
 pub mod filter;
 pub mod oscillator;
 pub mod reverb;
+pub mod shift;
 pub mod synth;
 pub mod tone;
 
+pub use crush::Crush;
 pub use drive::{drive_curve, Drive};
 pub use filter::{resonance_to_q, soft_clip, Mode, SvFilter};
 pub use oscillator::{Oscillator, Wave};
 pub use reverb::FdnReverb;
+pub use shift::Shift;
 pub use synth::Synth;
 pub use tone::Tone;

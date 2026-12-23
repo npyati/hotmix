@@ -78,6 +78,7 @@ export function fakeContext({ sampleRate = 48000 } = {}) {
   });
   ctx.createBiquadFilter = () => node('biquad', {
     type: 'lowpass', frequency: fakeParam(350, 'frequency'), Q: fakeParam(1, 'Q'), detune: fakeParam(0, 'detune'),
+    gain: fakeParam(0, 'gain'),
   });
   ctx.createDynamicsCompressor = () => node('compressor', {
     threshold: fakeParam(-24), ratio: fakeParam(12), knee: fakeParam(30),

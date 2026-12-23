@@ -21,6 +21,12 @@ async function run() {
   const view = win.hotmixEditor;
   const doc = () => view.state.doc.toString();
 
+  // The checks below read the Full tour starter (the seed is the short
+  // form since CL-65: no master volume line, no lfo)
+  const { PRESETS } = await import('/src/presets.js');
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: PRESETS.find(p => p.name === 'Full tour').doc } });
+  await sleep(300);
+
   // A G3 on the computer keyboard and a G3 from another source must
   // have independent lifetimes when focus returns to the score.
   const engine = win.audioEngine;

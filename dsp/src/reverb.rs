@@ -113,6 +113,11 @@ pub struct FdnReverb {
     mod_rate: f64,
     mod_depth: f64,
     decay: f64,
+    /// Freeze: 1 holds the tail as it is and takes nothing new; glides
+    /// (`freeze_now`) toward `freeze` so turning it on or off never clicks
+    freeze: f64,
+    freeze_now: f64,
+    freeze_step: f64,
 }
 
 impl FdnReverb {
@@ -138,6 +143,9 @@ impl FdnReverb {
             mod_rate: (2.0 * PI * 0.31) / sample_rate,
             mod_depth: sample_rate * 0.0006, // +-0.6 ms
             decay: -1.0,
+            freeze: 0.0,
+            freeze_now: 0.0,
+            freeze_step: 1.0 / (0.05 * sample_rate), // 50 ms from one to the other
         };
         r.set_decay(1.5);
         r
@@ -161,9 +169,22 @@ impl FdnReverb {
         self.damp_coef = 0.55 - 0.4 * brightness; // one-pole: 0 = open, 1 = shut
     }
 
+    /// Freeze, 0..1: at 1 the room rings on as it is and nothing new goes in
+    pub fn set_freeze(&mut self, amount: f64) {
+        if amount.is_finite() {
+            self.freeze = amount.clamp(0.0, 1.0);
+        }
+    }
+
     /// One stereo sample in, one stereo sample out
     #[inline]
     pub fn tick(&mut self, in_l: f64, in_r: f64) -> (f64, f64) {
+        if self.freeze_now != self.freeze {
+            let d = self.freeze - self.freeze_now;
+            self.freeze_now += d.clamp(-self.freeze_step, self.freeze_step);
+        }
+        let f = self.freeze_now;
+        let (in_l, in_r) = if f > 0.0 { (in_l * (1.0 - f), in_r * (1.0 - f)) } else { (in_l, in_r) };
         // Pre-delay, then each side through its own diffusion chain
         self.predelay[0].push(in_l);
         self.predelay[1].push(in_r);
@@ -199,12 +220,14 @@ impl FdnReverb {
         let out_r = (v[1] - v[3] + v[5] - v[7]) * 0.5 + dr * EARLY_LEVEL;
 
         hadamard8(&mut v);
-        let c = self.damp_coef;
+        // Frozen, the lines keep all they have, undamped
+        let c = self.damp_coef * (1.0 - f);
         for i in 0..8 {
             // Damp (one-pole lowpass), decay, and feed the input back in
             self.damp[i] = v[i] * (1.0 - c) + self.damp[i] * c;
             let input = if i & 1 == 1 { dr } else { dl };
-            let x = self.damp[i] * self.gains[i] + input * LINE_INPUT;
+            let gain = self.gains[i] + (1.0 - self.gains[i]) * f;
+            let x = self.damp[i] * gain + input * LINE_INPUT;
             self.lines[i].push(x);
         }
         (out_l, out_r)
@@ -238,5 +261,38 @@ impl FdnReverb {
             }
         }
         peak as f32
+    }
+}
+
+#[cfg(test)]
+mod freeze_tests {
+    use super::*;
+
+    #[test]
+    fn frozen_it_rings_on_and_takes_nothing_new() {
+        let rate = 48000.0;
+        let mut r = FdnReverb::new(rate);
+        r.set_decay(0.5);
+        let burst: Vec<f32> = (0..4800).map(|i| ((i * 7919) % 200) as f32 / 100.0 - 1.0).collect();
+        let mut l = vec![0.0f32; 4800];
+        let mut rr = vec![0.0f32; 4800];
+        r.process(Some(&burst), None, &mut l, Some(&mut rr), 0.5);
+        r.set_freeze(1.0);
+        // Five seconds of loud input: frozen, it isn't heard, and the tail stays
+        let loud = vec![1.0f32; 4800];
+        let mut peaks = vec![];
+        for _ in 0..50 {
+            peaks.push(r.process(Some(&loud), None, &mut l, Some(&mut rr), 0.5));
+            assert!(l.iter().chain(rr.iter()).all(|v| v.is_finite()));
+        }
+        let (early, late) = (peaks[5], peaks[49]);
+        assert!(late > early * 0.5 && late < early * 1.5, "{early} {late}");
+        // Thawed, it fades as before
+        r.set_freeze(0.0);
+        let mut last = 0.0;
+        for _ in 0..30 {
+            last = r.process(None, None, &mut l, Some(&mut rr), 0.5);
+        }
+        assert!(last < early * 0.01, "{last}");
     }
 }

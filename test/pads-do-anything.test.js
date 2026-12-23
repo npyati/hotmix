@@ -8,7 +8,6 @@ import { TrackPlayer } from '../src/engine/track-player.js';
 import { Transport } from '../src/engine/transport.js';
 import { addTones } from '../src/engine/voicing.js';
 import { sourceValue } from '../src/engine/modulation.js';
-import { setControl, resetControls, isControlSource } from '../src/engine/controls.js';
 import { fakeContext, manualTransport } from './helpers/fake-audio.js';
 
 schemas.initializeChordValues();
@@ -16,7 +15,6 @@ schemas.initializeChordValues();
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  resetControls();
 });
 
 const lines = (...l) => l.join('\n');
@@ -174,25 +172,36 @@ describe('octave, voicing, register and adds on a pad or key', () => {
   });
 });
 
-describe('a knob and a pad as modulation sources', () => {
-  it('cc74 and pad3 are sources, 0 to 1, as velocity is', () => {
-    expect(isControlSource('cc74')).toBe(true);
-    expect(isControlSource('pad3')).toBe(true);
-    expect(isControlSource('cc128')).toBe(false);
-    expect(isControlSource('pad0')).toBe(false);
-    const { result, store } = setup(lines('oscillator a', '  volume 50', '    modulation cc74', 'lowpass f', '  frequency 900', '    modulation pad3 * 0.5', 'master', '  filter f'));
+describe('a knob and a pad as modulation sources (CL-59\'s engine.setControl)', () => {
+  it('a pad\'s press feeds pad3 as velocity, then 0 as it lifts', () => {
+    const { result, engine, store } = setup(lines('oscillator a', '  volume 50', '    modulation pad3'));
     expect(result.errors).toEqual([]);
-    expect(sourceValue(store, 'cc74', null, {})).toBe(0);
-    setControl(null, 'cc74', 64 / 127);
-    expect(sourceValue(store, 'cc74', null, {})).toBeCloseTo(50.4, 1);
+    engine.setControl('pad3', 100 / 127);
+    const info = { control: (name) => engine.controlValue(name) };
+    expect(sourceValue(store, 'pad3', null, info)).toBeCloseTo(100 / 127 * 100, 1);
+    engine.setControl('pad3', 0);
+    expect(sourceValue(store, 'pad3', null, info)).toBe(0);
   });
+});
 
-  it('moves the sound while it plays: the knob\'s node feeds the param', () => {
-    const { engine, ctx } = setup(lines('oscillator a', '  pitch 0', '    modulation cc1'));
-    engine.noteOn(60);
-    setControl(ctx, 'cc1', 1);
-    const source = ctx.nodesOf('constant').find(n => n.offset.lastTarget === 1);
-    expect(source).toBeTruthy();
-    expect(source.connections.length).toBeGreaterThan(0);
+describe('with from <device>', () => {
+  it('a device\'s own pad latches, starts, turns, recalls and changes the chord like any other', () => {
+    const { store, engine, result } = setup(lines('device pads = launchpad', 'oscillator a', 'delay echo', 'master', '  effect echo', '  chord minor',
+      'loop groove', '  track bass', '    note c2',
+      'scene s', '  a.volume 20',
+      'pad 1', '  from pads', '  latch', '  turns echo on', '  starts bass', '  scene s', '  octave 1', '  adds 7'));
+    expect(result.errors).toEqual([]);
+    const scope = 'pad_1 from pads';
+    expect(store.getTriggerAttribute(scope, 'latch')).toBe('on');
+    expect(store.hasTaps(scope)).toBe(true);
+    expect(store.transportAction(scope).starts).toBe('bass');
+    expect(store.tapWrites(scope)).toEqual([{ component: 'a', attribute: 'volume', value: 20 }]);
+    expect(engine.busProcessors.map(p => p.name)).toEqual([]);
+    store.setHeldScopes([scope]);
+    engine.applySnapshot();
+    expect(engine.busProcessors.map(p => p.name)).toEqual(['echo']);
+    const handle = engine.noteOn(60, { chordScopes: [scope] });
+    expect(handle.midi).toBe(72);
+    expect(handle.label).toBe('c minor add 7');
   });
 });

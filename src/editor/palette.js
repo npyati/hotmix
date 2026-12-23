@@ -10,7 +10,9 @@
  * era; positioning is via view.coordsAtPos.
  */
 import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
-import { nextColor } from '../ui/section-colors.js';
+import { nextColor, colorValue } from '../ui/section-colors.js';
+import { commandKind, commandIconSvg } from '../ui/icons.js';
+import { KIND_INK } from '../ui/kinds.js';
 import { instanceStore } from '../dsl/instance-store.js';
 import { variable_names } from '../dsl/name-pool.js';
 import { newInstrument } from '../track-instruments.js';
@@ -235,6 +237,26 @@ export function buildCommands(appCommands = []) {
 }
 
 /**
+ * A command's mark, left of its name (CL-87): a square in the kind's
+ * colour for one that adds a section, like the colour dots; a line icon
+ * for the rest; empty when it has neither, so the names line up.
+ */
+export function commandMark(command) {
+  const mark = document.createElement('span');
+  mark.className = 'command-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  const kind = commandKind(command);
+  if (kind?.group) {
+    mark.classList.add('is-kind');
+    mark.dataset.kind = kind.group;
+    mark.style.setProperty('--kind-ink', colorValue(KIND_INK[kind.group]));
+  } else if (kind?.icon) {
+    mark.innerHTML = commandIconSvg(kind.icon);
+  }
+  return mark;
+}
+
+/**
  * Wire the palette to a view. Returns the keymap entries to install.
  */
 // Set by setupPalette: open the palette from outside the editor (the top
@@ -340,30 +362,7 @@ export function setupPalette(getView, commands) {
       desc.className = 'command-description';
       desc.textContent = command.description;
 
-      if (command.preview) {
-        // Theme entries: the wordmark printed in that theme's inks
-        const { paper, ink, spot, blend, riso } = command.preview;
-        const tile = document.createElement('div');
-        tile.className = `theme-tile${riso ? ' riso' : ''}`;
-        tile.setAttribute('aria-hidden', 'true');
-        tile.style.setProperty('--tile-paper', paper);
-        tile.style.setProperty('--tile-ink', ink);
-        tile.style.setProperty('--tile-spot', spot);
-        tile.style.setProperty('--tile-blend', blend);
-        const mark = document.createElement('span');
-        mark.className = 'theme-tile-mark';
-        mark.dataset.t = 'HOT MIX';
-        mark.textContent = 'HOT MIX';
-        tile.appendChild(mark);
-        const text = document.createElement('div');
-        text.className = 'command-text';
-        text.append(name, desc);
-        item.classList.add('has-preview');
-        item.append(tile, text);
-      } else {
-        item.appendChild(name);
-        item.appendChild(desc);
-      }
+      item.append(commandMark(command), name, desc);
       item.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -423,15 +422,6 @@ export function setupPalette(getView, commands) {
   }
 
   function execute(command) {
-    if (command.preview) {
-      // Theme rows: apply and stay open, so themes can be compared in turn
-      const index = filtered.indexOf(command);
-      if (index >= 0) selectedIndex = index;
-      command.run(getView());
-      render();
-      search.focus();
-      return;
-    }
     hide();
     const view = getView();
     if (view) command.run(view);

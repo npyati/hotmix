@@ -8,6 +8,7 @@ import { envelopeShape } from './envelope-shape.js';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables, isInherited, inheritedValue, shownAttributes, foldLabel } from './panel-layout.js';
 import { swatchFor } from './section-colors.js';
 import { renderStepRow } from './step-row.js';
+import { waveIcon } from './icons.js';
 /**
  * ============================================================================
  * GENERIC UI GENERATOR
@@ -753,6 +754,8 @@ class UIGenerator {
     const kindSpan = document.createElement('span');
     kindSpan.className = 'module-kind';
     kindSpan.textContent = component.type;
+    // Noise is a wave of its own: its card shows it (CL-87)
+    if (component.type === 'noise') kindSpan.insertAdjacentHTML('afterbegin', waveIcon('noise'));
     header.appendChild(nameSpan);
     header.appendChild(kindSpan);
     section.appendChild(header);
@@ -950,6 +953,28 @@ class UIGenerator {
     label.htmlFor = controlId;
     const named = (el) => { if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel); return el; };
 
+    if (attrSchema.routing) {
+      // A send's shares (`echo 30%, room 10%`) or a mix's feedback: written
+      // in the text, where a name goes with its number; the panel shows it
+      control = named(document.createElement('span'));
+      control.id = controlId;
+      control.className = 'ref-chain';
+      const show = (raw) => {
+        const v = this._unwrap(raw);
+        const amount = (a) => (a && typeof a === 'object' ? a.value : a);
+        if (v && typeof v === 'object' && v.type === 'feedback') {
+          control.textContent = `${amount(v.amount)}%${v.to ? ` → ${v.to}` : ' → itself'}`;
+        } else {
+          const list = (Array.isArray(v) ? v : [v]).filter(r => r && typeof r === 'object' && r.amount !== undefined);
+          control.textContent = list.map(r => `${r.value} ${amount(r.amount)}%`).join(', ');
+        }
+      };
+      show(attrValue);
+      if (read) this._refreshers.push({ element: control, refresh: () => show(read()) });
+      container.append(label, control);
+      return container;
+    }
+
     if (attrSchema.withValue || attrSchema.needsChoices || attrSchema.tapAction) {
       // A tap's action (`cycles pattern`, `sets pattern updown`): written
       // in the text; the panel shows what it does
@@ -984,9 +1009,15 @@ class UIGenerator {
         const named = this.store.getTriggersByType('play')
           .filter(k => k !== 'play').map(k => k.slice('play_'.length));
         values = ['main', ...named];
+      } else if (attrSchema.ui && attrSchema.ui.options === 'instruments') {
+        // The document's named instruments
+        values = this.store.getTriggersByType('instrument').map(k => k.slice('instrument_'.length));
       } else if (attrSchema.ui && attrSchema.ui.options === 'samples') {
         // A sample's file: the sounds this browser keeps
         values = knownSamples().map(entry => fileValue(entry.name, entry.id));
+      } else if (attrSchema.ui && attrSchema.ui.options === 'devices') {
+        // A section's `from`: the devices the document names
+        values = [...(this.store.devices?.keys() ?? [])];
       }
       // A value typed in the text that isn't a listed choice (a chord
       // written as intervals, `chord 0 4 7`) still shows as the choice
@@ -1033,7 +1064,10 @@ class UIGenerator {
           const word = document.createElement('button');
           word.type = 'button';
           word.dataset.value = value;
-          word.textContent = value;
+          // A wave's choices show the wave beside its name (CL-87)
+          const icon = attrName === 'wave' ? waveIcon(value) : '';
+          if (icon) word.innerHTML = icon;
+          word.append(value);
           word.setAttribute('aria-pressed', String(value === String(current)));
           return word;
         }));

@@ -200,6 +200,7 @@ export function paletteContext(text, head) {
         return {
           kind: 'value',
           heading: `${word} · ${owner.name || owner.type}`,
+          setting: word,
           owner,
           line,
           groups: options.map(o => ({ name: o.group, items: o.values.map(v => ({ label: v, act: { type: 'replace', line, value: v } })) })),

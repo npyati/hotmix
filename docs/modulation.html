@@ -35,7 +35,9 @@ lfo vibrato
   <ul>
     <li><code>rate</code>: cycles a second, 0 to 20. Or a length that follows the tempo, such as <code>rate 1 beat</code>; see <a href="./tempo.html#synced">tempo</a>.</li>
     <li><code>depth</code>: how far it moves, in the unit of what it moves. Cents for pitch, a percent of the value for volume and filters.</li>
-    <li><code>wave</code>: <code>sine</code>, <code>triangle</code>, <code>square</code> or <code>sawtooth</code>.</li>
+    <li><code>wave</code>: <code>sine</code>, <code>triangle</code>, <code>square</code>, <code>sawtooth</code> (rising), <code>down</code> (a falling ramp) or <code>random</code> (a new value each cycle, held).</li>
+    <li><code>phase</code>: where in its cycle it starts, in degrees. <code>phase 90</code> starts a sine at its top.</li>
+    <li><code>retrigger</code>: <code>on</code> (unless set) starts the lfo again with every note; <code>off</code> lets it run freely, so every note joins it where it is and a chord moves together.</li>
   </ul>
   <p>Under <code>volume</code> an lfo makes tremolo. A square wave jumps between two values.</p>
 
@@ -69,6 +71,55 @@ oscillator right
 noise drift
   rate 0.5
   depth 6
+</pre>
+
+  <h2 id="random">Random</h2>
+  <p>A <code>random</code> source picks a new value at each step of its <code>rate</code> and holds it until the next: the sample-and-hold sound. Write the rate as <code>1 beat</code> or <code>1/8 bar</code> for a new value in time with the tempo. <code>depth</code> is how far a value goes either way.</p>
+
+  <pre class="hotmix">
+oscillator blip
+  wave square
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency 1200
+    modulation jumpy
+
+random jumpy
+  rate 1/8 bar
+  depth 70
+</pre>
+
+  <h2 id="steps">Steps</h2>
+  <p>A <code>steps</code> source plays a row of <code>values</code> in order, one each <code>rate</code>, round and round, starting with each note. The rate is a fraction of a bar at the tempo, as an arpeggio's is: <code>1/8</code>, <code>1/16</code>. At <code>depth 100</code> the values are read as written, in the unit of what they move, so on a pitch <code>values 0 700 1200</code> plays the root, the fifth and the octave.</p>
+
+  <pre class="hotmix">
+oscillator lead
+  wave sawtooth
+  volume 40
+  pitch 0
+    modulation tune
+
+steps tune
+  values 0 700 1200 700
+  rate 1/16
+</pre>
+
+  <h2 id="slew">Slew</h2>
+  <p>Every modulator takes <code>slew</code>: the time, in milliseconds, it takes to reach each new value. A little smooths a random or steps source into glides; on a square lfo it rounds the corners.</p>
+
+  <pre class="hotmix">
+oscillator lead
+  wave triangle
+  volume 40
+  pitch 0
+    modulation tune
+
+steps tune
+  values 0 500 700 1200
+  rate 1/8
+  slew 60
 </pre>
 
   <h2 id="envelope">Envelope</h2>
@@ -113,6 +164,20 @@ lfo wobble
   depth 20
 </pre>
 
+  <h2 id="controllers">A knob or a pad, read directly</h2>
+  <p>A controller's knob moves a modulation directly as <code>cc</code> and its number: <code>modulation cc74</code> reads knob 74, 0 to 1. A pad's pressure is <code>pad</code> and its number: <code>modulation pad3</code> reads how hard pad 3 is pressed, 0 to 1, and falls to 0 as it lifts. Both count as depth 100. Unlike a <a href="./midi.html">cc section</a>, the text doesn't change as the knob moves.</p>
+
+  <pre class="hotmix">
+oscillator lead
+  wave sawtooth
+  volume 40
+  filter tone
+
+lowpass tone
+  frequency 400
+    modulation cc74 * 8
+</pre>
+
   <h2 id="built-in">Built-in sources</h2>
   <p>Four sources need no section. Each counts as depth 100, so scale them with <code>*</code>.</p>
   <ul>
@@ -132,6 +197,9 @@ oscillator lead
 </pre>
 
   <p>Here a harder key is louder and starts faster.</p>
+
+  <h2 id="oscillators">Oscillators as sources</h2>
+  <p>An oscillator can modulate another oscillator's <code>pitch</code> (FM), <code>detune</code> (the same) or <code>volume</code> (ring modulation), moving it at audio rate rather than slowly. See <a href="./oscillators.html#fm">oscillators that drive each other</a>.</p>
 
   <h2 id="timing">Live, or as each note starts</h2>
   <p>Most numbers move while the note sounds: pitch, volume, a filter's frequency. Some are read once, as each note starts: envelope times, octave, and the settings of arpeggios and strums. A modulation on those changes the next note, not the one you hold. <a href="./reference.html">The reference</a> says which is which for every attribute.</p>

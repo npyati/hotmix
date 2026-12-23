@@ -92,6 +92,13 @@ export class TrackPlayer {
     return this._change?.bar ?? false;
   }
 
+  /** The beat the parts play to, for the MIDI clock: { tempo, origin }, or null when stopped */
+  beat() {
+    if (!this.running) return null;
+    this._advance(this.clock.currentTime);
+    return { tempo: this._tempo, origin: this._origin };
+  }
+
   pendingFor(name) { return this.running && (this._parts.get(name)?.pending ?? false); }
   position(name) { return this.running ? this._parts.get(name)?.position() ?? null : null; }
 

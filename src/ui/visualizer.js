@@ -5,10 +5,10 @@
  * Displays by Corey (dasbeardo).
  */
 import { visualizerPalette, onThemeChange } from './theme.js';
+import { getPref, setPref } from '../prefs.js';
 import { SignalAnalysis } from './signal-analysis.js';
 import { displays } from './scope-displays.js';
 
-const STORAGE_KEY = 'hotmix.visualizer';
 const FPS = 30;
 // Terrain reaches back 48 rows; the newest row is the live frame.
 const HISTORY_ROWS = 49;
@@ -114,7 +114,7 @@ export function initializeVisualizer({ audioContext, masterGain }) {
     if (audioContext.state === 'closed') analysis.disconnect();
   }
 
-  try { view = savedDisplay(localStorage.getItem(STORAGE_KEY)); } catch { /* private mode */ }
+  view = savedDisplay(getPref('visualizer'));
 
   function labelDisplay() {
     const name = view[0].toUpperCase() + view.slice(1);
@@ -125,7 +125,7 @@ export function initializeVisualizer({ audioContext, masterGain }) {
   cycle.onclick = () => {
     view = nextDisplay(view);
     labelDisplay();
-    try { localStorage.setItem(STORAGE_KEY, view); } catch { /* private mode */ }
+    setPref('visualizer', view);
     draw();
   };
   // Tapping the display shouldn't take focus from the keyboard.

@@ -11,13 +11,16 @@
  *                   high-frequency damping and slow modulation of the lines
  *   hotmix-drive   the distortion curve run at 4x the sample rate, so
  *                   heavy settings stay free of aliasing
+ *   hotmix-crush   fewer bits and a lower sample rate (`crush`)
+ *   hotmix-shift   pitch shift by two crossfaded read heads (`shift`)
  *   hotmix-synth   every note the synth engine plays, in one node: the
  *                   crate's synth (dsp/src/synth), driven by messages
  *
  * This file is bundled with its imports (Vite in the web app, esbuild in
  * the iPhone app), so it loads as one module.
  */
-import { SVFilter, FDNReverb, Drive, Synth } from './kernel.js';
+import { SVFilter, FDNReverb, Drive, Crush, Shift, Synth } from './kernel.js';
+import { runSynthCommand } from './synth-commands.js';
 
 if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 'function') {
   /** Per-channel state, grown when the input gains channels */
@@ -73,7 +76,10 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
 
   class ReverbProcessor extends AudioWorkletProcessor {
     static get parameterDescriptors() {
-      return [{ name: 'decay', defaultValue: 1.5, minValue: 0.05, maxValue: 30, automationRate: 'k-rate' }];
+      return [
+        { name: 'decay', defaultValue: 1.5, minValue: 0.05, maxValue: 30, automationRate: 'k-rate' },
+        { name: 'freeze', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+      ];
     }
     constructor() {
       super();
@@ -89,6 +95,7 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
       const inR = input && input.length > 1 ? input[1] : null;
       // With no input it keeps running: the tail rings out, and a master
       // reverb waits for the next note. Only stopProcessing ends it.
+      if (params.freeze) this.reverb.setFreeze(params.freeze[0]);
       this.reverb.process(inL, inR, output[0], output.length > 1 ? output[1] : null, params.decay[0]);
       return true;
     }
@@ -126,6 +133,45 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
   }
 
   /**
+   * A processor of one channel per input channel, made by `make`, whose
+   * params are one value a block: crush and shift
+   */
+  const perChannelProcessor = (descriptors, make, run) => class extends AudioWorkletProcessor {
+    static get parameterDescriptors() {
+      return descriptors;
+    }
+    constructor() {
+      super();
+      this.units = [];
+      this.stopped = false;
+      this.port.onmessage = (e) => { if (e.data?.stop) this.stopped = true; };
+    }
+    process(inputs, outputs, params) {
+      const input = inputs[0];
+      const output = outputs[0];
+      if (this.stopped) {
+        freeAll(this.units);
+        return false;
+      }
+      if (!input || input.length === 0) return true;
+      const units = perChannel(this.units, output.length, make);
+      for (let ch = 0; ch < output.length; ch++) {
+        run(units[ch], input[Math.min(ch, input.length - 1)], output[ch], params);
+      }
+      return true;
+    }
+  };
+
+  const CrushProcessor = perChannelProcessor([
+    { name: 'bits', defaultValue: 8, minValue: 1, maxValue: 24, automationRate: 'k-rate' },
+    { name: 'rate', defaultValue: 12000, minValue: 1, maxValue: 192000, automationRate: 'k-rate' },
+  ], () => new Crush(sampleRate), (unit, input, output, params) => unit.process(input, output, params.bits[0], params.rate[0]));
+
+  const ShiftProcessor = perChannelProcessor([
+    { name: 'pitch', defaultValue: 1200, minValue: -4800, maxValue: 4800, automationRate: 'k-rate' },
+  ], () => new Shift(sampleRate), (unit, input, output, params) => unit.process(input, output, params.pitch[0]));
+
+  /**
    * The synth engine's notes, all of them, in one node. The page sends
    * lists of commands (synth-host.js); frames are the context's own
    * (when x sampleRate), so notes start on their sample. Ended notes are
@@ -143,22 +189,8 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
       };
     }
     run(c) {
-      const s = this.synth;
-      switch (c[0]) {
-        case 'patch': try { s.setEncodedPatch(c[2], c[1]); } catch (e) { this.port.postMessage({ refused: c[1] }); } break;
-        case 'on': s.noteOn(c[1], c[3], { slot: c[2], gain: c[4], velocity: c[5], midi: c[6], frame: c[7], overrides: c[8] || null }); break;
-        case 'off': s.noteOff(c[1], c[2], c[3] ?? Infinity); break;
-        case 'stop': s.stop(c[1], c[2]); break;
-        case 'glide': s.glide(c[1], c[2], c[3], c[4]); break;
-        case 'unschedule': s.unschedule(c[1], c[2]); break;
-        case 'sample': try { s.setSample(c[1], c[2], c[3]); } catch (e) { /* a bad slot or rate: it stays silent */ } break;
-        case 'clearSample': s.clearSample(c[1]); break;
-        case 'bend': s.setBend(c[1]); break;
-        case 'pressure': s.setPressure(c[1]); break;
-        case 'notePressure': s.setNotePressure(c[1], c[2]); break;
-        case 'dispose': s.free(); this.synth = null; break;
-        default: break;
-      }
+      if (!this.synth) return;
+      if (!runSynthCommand(this.synth, c, (message) => this.port.postMessage(message))) this.synth = null;
     }
     process(inputs, outputs) {
       const s = this.synth;
@@ -182,5 +214,7 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
   registerProcessor('hotmix-filter', FilterProcessor);
   registerProcessor('hotmix-reverb', ReverbProcessor);
   registerProcessor('hotmix-drive', DriveProcessor);
+  registerProcessor('hotmix-crush', CrushProcessor);
+  registerProcessor('hotmix-shift', ShiftProcessor);
   registerProcessor('hotmix-synth', SynthProcessor);
 }

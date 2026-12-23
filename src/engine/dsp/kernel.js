@@ -167,6 +167,10 @@ export class FDNReverb extends Native {
   setDecay(seconds) {
     kernel().reverb_set_decay(this.ptr, seconds);
   }
+  /** Freeze, 0..1: rings on as it is and takes nothing new (glides there) */
+  setFreeze(amount) {
+    kernel().reverb_set_freeze(this.ptr, amount);
+  }
   /** One stereo sample: [left, right] written to `out` */
   tick(inL, inR, out) {
     const k = kernel();
@@ -212,6 +216,45 @@ export class Drive extends Native {
       const n = Math.min(BLOCK, output.length - start);
       inBuf.view.set(input.subarray(start, start + n));
       k.drive_process(this.ptr, inBuf.ptr, outBuf.ptr, n, amount);
+      output.set(outBuf.view.subarray(0, n), start);
+    }
+  }
+}
+
+/** One channel of the bit crusher: `bits` and `rate` (Hz) one value a block */
+export class Crush extends Native {
+  constructor(sampleRate) {
+    const k = kernel();
+    super(k.crush_new(sampleRate), k.crush_free, [new Buffer(BLOCK), new Buffer(BLOCK), new Buffer(1), new Buffer(1)]);
+  }
+  process(input, output, bits, rate) {
+    const k = kernel();
+    const [inBuf, outBuf, bBuf, rBuf] = this.buffers;
+    bBuf.view[0] = bits;
+    rBuf.view[0] = rate;
+    for (let start = 0; start < output.length; start += BLOCK) {
+      const n = Math.min(BLOCK, output.length - start);
+      inBuf.view.set(input.subarray(start, start + n));
+      k.crush_process(this.ptr, inBuf.ptr, outBuf.ptr, n, bBuf.ptr, rBuf.ptr, 1);
+      output.set(outBuf.view.subarray(0, n), start);
+    }
+  }
+}
+
+/** One channel of the pitch shifter: `cents` one value a block */
+export class Shift extends Native {
+  constructor(sampleRate) {
+    const k = kernel();
+    super(k.shift_new(sampleRate), k.shift_free, [new Buffer(BLOCK), new Buffer(BLOCK), new Buffer(1)]);
+  }
+  process(input, output, cents) {
+    const k = kernel();
+    const [inBuf, outBuf, cBuf] = this.buffers;
+    cBuf.view[0] = cents;
+    for (let start = 0; start < output.length; start += BLOCK) {
+      const n = Math.min(BLOCK, output.length - start);
+      inBuf.view.set(input.subarray(start, start + n));
+      k.shift_process(this.ptr, inBuf.ptr, outBuf.ptr, n, cBuf.ptr, 1);
       output.set(outBuf.view.subarray(0, n), start);
     }
   }
@@ -397,6 +440,8 @@ export class Synth extends Native {
   setBend(value) { kernel().synth_set_bend(this.ptr, value); }
   setPressure(value) { kernel().synth_set_pressure(this.ptr, value); }
   setNotePressure(id, value) { kernel().synth_set_note_pressure(this.ptr, id, value); }
+  /** A knob or pad, 0..1, by its index (patch-format.js controlIndex) */
+  setControl(index, value) { kernel().synth_set_control(this.ptr, index, value); }
 
   /** Ids of notes that have finished since the last call */
   takeEnded() {

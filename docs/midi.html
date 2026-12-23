@@ -19,13 +19,14 @@
 
   <p>The browser asks for permission the first time. Once you have allowed it, HOT MIX connects by itself on later visits. The browser remembers this per address, so a new address asks once more. MIDI works in Chrome, Edge and Firefox. Safari does not support it.</p>
 
-  <p>With several devices plugged in, choose which ones are heard: open <strong>Controller</strong> and turn each input on or off. The choice is kept per device, in this browser.</p>
+  <p>With several devices plugged in, choose which ones are heard: open <strong>Controller</strong> and turn each input on or off. The choice is kept per device, in this browser. To say in the text which device plays what, <a href="#devices">name the devices</a>.</p>
 
   <h2 id="keys">Keys, velocity and the pedal</h2>
   <ul>
     <li>Notes play with the velocity you strike them at. Use <code>modulation velocity</code> to have it shape more than volume; see <a href="./modulation.html#built-in">built-in sources</a>.</li>
     <li><code>master</code> <code>velocity</code> sets the touch: <code>linear</code>, <code>soft</code>, <code>hard</code> or <code>full</code>. See <a href="./voices.html#velocity-curve">the velocity curve</a>.</li>
     <li>The sustain pedal holds notes until you lift it.</li>
+    <li>An instrument with <code>channel 2</code> plays the notes that come in on MIDI channel 2, and one with <code>range c1 b2</code> the keys in that range. See <a href="./routing.html#instruments">an instrument from anywhere</a>.</li>
     <li>Under <strong>playing</strong>, the readout shows the device and the last control you touched, with its number.</li>
   </ul>
 
@@ -192,6 +193,104 @@ cc 20
 </pre>
 
   <p>The <strong>MIDI Controller</strong> starter, in <strong>starters</strong>, sets up chords on pads, knobs on four variables and vibrato on the mod wheel. Change its <code>cc</code> numbers to match your controller.</p>
+
+  <h2 id="devices">Several devices: device and from</h2>
+  <p>A <code>device</code> line at the left margin gives a device a name, found by a piece of its name as the readout under <strong>playing</strong> shows it: <code>device pads = launchpad</code> is any device whose name contains “launchpad”. A <code>pad</code>, <code>cc</code> or MIDI <code>key</code> section with <code>from pads</code> answers that device only. A section without <code>from</code> answers every device, as before.</p>
+  <p>So two controllers can each have their own <code>cc 74</code>, or their own pad 1:</p>
+
+  <pre class="hotmix">
+variable cutoff = 2000 [200, 8000]
+variable space = 30 [0, 100]
+
+device pads = launchpad
+device knobs = minilab
+
+oscillator lead
+  wave sawtooth
+  filter tone
+  effect room
+
+lowpass tone
+  frequency cutoff
+
+reverb room
+  mix space
+
+cc 74
+  from pads
+  controls cutoff
+
+cc 74
+  from knobs
+  controls space
+
+pad 1
+  from pads
+  chord minor
+</pre>
+
+  <p>Notes from two keyboards are kept apart, so the same note on both doesn't cut either off. In the <strong>Controller</strong> drawing, with more than one device connected, a click writes the <code>from</code> line, and a <code>device</code> line if the document has none for that device yet.</p>
+
+  <h2 id="midi-out">Playing hardware: output midi</h2>
+  <p>A loop track or an instrument can send its notes to a MIDI device instead of the synth, or as well as it. Write <code>output</code> in the track, or in the instrument:</p>
+  <ul>
+    <li><code>output midi</code>: every MIDI output, channel 1, and not the synth;</li>
+    <li><code>output midi fm channel 2</code>: the device named <code>fm</code>, on channel 2;</li>
+    <li><code>output synth midi fm</code>: the synth and the device, both;</li>
+    <li><code>output synth</code>, or no output line: the synth, as before.</li>
+  </ul>
+
+  <pre class="hotmix">
+device fm = fm-1
+
+oscillator keys
+  wave triangle
+  volume 40
+
+loop night
+  track bass
+    output midi fm channel 2
+    note c2 for 4
+    note g1 for 4
+  track keys
+    note c4 chord minor for 8
+</pre>
+
+  <p>An instrument with an output plays the device from the keyboard too: choose its track, and the chord a key or pad holds goes to the device. Arpeggios and strums are played by the synth only for now; the device gets the held chord.</p>
+
+  <h2 id="sends">Sending a sound: sends cc</h2>
+  <p>HOT MIX can be the editor for a hardware synth. Under a <code>device</code>, <code>sends cc 74 cutoff</code> sends control change 74 the value of a variable, from 0 to 127 across the variable's range (a variable of choices sends which choice it is). It is sent when the device connects and again whenever the value changes, by typing, a slider or a knob. A plain number, <code>sends cc 20 3</code>, sends that number. Add <code>channel 2</code> at the end for a channel other than 1.</p>
+
+  <pre class="hotmix">
+variable brightness = 64 [0, 127]
+variable algorithm = 5 [0, 31]
+
+device fm = fm-1
+  sends cc 74 brightness
+  sends cc 20 algorithm
+
+oscillator keys
+  wave triangle
+  volume 40
+</pre>
+
+  <p>Which numbers a synth listens to is in its manual. The M-VAVE FM-1 lists its own in the <em>FM-1 MIDI CC Control Parameter Guide</em>. HOT MIX sends control changes only, not system exclusive messages.</p>
+
+  <h2 id="clock">MIDI clock</h2>
+  <p>A device that sends MIDI clock can lead. Under its <code>device</code> line, <code>clock in</code> follows it: its tempo, measured over each beat, is written into <code>master</code> <code>tempo</code>, so the loop, arpeggios, bass lines and delays in bars all follow. Its start plays the loop from the top, continue plays on, and stop stops it.</p>
+  <p>HOT MIX can lead too. <code>clock out</code> sends a device 24 clock ticks a beat while a loop or song plays, with start when it begins and stop when it ends. Clock goes only to devices marked <code>clock out</code>. One device at most gives the clock, and a device can't both give and take it.</p>
+
+  <pre class="hotmix">
+device drums = ep-133
+  clock in
+
+device fm = fm-1
+  clock out
+
+oscillator keys
+  wave triangle
+  volume 40
+</pre>
 
   <h2 id="controllers">Controller drawings</h2>
   <p>Choose <strong>Controller</strong> in the commands, or the <strong>controller</strong> link under <strong>playing</strong> once a device is connected. HOT MIX draws your controller. Click a part of the drawing to choose what it drives, and HOT MIX writes it into the text:</p>

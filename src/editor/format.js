@@ -80,6 +80,9 @@ export function formatDocument(text) {
     ? !!SchemaUtils.getAttributeSchema(type, word)
     : !!SchemaUtils.getTriggerAttributeSchema(type, word));
 
+  const takesInline = (type, word) => Object.values(SchemaUtils.getComponentSchema(type)?.attributes || {})
+    .some(attr => attr.acceptsComponents?.includes(word));
+
   // Mark the code lines of each ragged block
   {
     let block = [];
@@ -149,7 +152,9 @@ export function formatDocument(text) {
           guess = kindOf(prevCode.content) === 'modulation' ? prevCode.level : prevCode.level + 1;
         }
       } else if (section && kind !== 'variable' && section.kind !== 'variable') {
-        const holder = SchemaUtils.getTriggerSchema(section.kind)?.canContainComponents;
+        const holder = SchemaUtils.getTriggerSchema(section.kind)?.canContainComponents ||
+          // (the short form: `lowpass 800` written under an oscillator)
+          (componentTypes.has(section.kind) && takesInline(section.kind, kind));
         if (holder && componentTypes.has(kind) && !isAttributeOf(section.kind, kind)) {
           component = { type: kind, pad: e.pad };
           e.role = 'header';

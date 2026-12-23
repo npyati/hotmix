@@ -1,6 +1,7 @@
 import { CHORD_DEFINITIONS } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { patternEvents } from './pattern.js';
+import { parseOutput } from './output.js';
 
 export const MAX_LOOP_STEPS = 1024;
 export const MAX_LOOP_TRACKS = 8;
@@ -58,7 +59,7 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns
       continue;
     }
     if (row.attribute !== 'track') {
-      if (['phrase', 'note', 'rest', 'chord', 'volume', 'instrument', 'quantize', 'length', 'pattern'].includes(row.attribute)) {
+      if (['phrase', 'note', 'rest', 'chord', 'volume', 'instrument', 'output', 'quantize', 'length', 'send', 'into', 'pattern'].includes(row.attribute)) {
         error(row.line, `Indent "${row.attribute}" inside a track.`);
       } else {
         error(row.line, 'Start a part with a track name, e.g. "track bass".');
@@ -89,6 +90,9 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns
   return loop;
 }
 
+// A track's own settings, read before its phrases
+const TRACK_SETTINGS = ['step', 'volume', 'instrument', 'output', 'quantize', 'send', 'into'];
+
 function readTrack(track, rows, error, sourceMap, patterns) {
   if (!rows.some(row => row.attribute === 'phrase')) return readEvents(track, rows, error, 'track', patterns);
 
@@ -99,7 +103,7 @@ function readTrack(track, rows, error, sourceMap, patterns) {
   track.phrases = [];
   // The track's own settings first: a pattern in a phrase is laid out on
   // the track's step
-  const settings = rows.filter(row => row.indent === level && ['step', 'volume', 'instrument', 'quantize'].includes(row.attribute));
+  const settings = rows.filter(row => row.indent === level && TRACK_SETTINGS.includes(row.attribute));
   readEvents(track, settings, error, 'track');
   let i = 0;
   while (i < rows.length) {
@@ -121,7 +125,7 @@ function readTrack(track, rows, error, sourceMap, patterns) {
       const part = { name, line: row.line, endLine: body.at(-1)?.line ?? row.line, length: 0, events: [], step: track.step };
       readEvents(part, body, error, 'phrase', patterns);
       track.phrases.push(part);
-    } else if (['step', 'volume', 'instrument', 'quantize'].includes(row.attribute)) {
+    } else if (TRACK_SETTINGS.includes(row.attribute)) {
       // (read above)
     } else if (row.attribute === 'length') {
       error(row.line, 'Set the length inside each phrase.');
@@ -223,7 +227,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       error(line, 'Indent each phrase directly under a track, e.g. "track keys" then "phrase verse".');
       continue;
     }
-    if (kind === 'phrase' && ['step', 'instrument', 'volume', 'quantize'].includes(attribute)) {
+    if (kind === 'phrase' && ['step', 'instrument', 'output', 'volume', 'quantize', 'send', 'into'].includes(attribute)) {
       error(line, `Set "${attribute}" on the track, aligned with its phrase names.`);
       continue;
     }
@@ -249,6 +253,43 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       else {
         part.instrument = name;
         part.instrumentLine = line;
+      }
+    } else if (attribute === 'into' || attribute === 'send') {
+      // Routing (CL-60): the track goes into a mix, or sends a share of
+      // itself to an effect or mix; the parser checks the names exist
+      if (kind !== 'track') {
+        error(line, `Use "${attribute}" inside a track.`);
+      } else if (attribute === 'into') {
+        const name = text.slice(4).trim();
+        if (part.intoLine) error(line, 'Send a track into only one mix.');
+        else if (!scoreIdentifier.test(name)) error(line, 'Name the mix the track goes into, e.g. "into drums".');
+        else {
+          part.into = name;
+          part.intoLine = line;
+        }
+      } else {
+        const words = text.slice(4).trim().split(/[\s,]+/).filter(Boolean);
+        if (!words.length || words.length % 2) {
+          error(line, 'Name an effect or mix and how much goes there, e.g. "send echo 30".');
+        }
+        for (let k = 0; k + 1 < words.length; k += 2) {
+          const amount = Number(words[k + 1].replace(/%$/, ''));
+          if (!scoreIdentifier.test(words[k]) || !Number.isFinite(amount) || amount < 0 || amount > 100) {
+            error(line, 'Name an effect or mix and a share from 0 to 100, e.g. "send echo 30".');
+            continue;
+          }
+          (part.sends ??= []).push({ name: words[k], amount, line });
+        }
+      }
+    } else if (attribute === 'output') {
+      // Where the track's notes go: the synth, MIDI or both (src/dsl/output.js)
+      const out = parseOutput(text.slice(attribute.length));
+      if (kind !== 'track') error(line, 'Choose an output inside a track, or on an instrument.');
+      else if (part.outputLine) error(line, 'Choose only one output per track.');
+      else if (out.error) error(line, `Write the output as ${out.error}.`);
+      else {
+        part.output = out;
+        part.outputLine = line;
       }
     } else if (attribute === 'volume') {
       const match = /^volume\s+(\d+)$/.exec(text);
@@ -329,7 +370,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
     } else if (kind === 'phrase') {
       error(line, 'Write a note or rest inside a phrase. Indent chord changes under a note.');
     } else {
-      error(line, kind === 'track' ? 'Expected instrument, step, volume, quantize, length, note, rest or pattern. Indent chord changes under a note.'
+      error(line, kind === 'track' ? 'Expected instrument, output, step, volume, quantize, length, send, into, note, rest or pattern. Indent chord changes under a note.'
         : 'Expected step, quantize, length, track, note, rest or pattern. Indent chord changes under a note.');
     }
   }

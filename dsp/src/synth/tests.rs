@@ -119,7 +119,7 @@ fn an_lfo_on_detune_is_cents_and_on_volume_a_percentage() {
     let mut s = Synth::new(SR, 1);
     let mut p = patch(vec![osc(Wave::Sine)]);
     p.oscs[0].envelope.sustain = 1.0;
-    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 100.0, envelope: Adsr::default() });
+    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 100.0, envelope: Adsr::default(), ext: ModExt::default() });
     p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 1.0 });
     s.set_patch(0, p);
     s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 0, Overrides::none());
@@ -131,7 +131,7 @@ fn an_lfo_on_detune_is_cents_and_on_volume_a_percentage() {
     let mut s = Synth::new(SR, 1);
     let mut p = patch(vec![osc(Wave::Sine)]);
     p.oscs[0].envelope.sustain = 1.0;
-    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 50.0, envelope: Adsr::default() });
+    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 50.0, envelope: Adsr::default(), ext: ModExt::default() });
     p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Volume), unit: Unit::Percentage, amount: 1.0 });
     s.set_patch(0, p);
     s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 0, Overrides::none());
@@ -149,7 +149,7 @@ fn frequency_unit_scales_with_the_cutoff_and_velocity_counts_as_depth_100() {
     p.oscs[0].filter = Some(Mode::Lowpass);
     p.oscs[0].cutoff = 500.0;
     p.oscs[0].envelope.sustain = 1.0;
-    p.mods.push(ModPatch { kind: ModKind::Velocity, wave: 0, rate: 0.0, depth: 100.0, envelope: Adsr::default() });
+    p.mods.push(ModPatch { kind: ModKind::Velocity, wave: 0, rate: 0.0, depth: 100.0, envelope: Adsr::default(), ext: ModExt::default() });
     p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Cutoff), unit: Unit::Frequency, amount: 1.0 });
     a.set_patch(0, p.clone());
     a.note_on(1, 0, 110.0, 1.0, 127.0, 60.0, 0, Overrides::none());
@@ -175,7 +175,7 @@ fn an_envelope_modulator_and_steps_and_key() {
     let mut s = Synth::new(SR, 1);
     let mut p = patch(vec![osc(Wave::Sine)]);
     p.oscs[0].envelope.sustain = 1.0;
-    p.mods.push(ModPatch { kind: ModKind::Key, wave: 0, rate: 0.0, depth: 100.0, envelope: Adsr::default() });
+    p.mods.push(ModPatch { kind: ModKind::Key, wave: 0, rate: 0.0, depth: 100.0, envelope: Adsr::default(), ext: ModExt::default() });
     p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 12.0 });
     s.set_patch(0, p);
     s.note_on(1, 0, 220.0, 1.0, 100.0, 72.0, 0, Overrides::none());
@@ -352,7 +352,7 @@ fn a_pulse_plays_its_width_and_an_lfo_moves_it() {
     let mut s = Synth::new(SR, 1);
     let mut p = patch(vec![osc(Wave::Pulse)]);
     p.oscs[0].envelope.sustain = 1.0;
-    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 30.0, envelope: Adsr::default() });
+    p.mods.push(ModPatch { kind: ModKind::Lfo, wave: 1, rate: 1.0, depth: 30.0, envelope: Adsr::default(), ext: ModExt::default() });
     p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Duty), unit: Unit::Absolute, amount: 1.0 });
     s.set_patch(0, p);
     s.note_on(1, 0, 100.0, 1.0, 100.0, 60.0, 0, Overrides::none());
@@ -447,4 +447,130 @@ fn the_flat_form_carries_a_sample_slot_and_loop() {
     assert_eq!(p.oscs[0].sample, Some(SampleSource { slot: Some(3), looped: true }));
     data[HEADER + 15] = 0.0;
     assert_eq!(Patch::decode(&data).unwrap().oscs[0].sample, None);
+}
+
+// --- More modulation (CL-59): the modulator extension ----------------------
+
+fn modp(kind: ModKind, wave: u32, rate: f64, depth: f64) -> ModPatch {
+    ModPatch { kind, wave, rate, depth, envelope: Adsr::default(), ext: ModExt::default() }
+}
+
+/// A sine whose detune a modulator moves; the pitch over each window, in cents from 440
+fn detune_track(m: ModPatch, steps: Vec<f64>, windows: &[(usize, usize)], seconds: f64) -> Vec<f64> {
+    let mut s = Synth::new(SR, 3);
+    let mut p = patch(vec![osc(Wave::Sine)]);
+    p.oscs[0].envelope.sustain = 1.0;
+    p.mods.push(m);
+    p.steps = steps;
+    p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 1.0 });
+    s.set_patch(0, p);
+    s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 0, Overrides::none());
+    let (l, _) = render(&mut s, (seconds * SR) as usize);
+    assert!(l.iter().all(|v| v.is_finite()));
+    windows.iter().map(|&(a, b)| 1200.0 * (pitch(&l[a..b]) / 440.0).log2()).collect()
+}
+
+#[test]
+fn steps_play_their_row_in_order() {
+    let mut m = modp(ModKind::Steps, 0, 4.0, 100.0); // four steps a second
+    m.ext.steps_len = 3;
+    let cents = detune_track(m, vec![0.0, 700.0, 1200.0], &[(1000, 11000), (13000, 23000), (25000, 35000), (37000, 47000)], 1.0);
+    for (got, want) in cents.iter().zip([0.0, 700.0, 1200.0, 0.0]) {
+        assert!((got - want).abs() < 5.0, "{cents:?}");
+    }
+}
+
+#[test]
+fn random_holds_a_value_each_step_and_slew_glides_to_it() {
+    let m = modp(ModKind::Random, 0, 2.0, 300.0);
+    let cents = detune_track(m, vec![], &[(1000, 11000), (13000, 23000), (25000, 35000), (37000, 47000)], 1.0);
+    // Held through each half second, within the depth
+    assert!((cents[0] - cents[1]).abs() < 3.0, "{cents:?}");
+    assert!((cents[2] - cents[3]).abs() < 3.0, "{cents:?}");
+    assert!(cents.iter().all(|c| c.abs() <= 301.0));
+    // With a slew, the step is a glide: no sudden jump in the pitch
+    let mut m = modp(ModKind::Steps, 0, 2.0, 100.0);
+    m.ext.steps_len = 2;
+    m.ext.slew = 0.2;
+    let glide = detune_track(m, vec![0.0, 1200.0], &[(24000, 26400), (26400, 28800), (28800, 31200), (40000, 47000)], 1.0);
+    assert!(glide[0] < glide[1] && glide[1] < glide[2], "{glide:?}");
+    assert!((glide[3] - 1200.0).abs() < 10.0, "{glide:?}");
+}
+
+#[test]
+fn an_lfo_falls_starts_at_its_phase_and_runs_freely() {
+    // `down`, a sawtooth turned over: from 0 it falls, and after the jump
+    // half way it is near the top, falling again
+    let m = modp(ModKind::Lfo, 4, 1.0, 100.0);
+    let c = detune_track(m, vec![], &[(480, 4800), (26000, 30000)], 1.0);
+    assert!(c[0] < -5.0 && c[1] > 70.0, "{c:?}");
+    // A sine started at 90 degrees starts at its top
+    let mut m = modp(ModKind::Lfo, 0, 0.5, 100.0);
+    m.ext.phase = 0.25;
+    let c = detune_track(m, vec![], &[(0, 2400)], 0.1);
+    assert!(c[0] > 95.0, "{c:?}");
+    // Free-running: a note started half a cycle in joins the cycle there
+    let mut s = Synth::new(SR, 3);
+    let mut p = patch(vec![osc(Wave::Sine)]);
+    p.oscs[0].envelope.sustain = 1.0;
+    let mut m = modp(ModKind::Lfo, 1, 1.0, 100.0);
+    m.ext.free = true;
+    p.mods.push(m);
+    p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 1.0 });
+    s.set_patch(0, p);
+    s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 24000, Overrides::none());
+    let (l, _) = render(&mut s, 24000 + 12000);
+    let f = pitch(&l[24000 + 1000..24000 + 11000]);
+    // A square in its second half: down a semitone
+    assert!((f - 440.0 * 2f64.powf(-100.0 / 1200.0)).abs() < 1.5, "{f}");
+}
+
+#[test]
+fn an_envelope_waits_holds_curves_and_repeats() {
+    let mut e = super::modulator::Envelope::idle();
+    // delay 10 ms, attack 10, hold 10, decay 10, sustain 0.5, repeating
+    e.start_shaped(1000.0, 0.01, 0.01, 0.5, 0.01, 0.01, 0.01, 0.0, true);
+    let v: Vec<f64> = (0..60).map(|_| e.tick()).collect();
+    assert_eq!(v[5], 0.0); // waiting
+    assert!((v[15] - 0.5).abs() < 1e-9); // half way up
+    assert_eq!(v[25], 1.0); // held
+    assert!((v[35] - 0.75).abs() < 1e-9); // half way down
+    assert!((v[45] - 0.75).abs() < 1e-9); // round again, from the sustain up
+    // A curve above 0 moves fast first
+    let mut c = super::modulator::Envelope::idle();
+    c.start_shaped(1000.0, 0.1, 0.1, 0.0, 0.1, 0.0, 0.0, 60.0, false);
+    let v: Vec<f64> = (0..51).map(|_| c.tick()).collect();
+    assert!(v[50] > 0.6 && v[50] < 1.0, "{}", v[50]);
+}
+
+#[test]
+fn a_knob_read_directly_moves_every_note() {
+    let mut s = Synth::new(SR, 1);
+    let mut p = patch(vec![osc(Wave::Sine)]);
+    p.oscs[0].envelope.sustain = 1.0;
+    p.mods.push(modp(ModKind::Control, 74, 0.0, 100.0));
+    p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 12.0 });
+    s.set_patch(0, p);
+    s.set_control(74, 1.0);
+    s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 0, Overrides::none());
+    let (l, _) = render(&mut s, 12000);
+    assert!((pitch(&l[2000..12000]) - 880.0).abs() < 2.0);
+}
+
+#[test]
+fn the_extension_decodes_and_a_steps_row_must_be_there() {
+    // header, no oscs, one steps modulator, no routes, then the extension
+    let mut data = vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    data.extend([8.0, 0.0, 4.0, 100.0, 0.0, 0.0, 0.0, 0.0]);
+    data.extend([0.05, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 3.0]);
+    data.extend([0.0, 50.0, 100.0]);
+    let p = Patch::decode(&data).expect("decodes");
+    assert_eq!(p.steps, vec![0.0, 50.0, 100.0]);
+    assert_eq!(p.mods[0].ext.steps_len, 3);
+    assert_eq!(p.mods[0].ext.slew as f32, 0.05);
+    assert!(Patch::decode(&data[..data.len() - 1]).is_none());
+    // A steps modulator without the extension is refused
+    let mut bare = data[..16].to_vec();
+    bare[6] = 0.0;
+    assert!(Patch::decode(&bare).is_none());
 }

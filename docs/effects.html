@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Effects and master's chain · HOT MIX docs</title>
-  <meta name="description" content="Delay, reverb, distortion, pan and the compressor, and the order master runs them in.">
+  <meta name="description" content="Delay, reverb, distortion, pan, chorus, flanger, phaser, crush, eq, tape, shift and the compressor, and the order master runs them in.">
   <meta name="theme-color" content="#f5f3ee">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="../style.css">
@@ -16,6 +16,20 @@
   <h1>Effects and master's chain</h1>
 
   <p class="lede">Effects work on everything the instrument plays. Write the effect as a component, then name it under <code>master</code> with <code>effect</code>.</p>
+
+  <h2 id="short-form">The short form</h2>
+  <p>An effect written under <code>master</code> without a name is made and used there in one go, in the order written. Its main setting can go on the same line: <code>delay 1/8</code> is a delay of an eighth of a bar, <code>reverb 3s</code> a reverb that rings for three seconds. Its other settings go under it. See <a href="./sections.html#short-form">the short form</a>.</p>
+
+  <pre class="hotmix">
+oscillator
+  wave square
+  volume 35
+
+master
+  delay 1/8
+    feedback 40
+  reverb 3s
+</pre>
 
   <h2 id="delay">Delay</h2>
   <p>Echoes. <code>time</code> is the gap between echoes in milliseconds, <code>feedback</code> how much of each echo comes back, and <code>mix</code> how much of the echo you hear. Write the time as <code>1/8 bar</code> to keep the echoes in time with the tempo; see <a href="./tempo.html#synced">lengths in bars and beats</a>.</p>
@@ -90,6 +104,117 @@ master
   effect swing
 </pre>
 
+  <h2 id="movement">Chorus, flanger and phaser</h2>
+  <p>Three effects that sway. A <code>chorus</code> adds copies of the sound, a little late and drifting in pitch, one on each side. A <code>flanger</code> sweeps a very short delay up and down for the jet-plane whoosh. A <code>phaser</code> sweeps notches up and down the spectrum. Each takes <code>rate</code> (sweeps a second, or <code>1 bar</code> to follow the tempo), <code>depth</code> (how far it sweeps) and <code>mix</code>.</p>
+
+  <pre class="hotmix">
+oscillator keys
+  wave sawtooth
+  volume 35
+
+chorus wide
+  rate 0.8
+  depth 40
+  mix 50
+
+phaser swirl
+  rate 1/2 bar
+  depth 70
+
+master
+  effect wide swirl
+</pre>
+
+  <h2 id="crush">Crush</h2>
+  <p>A bit crusher. <code>bits</code> is how finely each sample is measured: 16 is clean, 4 is harsh, 1 is a buzz. <code>rate</code> is the sample rate each sample is held to, in Hz: lower is grainier. Both may be fractional, so a modulation sweeps them smoothly.</p>
+
+  <pre class="hotmix">
+oscillator lead
+  wave triangle
+  volume 40
+
+crush grit
+  bits 5
+  rate 6000
+    modulation sweep
+  mix 80
+
+lfo sweep
+  rate 0.25
+  depth 60
+
+master
+  effect grit
+</pre>
+
+  <h2 id="eq">EQ</h2>
+  <p>Turns the lows (below about 200 Hz), mids (around 1 kHz) and highs (above about 4 kHz) up or down, in dB. <code>tilt</code> leans the whole sound: above 0 brighter, below 0 darker.</p>
+
+  <pre class="hotmix">
+oscillator keys
+  wave sawtooth
+  volume 40
+
+eq tone
+  low 4
+  mid -3
+  high 2
+
+master
+  effect tone
+</pre>
+
+  <h2 id="tape">Tape</h2>
+  <p>A tape machine: <code>wobble</code> is a slow drift of pitch, <code>flutter</code> a fast shimmer, <code>hiss</code> the noise underneath and <code>saturation</code> how hard the sound is driven into the tape, warm and then gritty. Each runs 0 to 100.</p>
+
+  <pre class="hotmix">
+oscillator keys
+  wave triangle
+  volume 40
+
+tape old
+  wobble 40
+  flutter 20
+  hiss 10
+  saturation 50
+
+master
+  effect old
+</pre>
+
+  <h2 id="shift">Shift</h2>
+  <p>Moves the pitch of everything through it without changing its speed. <code>pitch</code> is in cents: 1200 an octave up, -700 a fifth down. With <code>mix 50</code> the shifted sound plays with the original.</p>
+
+  <pre class="hotmix">
+oscillator lead
+  wave sawtooth
+  volume 40
+
+shift fifth
+  pitch 700
+  mix 40
+
+master
+  effect fifth
+</pre>
+
+  <h2 id="freeze">Freeze</h2>
+  <p>A <code>delay</code> or <code>reverb</code> takes <code>freeze on</code>: nothing new goes in, and what it holds rings on as it is until <code>freeze off</code> lets it fade. A key or pad that <code>sets</code> a variable used for it makes a freeze button. (A reverb freezes in the new engine, the one that plays unless you've chosen classic.)</p>
+
+  <pre class="hotmix">
+oscillator pad
+  wave triangle
+  volume 40
+
+reverb hall
+  decay 4000
+  mix 50
+  freeze off
+
+master
+  effect hall
+</pre>
+
   <h2 id="compressor">Compressor</h2>
   <p>Evens out the level: loud passages are turned down past the <code>threshold</code>, by the <code>ratio</code>. Its <code>attack</code> and <code>release</code> are in milliseconds, like every other time (they were seconds until December 2026; a value under 1 gets a warning). Name it with <code>compressor</code>.</p>
 
@@ -159,6 +284,8 @@ master
   effect room
   limiter on
 </pre>
+
+  <p>To send part of a sound to an effect, or to give a group of sounds effects of their own, see <a href="./routing.html">sends, mixes and feedback</a>.</p>
 
   <p>The sound changes at once when you edit an effect. Change its name or add one and HOT MIX crossfades to the new chain, so held notes carry on.</p>
 </main>

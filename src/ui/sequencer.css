@@ -14,22 +14,6 @@
 /* Spray, the fixed look. Orange marks the transport. The selected part
    carries its own ink from its miniature to the notes and chords on the
    large ruler. */
-[data-theme="riso"] #sequencer { --mark: var(--spray-orange); }
-[data-theme="riso"] #sequencer #loop-name {
-  font-weight: 650;
-  letter-spacing: -.015em;
-}
-[data-theme="riso"] #loop-name::after { opacity: .85; inset-block: 65% 6%; }
-[data-theme="riso"] #loop-song-time { font-family: 'JetBrains Mono', monospace; }
-[data-theme="riso"] #sequencer #loop-write[aria-pressed="true"] { --mark: var(--spray-red); }
-[data-theme="riso"] :is(.track-row, .loop-score) { --mark: var(--track-ink, var(--spray-orange)); }
-[data-theme="riso"] .track-preview svg { stroke: var(--mark); stroke-width: 7; }
-[data-theme="riso"] .track-preview i { background: var(--text); }
-[data-theme="riso"] :is(.track-row, .loop-viewport) { --accent-soft: color-mix(in srgb, var(--mark) 26%, transparent); }
-[data-theme="riso"] .loop-event.current:not(.is-rest) .loop-pitch {
-  border-color: var(--mark);
-  text-decoration: none;
-}
 #sequencer [hidden] { display: none; }
 #sequencer button, #loop-bpm, #loop-volume, #loop-quantize, #loop-unit, #loop-instrument, #loop-phrase {
   border: 0;

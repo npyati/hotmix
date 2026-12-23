@@ -11,8 +11,9 @@
  * note can no longer strand voices.
  *
  * Node topology:
- *   voices -> busIn -> [compressor?] -> [filters, in order] -> [effects, in order] -> [limiter?]
+ *   voices -> busIn -> head -> [compressor?] -> [filters, in order] -> [effects, in order] -> [limiter?]
  *          -> [tremolo?] -> chainOut -> masterGain -> destination
+ *   routed voices -> mix and send inputs -> mixes, sends, feedback (routing.js) -> head
  * busIn and masterGain are permanent (voices connect to busIn; the
  * visualizer taps masterGain). When the chain's structure changes (a
  * processor added, removed, retyped or rewired), a new chain is built
@@ -20,8 +21,9 @@
  */
 import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { InstanceStore } from '../dsl/instance-store.js';
+import { instrumentOutput } from '../dsl/output.js';
 import { Voice, playGroupOf } from './voice.js';
-import { onEngineChange, usesSynth } from './dsp/next.js';
+import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
 import { createProcessor, createModulatorFor, createLimiter, processorSignature, roleOf } from './component-factory.js';
 import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.js';
@@ -29,6 +31,7 @@ import { resolveAttr, resolveNumeric, reachOrder, reachScope, isFirst } from './
 import { smoothSet } from './param.js';
 import { cancelAndHold } from './envelopes.js';
 import { ComponentRole, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
+import { buildRouting, routingSignature, routesVoice } from './routing.js';
 import { resolveChord, voiceChord, orderNotes, noteNameToMidi, combineChords, walkStep, addTones } from './voicing.js';
 import { lockedStore } from './locks.js';
 
@@ -57,6 +60,7 @@ export class AudioEngine {
     this.audioContext = audioContext;
     this.store = store;
     this.maxVoices = maxVoices;
+    this._noteHosts = new Map(); // engine name -> its synth host (./synth-host.js)
 
     // Permanent output stage — the visualizer connects to masterGain once
     this.masterGain = audioContext.createGain();
@@ -72,6 +76,9 @@ export class AudioEngine {
 
     // Permanent bus input; the chain behind it is rebuilt on structure change
     this.busIn = audioContext.createGain();
+    // Permanent inputs of the mixes and sends (`mix:drums`, `send:echo`),
+    // which routed voices connect to; the graph behind them is the chain's
+    this._routeIns = new Map();
     this._chain = null; // { out, processors: [{ name, processor }], modulators, signature }
 
     this.voices = new Map();   // voiceId -> Voice
@@ -82,6 +89,9 @@ export class AudioEngine {
     // The shared beat: arpeggio and bass steps sit on a grid of the tempo
     // counted from here (a loop that starts moves it to its own downbeat)
     this.beatOrigin = 0;
+    // MIDI out (src/midi-out.js), set by the app once MIDI is connected:
+    // an instrument or track with `output midi` plays hardware through it
+    this.midiOut = null;
 
     // Chord name -> semitones (0 = root)
     this.chordTable = {};
@@ -109,6 +119,8 @@ export class AudioEngine {
     // feeds every note; a key's own (poly) pressure feeds its notes only
     this.pressureNode = null;
     this._pressure = 0;
+    // Knobs and pads read directly (`modulation cc74`): name -> { value, node }
+    this._controls = new Map();
     if (typeof audioContext.createConstantSource === 'function') {
       this.pressureNode = audioContext.createConstantSource();
       this.pressureNode.offset.value = 0;
@@ -132,20 +144,52 @@ export class AudioEngine {
     if (midiNote === null || midiNote === undefined) {
       this._pressure = value;
       if (this.pressureNode) glideTo(this.pressureNode.offset);
-      this._synthHost?.setPressure(value);
+      for (const host of this._noteHosts.values()) host.setPressure(value);
       return;
     }
     for (const handle of this.handles.values()) {
       if (handle.midi !== midiNote) continue;
       handle.pressure = value;
       if (handle.pressureNode) glideTo(handle.pressureNode.offset);
-      if (this._synthHost) {
-        for (const { voiceId } of handle.voices) {
-          const voice = this.voices.get(voiceId);
-          if (voice?.synthId) this._synthHost.setNotePressure(voice, value);
-        }
+      for (const { voiceId } of handle.voices) {
+        const voice = this.voices.get(voiceId);
+        if (voice?.synthId) voice.host.setNotePressure(voice, value);
       }
     }
+  }
+
+  /**
+   * A controller's knob or pad as a modulation source (`modulation cc74`,
+   * `modulation pad3`), 0..1. Every note reads the same one, live.
+   */
+  setControl(name, amount) {
+    const value = Math.max(0, Math.min(1, Number(amount) || 0));
+    let control = this._controls.get(name);
+    if (!control) this._controls.set(name, control = { value, node: null });
+    control.value = value;
+    if (control.node) {
+      const t = this.audioContext.currentTime;
+      control.node.offset.cancelScheduledValues(t);
+      control.node.offset.setTargetAtTime(value, t, 0.01);
+    }
+    this._synthHost?.setControl?.(name, value);
+  }
+
+  /** A control's value now (0 until it has moved) */
+  controlValue(name) {
+    return this._controls.get(name)?.value ?? 0;
+  }
+
+  /** A control's node, made when a modulation first needs it */
+  _controlNode(name) {
+    let control = this._controls.get(name);
+    if (!control) this._controls.set(name, control = { value: 0, node: null });
+    if (!control.node && typeof this.audioContext.createConstantSource === 'function') {
+      control.node = this.audioContext.createConstantSource();
+      control.node.offset.value = control.value;
+      control.node.start();
+    }
+    return control.node;
   }
 
   /** A key's own aftertouch, made when a `pressure` modulation first needs it */
@@ -176,7 +220,7 @@ export class AudioEngine {
   setBend(amount) {
     const position = Math.max(-1, Math.min(1, Number(amount) || 0));
     this._bend = position;
-    this._synthHost?.setBend(position);
+    for (const host of this._noteHosts.values()) host.setBend(position);
     if (!this.bendSource) return;
     const semitones = this._num('master', 'bend', 2);
     const cents = position * semitones * 100;
@@ -195,6 +239,8 @@ export class AudioEngine {
       bendNode: this.bendPosition,
       bend: () => this._bend,
       pressureNodes: () => (this.pressureNode ? [this.pressureNode] : []),
+      controlNode: (name) => this._controlNode(name),
+      control: (name) => this.controlValue(name),
       // An envelope on master waits for a note when none is held
       idle: (t) => !this._heldAt(t),
     };
@@ -220,6 +266,8 @@ export class AudioEngine {
     const each = (fn) => {
       for (const { processor } of this._chain.processors) fn(processor);
       for (const modulator of this._chain.modulators) fn(modulator);
+      for (const { processor } of this._chain.routing?.processors ?? []) fn(processor);
+      for (const modulator of this._chain.routing?.modulators ?? []) fn(modulator);
     };
     if (on) each(m => m.retrigger?.(t));
     else each(m => m.release?.(t));
@@ -293,7 +341,20 @@ export class AudioEngine {
     }
     if (this._masterSetting('limiter') === 'on') parts.push('limiter');
     for (const mod of this._masterVolumeModulations()) parts.push(`volume<${mod.value}*${amountKey(mod)}`);
+    // Mixes, sends and feedback (nothing written: nothing added)
+    const routing = routingSignature(this.store, this.audioContext);
+    if (routing) parts.push(`routing{${routing}}`);
     return parts.join(' > ');
+  }
+
+  /** The permanent input routed voices reach a mix or send through */
+  _routeInput(key) {
+    let node = this._routeIns.get(key);
+    if (!node) {
+      node = this.audioContext.createGain();
+      this._routeIns.set(key, node);
+    }
+    return node;
   }
 
   _rebuildBus() {
@@ -302,8 +363,14 @@ export class AudioEngine {
     const refs = this._masterRefs();
     const chain = { processors: [], modulators: [], signature: this._chainSignature() };
 
-    // busIn -> [compressor] -> [filters…] -> [effects…] -> [limiter] -> [tremolo] -> out
-    let tail = this.busIn;
+    // busIn -> head -> [compressor] -> [filters…] -> [effects…] -> [limiter] -> [tremolo] -> out
+    // (mixes and sends play into head too, so master finishes every sound)
+    chain.head = ctx.createGain();
+    this.busIn.connect(chain.head);
+    chain.routing = buildRouting(ctx, this.store, {
+      head: chain.head, input: (key) => this._routeInput(key), env: this._masterEnv(), when: t,
+    });
+    let tail = chain.head;
     const append = (name, processor) => {
       tail.connect(processor.input);
       tail = processor.output;
@@ -356,8 +423,9 @@ export class AudioEngine {
   }
 
   _disposeChain(chain) {
-    const first = chain.processors[0]?.processor.input || chain.tremolo || chain.out;
-    try { this.busIn.disconnect(first); } catch (e) { /* fine */ }
+    try { this.busIn.disconnect(chain.head); } catch (e) { /* fine */ }
+    chain.routing?.dispose();
+    try { chain.head.disconnect(); } catch (e) { /* fine */ }
     for (const { processor } of chain.processors) processor.dispose();
     for (const modulator of chain.modulators) modulator.dispose();
     for (const node of [chain.tremolo, chain.out]) {
@@ -385,12 +453,13 @@ export class AudioEngine {
       // Values-only: every bound processor follows the document live
       for (const { processor } of this._chain.processors) processor.refresh();
       for (const modulator of this._chain.modulators) if (modulator.refresh) modulator.refresh();
+      this._chain.routing?.refresh();
     }
 
     // Held notes follow the document too: a knob, a strip or a typed
     // number moves vibrato depth, oscillator levels, note filters...
     for (const voice of this.voices.values()) voice.refresh(this.store);
-    this._synthHost?.refresh(this.store);
+    for (const host of this._noteHosts.values()) host.refresh(this.store);
 
     const volume = resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
       TRIGGER_SCHEMAS.master.attributes.volume.default);
@@ -494,10 +563,51 @@ export class AudioEngine {
    * ones it was made from, so a phrase can finish on its instrument even
    * if one edit both reassigns the track and removes the definition.
    */
-  instrumentFor(name) {
-    if (!name) return null;
+  instrumentFor(name, routing = null) {
+    // A track that names none plays master's instrument, if it names one
+    // that is there; else the oscillators at the left margin
+    name ||= this._definedInstrument(this.store.getTriggerAttribute('master', 'instrument'));
+    // A track's own into and send (CL-60) go with every note it plays
+    const route = routing && (routing.into || routing.sends?.length)
+      ? { into: routing.into ?? null, sends: routing.sends ?? [] } : null;
+    if (!name) return route ? { name: null, scopeKey: null, store: this.store, routing: route } : null;
     const store = Object.assign(new InstanceStore(), this.store);
-    return { name, scopeKey: `instrument_${name}`, store };
+    return { name, scopeKey: `instrument_${name}`, store, routing: route };
+  }
+
+  _definedInstrument(name) {
+    return typeof name === 'string' && this.store.components.triggers[`instrument_${name}`] ? name : null;
+  }
+
+  /**
+   * The instrument a played note sounds (CL-60): a held key or pad that
+   * names one (the last pressed first), then the note's own section (note
+   * c4, then note c), then an instrument on the MIDI channel it came in on,
+   * then one whose range holds the note, then master's. null: the loose
+   * oscillators, the unnamed instrument.
+   */
+  instrumentAt(midiNote, { keyScope = null, chordScopes = null, channel = null } = {}) {
+    const chosen = (scope) => scope && this._definedInstrument(this.store.getTriggerAttribute(scope, 'instrument'));
+    const held = [keyScope, ...[...(chordScopes ?? [])].reverse()].filter(Boolean);
+    for (const scope of held) if (chosen(scope)) return chosen(scope);
+    const noteName = midiToNoteName(midiNote);
+    for (const scope of [`note_${noteName}`, `note_${noteName.replace(/-?\d+$/, '')}`]) {
+      if (chosen(scope)) return chosen(scope);
+    }
+    const instruments = this.store.getTriggersByType('instrument');
+    if (channel) {
+      for (const key of instruments) {
+        const own = resolveNumeric(this.store, this.store.getTriggerAttribute(key, 'channel'), key, null);
+        if (own === channel) return key.slice('instrument_'.length);
+      }
+    }
+    for (const key of instruments) {
+      const range = this.store.getTriggerAttribute(key, 'range');
+      const [low, high] = typeof range === 'string' ? range.split(/\s+/).map(noteNameToMidi) : [];
+      if (low == null || high == null) continue;
+      if (midiNote >= Math.min(low, high) && midiNote <= Math.max(low, high)) return key.slice('instrument_'.length);
+    }
+    return this._definedInstrument(this.store.getTriggerAttribute('master', 'instrument'));
   }
 
   /** The play groups the chord oscillators fall into ('' = main play) */
@@ -511,7 +621,7 @@ export class AudioEngine {
       if (plays === 'bass') continue;
       groups.add(playGroupOf(store, osc, scope));
     }
-    if (!patch && groups.size === 0) groups.add('');
+    if (!patch?.name && groups.size === 0) groups.add('');
     return [...groups];
   }
 
@@ -561,7 +671,7 @@ export class AudioEngine {
   _componentsForNote(noteScope, keyScope, patch = null, store = patch?.store ?? this.store) {
     // A named instrument owns its whole voice: its oscillators and
     // processors only. Both feed the master bus.
-    if (patch) {
+    if (patch?.name) {
       const scoped = store.getTriggerScopedComponents(patch.scopeKey);
       const components = {};
       const scopedProcessors = [];
@@ -626,7 +736,7 @@ export class AudioEngine {
    * carries on from its place instead of restarting.
    * @param {number} midiNote - MIDI note number of the root
    */
-  noteOn(midiNote, { velocity = 127, keyScope = null, chordScopes = null, chord = null, instrument = null, when = 0, from = null } = {}) {
+  noteOn(midiNote, { velocity = 127, keyScope = null, chordScopes = null, chord = null, instrument = null, channel = null, when = 0, from = null } = {}) {
     this._resumeIfNeeded();
     const t = this._time(when);
     // A held pad or key with `octave 1` moves what is played (the last
@@ -638,9 +748,13 @@ export class AudioEngine {
       if (shift) midiNote = Math.max(0, Math.min(127, midiNote + 12 * shift));
     }
     const noteName = midiToNoteName(midiNote);
-    // The keyboard can play a loop track's instrument
-    const patch = this.instrumentFor(instrument);
+    // The keyboard can play a loop track's instrument; else the one the
+    // document gives this note (a held key, the note, its channel or range)
+    const patch = this.instrumentFor(instrument || this.instrumentAt(midiNote, { keyScope, chordScopes, channel }));
     const { notes, label } = this.chordNotes(midiNote, keyScope, chordScopes, chord);
+    // `output midi` on the instrument: the chord goes to a MIDI device
+    // too, or instead of the synth (src/dsl/output.js)
+    const output = instrumentOutput(instrument, this.store);
     if (from && !this.handles.has(from.id)) from = null;
     // A re-voiced note keeps its press: velocity, seed and when it began
     velocity = from ? from.velocity : this._curveVelocity(velocity);
@@ -668,7 +782,17 @@ export class AudioEngine {
       off: (opts = {}) => this.noteOff(handle, opts),
     };
 
-    if (this._masterSetting('voices') === 'mono') {
+    if (output?.midi) {
+      this._releaseMIDI(from, t);
+      handle.midiHeld = this.midiOut?.hold(output, notes, velocity, t) ?? null;
+    }
+    if (output && !output.synth) {
+      // MIDI only: no voice of its own; a re-voiced note lets its old ones go
+      if (from) {
+        this.handles.delete(from.id);
+        this._silence(from, t, Infinity, { cut: true });
+      }
+    } else if (this._masterSetting('voices') === 'mono') {
       handle.mono = true;
       if (from) this._monoReplace(from, handle, t);
       else this._monoOn(handle, t);
@@ -715,7 +839,7 @@ export class AudioEngine {
     handle.cut = false;
 
     // Held tones of the old chord that the new one sounds too
-    const adoptable = from ? this._adoptable(from, keyScope) : new Map();
+    const adoptable = from && from.patch?.name === patch?.name ? this._adoptable(from, keyScope) : new Map();
 
     // All chord voices use the played note's scope (note_c4 overrides apply).
     // `chordSize` is how many tones sound together, for master `balance`.
@@ -1040,6 +1164,7 @@ export class AudioEngine {
     if (!handle || !this.handles.has(handle.id)) return;
     const t = this._time(when);
     this.handles.delete(handle.id);
+    this._releaseMIDI(handle, t);
     if (handle.mono) this._monoOff(handle, t);
     else this._silence(handle, t);
   }
@@ -1052,7 +1177,15 @@ export class AudioEngine {
    * long as the first was held. `cut` (a chord change, or everything off)
    * cancels whatever hasn't started.
    */
+  /** A held note's MIDI out notes go off */
+  _releaseMIDI(handle, t) {
+    if (!handle?.midiHeld) return;
+    this.midiOut?.release(handle.midiHeld, t);
+    handle.midiHeld = null;
+  }
+
   _silence(handle, t, maxRelease = Infinity, { cut = false } = {}) {
+    this._releaseMIDI(handle, t);
     handle.stopped = true;
     handle.cut = cut || Number.isFinite(maxRelease);
     const keep = (event) => event.first && !handle.cut;
@@ -1112,9 +1245,14 @@ export class AudioEngine {
     const noteScope = `note_${noteName}`;
     const { components, scopedProcessors } = this._componentsForNote(noteScope, keyScope, patch, store);
 
+    const instrumentScope = patch?.name ? `instrument_${patch.name}` : null;
+    const routing = patch?.routing ?? null;
     const options = {
       id: `v${this._voiceSeq++}`,
       instrument: patch?.name,
+      // Into a mix, or a share to a send (CL-60): the inputs it reaches them by
+      routing,
+      routeInput: (key) => this._routeInput(key),
       noteName,
       frequency,
       velocity,
@@ -1137,6 +1275,8 @@ export class AudioEngine {
         bend: () => this._bend,
         pressureNodes: () => [this.pressureNode, handle && this._polyPressureNode(handle)].filter(Boolean),
         pressure: () => this._pressure + (handle?.pressure || 0),
+        controlNode: (name) => this._controlNode(name),
+        control: (name) => this.controlValue(name),
         origin: origin ?? t,
         seed,
       },
@@ -1144,9 +1284,10 @@ export class AudioEngine {
     };
 
     // The synth engine plays the note in its one node when it can; a note
-    // or key section's own effects stay on browser nodes
-    const synth = scopedProcessors.length === 0 ? this._synth() : null;
-    const instrumentScope = patch?.name ? `instrument_${patch.name}` : null;
+    // or key section's own effects, and a note routed into a mix or send,
+    // stay on browser nodes (the synth renders every note into the bus)
+    const routed = routesVoice(store, components, instrumentScope, routing);
+    const synth = scopedProcessors.length === 0 && !routed ? this._synth() : null;
     const voice = synth?.makeVoice({
       store, components, noteScope, keyScope, instrumentScope, part, playGroup,
       scopeKey: instrumentScope || reachScope(store, keyScope, noteScope), env: options.env, when: t,
@@ -1158,11 +1299,32 @@ export class AudioEngine {
     return voice.id;
   }
 
-  /** The synth node, when the synth engine is chosen and loaded */
+  /**
+   * The chosen engine's synth host, when its notes go to one (the synth
+   * engine, or another registered in ./dsp/next.js). Each engine keeps its
+   * own host; one no longer chosen is let go once its notes have ended.
+   */
   _synth() {
-    if (!usesSynth(this.audioContext)) return null;
-    this._synthHost ??= new SynthHost(this.audioContext, this.busIn);
-    return this._synthHost;
+    const chosen = noteEngine(this.audioContext);
+    for (const [name, host] of this._noteHosts) {
+      if (name === chosen?.name || host.sounding) continue;
+      host.dispose();
+      this._noteHosts.delete(name);
+    }
+    if (!chosen) return null;
+    let host = this._noteHosts.get(chosen.name);
+    if (!host) {
+      host = new SynthHost(this.audioContext, this.busIn, chosen.make(this.audioContext, this.busIn));
+      host.engineName = chosen.name;
+      this._noteHosts.set(chosen.name, host);
+    }
+    return host;
+  }
+
+  /** The chosen engine's synth host, if it has made one */
+  get _synthHost() {
+    const chosen = noteEngine(this.audioContext);
+    return (chosen && this._noteHosts.get(chosen.name)) || undefined;
   }
 
   _stealCandidate() {

@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['loop', 'pattern', 'scene', 'variable', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -120,7 +120,8 @@ export const hotmixLanguage = StreamLanguage.define({
         return 'number';
       }
       // First word on the line decides its role
-      if (matchWord(stream, 'variable')) {
+      // A device line names a MIDI device (device pads = launchpad)
+      if (matchWord(stream, 'variable') || (stream.indentation() === 0 && matchWord(stream, 'device'))) {
         state.role = 'decl';
         return 'keyword';
       }
@@ -138,6 +139,9 @@ export const hotmixLanguage = StreamLanguage.define({
         }
       }
       for (const w of components) {
+        // `mix 30` under a delay is its wet/dry; `mix drums` declares a mix
+        // only at the margin or directly inside an instrument
+        if (w === 'mix' && stream.indentation() > 0 && !(state.inInstrument && stream.indentation() <= 2)) continue;
         if (matchWord(stream, w)) {
           if (state.inInstrument) state.headerIndent = stream.indentation();
           state.header = stream.indentation() === 0;
@@ -187,20 +191,10 @@ export const hotmixLanguage = StreamLanguage.define({
 // live inside CodeMirror's generated rules, so theme changes apply
 // without re-configuring the editor)
 export const hotmixHighlightStyle = HighlightStyle.define([
-  // Riso themes set --kw-weight (bold); --kw-line can underline in spot ink
-  {
-    tag: t.keyword,
-    color: 'var(--syntax-keyword)',
-    fontWeight: 'var(--kw-weight, inherit)',
-    textDecorationLine: 'var(--kw-line, none)',
-    textDecorationColor: 'var(--spot, transparent)',
-    textDecorationThickness: '3px',
-    textUnderlineOffset: '3px',
-    textDecorationSkipInk: 'none',
-  },
+  { tag: t.keyword, color: 'var(--syntax-keyword)' },
   { tag: t.propertyName, color: 'var(--syntax-attr, var(--syntax-keyword))' },
   { tag: t.link, color: 'var(--syntax-link, var(--syntax-name))' },
-  { tag: t.number, color: 'var(--syntax-number)', fontWeight: 'var(--num-weight, inherit)' },
+  { tag: t.number, color: 'var(--syntax-number)' },
   { tag: t.string, color: 'var(--syntax-string)' },
   { tag: t.variableName, color: 'var(--syntax-name)' },
   { tag: t.comment, color: 'var(--syntax-comment)' },
