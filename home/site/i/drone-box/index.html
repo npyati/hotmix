@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drone box: a HOT MIX starter</title>
+  <meta name="description" content="Drone box: slow FM and breath that never sits still.">
+  <meta property="og:title" content="Drone box: a HOT MIX starter">
+  <meta property="og:description" content="Drone box: slow FM and breath that never sits still.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/drone-box/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.15</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.15</span>
+        <h1 class="starter-title">Drone box</h1>
+        <p class="starter-desc">Drone box: slow FM and breath that never sits still.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fVTLjtNAELz7K1raC6AQ7Lw2gLghbkjcV6vV2G7Ho0w8ZmYSb_brqR47cSAJl8Tu6q7qpx_ou7MNU25fv5A3tqMfP0k1JeWOVagp1CpQwwd25HXw5IM2Zkq_HHtPGVXWwYWTB5LQMlJJ9OyEUK03NYn5ndoo3VCw4LAtsSrq91-ptqakuVgrx_wmTBLlRDGf0EKQdu_raK2Yy1wVW-gbdSQrWekA9ogaDgGGLR_9NEkOymmVGwQ5-8YNfSNbVfSEnwkCnkfcWNu-CCtc5kt6Sif0OX1OEusLlKqCdQlRpw6MBjSM54M1-x3TIsUz0c6We3hpJOE7NgbGVoeipisYRX-g2XQJu25QVul0FS514HFbKj2TZrP0itfJ3618G6s9I7DZjlTZ7GbWLznMOSbXKu-jB8bxe89NcaTHQfKvqA6-7KK90yUWJfunLB-49UNuUFdmz55SIYtF0MdlpIUDk-TkDXdofJokDtR2NypEl-zTDPnJa8kt5JbpKSYTosRU9tz_GJBO08ezd5yV4-D0ZoMVwRJcRMTar2NWseu1Qguz9Y34nX4daqXzYo7LBFyhBZJw4F1rezoVgnjNfaQzLOQreSlq6_Z944dM5vHlotigWu77bXPZ22H_ao1DXEU-ORla9yyS3WJ5miQOa7gD1I0U-0uVDmJK6K0ML7i-gC4GNRZZFP0ZZ6szLNc84pt5xNejpXxYDKYEdxiXAgtT1FFKOXxARECg2TUUyQWbx425ut8mgotL8PJ4MaSkVeU9UYHuiQp2V1TA_4n-AQ">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Drone box: slow FM and breath that never sits still. Press 1 for the
+# low drone and 2 for the high one (again to stop each); hold 3 to freeze
+# the reverb, 4 to push the feedback. Play over it on the letter keys.
+
+variable frozen = off [off, on]
+variable loop_back = 35 [0, 90]
+
+oscillator
+  wave sine
+  volume 40
+    modulation swell
+  pitch 0
+    modulation op * 2.5
+  into drift
+
+oscillator op
+  wave sine
+  volume 0
+  pitch 1200
+    modulation ratio
+
+oscillator
+  wave noise pink
+  volume 12
+    modulation swell_b
+  bandpass
+    frequency 700
+      modulation wander
+    width 1
+  into drift
+
+steps ratio
+  values 0 700 1200 -500
+  rate 2
+  slew 900
+
+random wander
+  rate 1/2 bar
+  depth 50
+  slew 1500
+
+lfo swell
+  rate 0.07
+  depth 40
+  retrigger off
+
+lfo swell_b
+  rate 0.07
+  depth 60
+  phase 180
+  retrigger off
+
+mix drift
+  feedback loop_back
+
+master
+  tempo 60
+  attack 3s
+  release 6s
+  chorus
+    rate 0.3
+    depth 50
+  tape
+    wobble 40
+    hiss 6
+  reverb 8s
+    mix 45
+    freeze frozen
+
+loop drone
+  step 1/1
+  track low
+    note c2 for 16
+  track high
+    note g3 for 8
+    note d#4 for 8
+
+key 1
+  latch
+  starts low
+key 2
+  latch
+  starts high
+key 3
+  variable frozen = on
+key 4
+  variable loop_back = 80
+
+pad 1
+  latch
+  starts low
+pad 2
+  latch
+  starts high
+pad 3
+  variable frozen = on
+pad 4
+  variable loop_back = 80
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

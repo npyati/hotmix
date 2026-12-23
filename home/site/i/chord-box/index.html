@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chord box: a HOT MIX starter</title>
+  <meta name="description" content="Chord box: hold 1-4 for a chord and play roots on the letter keys.">
+  <meta property="og:title" content="Chord box: a HOT MIX starter">
+  <meta property="og:description" content="Chord box: hold 1-4 for a chord and play roots on the letter keys.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/chord-box/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.14</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.14</span>
+        <h1 class="starter-title">Chord box</h1>
+        <p class="starter-desc">Chord box: hold 1-4 for a chord and play roots on the letter keys.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.bVNNc-IwDL37V2imV8omEEjpzJ722J_Q6UFxtMStY2dsA-2_X0npAstyk5--nqTnB_g1xNRDFz-fYYi-h_qxgd8xAYJVD4YeJo9fkGIsGWKAMhB4KoUSfNBXXpoH2GjYFjwWO3BqWwZFEHZsxVAiuLKYG7TArzjRXOgYnXVhv-AiT5BPjvMpqyeXdBglFgNgmmi_d3EJLyF2GdpGy7f1M3TJ7YcSKOcF5AktLY05YnLYebpywk9YbasKXpuqWsCuqqq3S5jmccR6A6_srcVpYrbO80AxGYATHjkMT4WXMPD7GP1hJFhXbB-Cy7yWNZt5SoS8wy3bPp4m5MYXDgwCJOJgDNxPE4jHGND7mcPdri7QVccN2xOmAh0XNybRkVKnJdjRk-VLrTeV8Brdp4xizIiZj3Wp0UoNLAXtB2zPWTtNyodc0AVoJCaRJ8z07So0TlEr8nA8Jp-NT6theycdwDbGKC1uHntSybAdbZFBHmtjREl_vXpgaamH1lUmLAT1D93fnJVhZQzLDGqGZkWO-M7bEWx1wVz4xtZnjEdpFGrOUB85EENpFZcRVbGyjr5nWSm8vYV3Cre6QFWrylfBp6tYHYqVylOKBm74CnbLV7AbvgLd4yv4Hb4C3-Er8H98BbzP11r-UdKUf2qK_h_Niq--9s1C_QM">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Chord box: hold 1-4 for a chord and play roots on the letter keys.
+# 5 and 6 latch a 7th and a 9th onto it, hold 7 to open the voicing,
+# 8 switches the strum to an arpeggio. Knobs 74 and 71: brightness, space.
+
+variable brightness = 2600 [400, 9000]
+variable space = 35 [0, 100]
+
+oscillator
+  wave sawtooth
+  volume 30
+  unison 3
+  spread 16
+  lowpass brightness
+    resonance 3
+  send hall space
+
+oscillator
+  wave sine
+  volume 35
+  part bass
+
+reverb hall
+  decay 3500
+  mix 100
+
+master
+  volume 75
+  attack 6
+  decay 900
+  sustain 45
+  release 900
+  tempo 100
+  leading on
+  register c4
+
+bass
+  mode root
+  octave -1
+
+play
+  mode strum
+  strum 30
+  rate 1/16
+  octaves 2
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord sus4
+key 4
+  chord dominant7
+key 5
+  latch
+  adds 7
+key 6
+  latch
+  adds 9
+key 7
+  voicing open
+key 8
+  latch
+  mode arp
+
+pad 1
+  chord major
+pad 2
+  chord minor
+pad 3
+  chord sus4
+pad 4
+  chord dominant7
+pad 5
+  latch
+  adds 7
+pad 6
+  latch
+  adds 9
+pad 7
+  voicing open
+pad 8
+  latch
+  mode arp
+
+cc 74
+  controls brightness
+cc 71
+  controls space
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

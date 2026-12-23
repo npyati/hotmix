@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acid box: a HOT MIX starter</title>
+  <meta name="description" content="Acid box: a 303-style bass.">
+  <meta property="og:title" content="Acid box: a HOT MIX starter">
+  <meta property="og:description" content="Acid box: a 303-style bass.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/acid-box/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.12</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.12</span>
+        <h1 class="starter-title">Acid box</h1>
+        <p class="starter-desc">Acid box: a 303-style bass.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fVTBjtsgEL3zFSPl0krbFIyd7FbqoX-w99UeCCYxWgIu4GTz952BxHG32h4sw8ybmccbhhX80raHXXj_AQokl99SvjgDO5XSGp6jSQkE5AApq5ghDwac9QaU76Ehu-p7srIVDPYwoD2dTYQvY4lUB2V9jQ4jGKWHr2uQEEbjU8m1ty6b-AAtpGHKCWxeY6Znpy4QTpjHZgi-VjUZkfBmLukBQoQ8RQ9vPuwSbNtCZysIq0AHn2NwzsQ1YycVrdrhgfSUw34PP6FtOLyIjj_gaTl_vSN2Nhv0ixZe0Nl0r4yFpK1zKofIAM7qZCCpcw4hD7g_BTcdDbQdrl04j6gYrgD20fyejNeXa81iBDiGfsJUFjkm9Ds9FAfqFLzyutZnzPiTcSjQAtQbjXo0Dcd1mrARqCkv9jEP0HHO2FElVAdt2RzHAKLZ4FrlrPQbNHMK8bhM0dEmGmdUwlOUhBb7FAtF2ZUoaoT8Ljb1YMb0O8ooedkf7TumZGxU1BqP6hu0H5ztDWwJIkA3oLQ2PuNO4g5_LfSrBhKhcNeBlvjbVt8jHBYBT9UoBKhFhGgw5A7Cdh0KqoP9ArShKndqdFv-x62ppSSlvuVoqWyhOJOafRssVmj3BfJ0T3a7aKLlvJKvEKS95Cdn1nS2D9mRPaoyk68zVTm3d854cLnQsV-1lUkLeigXquM39eRSvYOssmHALRlzAedT4UtAVyhSj2nKS5cX3Z2_q5wVSXNfkNeB2PC_4q7sWcJKpow-um8ibYpIZfLwel8x9BTcMfIOEQjBBwAETZzKZTjKu5QqXfI1__oKQfLRwRc0yNTOplKVaY3PCRWvj0i6zTDZxdJep3VU_adsyPcZG_J9YEOmD2z-AA">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Acid box: a 303-style bass. Press 1 to start the line and 2 to add the
+# high answer (press again to stop each). 3 opens the filter, 4 shuts it.
+# Play over it on the letter keys, or turn knobs 74 and 71 on a controller.
+
+variable cutoff = 420 [150, 3000]
+variable bite = 14 [0, 25]
+
+oscillator
+  wave sawtooth
+  volume 45
+  lowpass
+    frequency cutoff
+      modulation squelch
+    resonance bite
+
+envelope squelch
+  decay 220
+  sustain 0
+  depth 500
+
+master
+  tempo 126
+  attack 2
+  decay 180
+  sustain 50
+  release 40
+  distortion 35
+  delay 3/16
+    feedback 30
+    mix 18
+
+pattern one
+  glide 70
+  1 c2 accent
+  3 c2
+  4 d#2 slide
+  5 c3
+  7 c2
+  8 g2 accent
+  9 c2
+  11 a#2 slide
+  12 c3 accent
+  14 g2
+  15 f2 slide
+  16 d#2
+
+pattern turn
+  glide 70
+  1 c2 accent
+  2 c2
+  3 c3 slide
+  4 a#2
+  5 g2 accent slide
+  6 f2
+  7 d#2
+  9 c2 accent cutoff 1400
+  11 d#2
+  12 f2 slide
+  13 g2
+  15 a#2 accent slide
+  16 c3
+
+pattern answer
+  1 c4 accent
+  4 g3 slide
+  5 d#4
+  9 c4 chance 50
+  11 a#3 slide
+  12 g3
+  14 d#4 accent
+
+loop acid
+  track line
+    pattern one one one turn
+  track high
+    volume 60
+    pattern answer
+
+scene open
+  cutoff 1600
+  bite 20
+
+scene shut
+  cutoff 300
+  bite 10
+
+key 1
+  latch
+  starts line
+key 2
+  latch
+  starts high
+key 3
+  scene open
+key 4
+  scene shut
+
+cc 74
+  controls cutoff
+cc 71
+  controls bite
+
+pad 1
+  latch
+  starts line
+pad 2
+  latch
+  starts high
+pad 3
+  scene open
+pad 4
+  scene shut
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

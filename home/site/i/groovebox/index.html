@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Groovebox: a HOT MIX starter</title>
+  <meta name="description" content="Groovebox: drums made from oscillators and noise, no samples.">
+  <meta property="og:title" content="Groovebox: a HOT MIX starter">
+  <meta property="og:description" content="Groovebox: drums made from oscillators and noise, no samples.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/groovebox/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.13</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.13</span>
+        <h1 class="starter-title">Groovebox</h1>
+        <p class="starter-desc">Groovebox: drums made from oscillators and noise, no samples.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.jVRNb9swDL3rVxDoZQOCzI5jN92w8667DzvIMhMLsSVDkrP234-U8qWmBnqyyfce_UjReoJfztoTtvb1O3RuHj2MskPYOzuC9UoPgwzWeZCmA2O1xxU9wMtxGtCvxRP8dug9lCvYRE4FwULrtDmANhB6hKNWxxV4Ix1GRi-Dhy_yIBm3EOQRqQxK1YOdw9c1bEH7qOzcG5C7cQV1iucWrMEf0Nuhgwb21gGq3q6FOEmnZTsgVTQIP6EpigL-lHVRrKDcUPD3RvGTVMwpiUFwQ5jQxgfqHk2IfgWADEGqIxT02qGSb7Bp-N3PPrBzfnc4oPQIEbgNiwKAf_JEX9IGY3SyAxWH5zpGkw7UbBHfAUbbzaTTlsc1jxOl0ZxwsBNeExcPdRLdm2BoCj1stkWR9REn_lEj5Xapkd1SI_Hk7zvZpk56fegnyedPM17QBhq7OQy5vLhrqsl903585HrRdPVp01WRm-ZdEaLDgcrzHhEaNPO-lQ20kkvtEbuWjcTPj_qViwiHJ3Rt3M3bVNMEmBIXTIhR-oBcJOA4WSjLDR_tfo8qxM8lvZioVXSGtnlmcgmK_iSlaBQU1RTR4yVLlpGjemnUuamyYt61FDuO4q5KYFfdqRsOz2pq66oKafGpOB8uUerMByefs-SOo3OhuJkvicX-7mhsLqbrPN3kcjFYO8EhXkc8NMdjP_-MAI8_KP1H-eSS4rL2meSWfDeipOEr6b0kreFNEKcjPJmPFxNr-arhi4YXM94puythbi-E6p7A4z4iLQtlaFtVz0iQjm7E2BVjm0cs2WewegSjeca2nLv640x9y5AhzjRsa3bGpw20ho-_W_TD2KIfBpf8MJb74UzuhzOPfv4D">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Groovebox: drums made from oscillators and noise, no samples.
+# Press 1, 2 and 3 to bring in the kick, snare and hats (again to take
+# each out). 4 is the dry room, 5 the dub one; hold 6 for echo.
+
+variable tone = 6000 [1500, 12000]
+variable space = 10 [0, 60]
+
+instrument kick
+  attack 0
+  decay 260
+  sustain 0
+  release 60
+  oscillator
+    wave sine
+    volume 75
+    pitch 0
+      modulation thump
+  envelope thump
+    decay 50
+    sustain 0
+    depth 2400
+
+instrument snare
+  attack 0
+  decay 140
+  sustain 0
+  release 80
+  oscillator
+    wave noise
+    volume 45
+    highpass 1200
+  oscillator
+    wave triangle
+    volume 40
+    decay 60
+
+instrument hat
+  attack 0
+  decay 40
+  sustain 0
+  release 30
+  oscillator
+    wave noise
+    volume 30
+    highpass tone
+
+delay echo
+  time 3/16 bar
+  feedback 40
+  mix 30
+
+reverb room
+  decay 1200
+  mix space
+
+master
+  tempo 112
+  effect echo room
+
+pattern four
+  1 c2 accent
+  5 c2
+  9 c2 accent
+  11 c2 chance 30
+  13 c2
+
+pattern back
+  5 d3
+  13 d3 accent
+  16 d3 chance 40
+
+pattern tick
+  1 c5
+  3 c5 accent
+  5 c5
+  7 c5 accent
+  8 c5 chance 50
+  9 c5
+  11 c5 accent
+  13 c5
+  15 c5 accent
+  16 c5 chance 50
+
+loop groove
+  track kick
+    instrument kick
+    pattern four
+  track snare
+    instrument snare
+    pattern back
+  track hats
+    instrument hat
+    pattern tick
+
+scene dry
+  tone 6000
+  space 8
+
+scene dub
+  tone 3000
+  space 40
+
+key 1
+  latch
+  starts kick
+key 2
+  latch
+  starts snare
+key 3
+  latch
+  starts hats
+key 4
+  scene dry
+key 5
+  scene dub
+key 6
+  turns echo on
+
+pad 1
+  latch
+  starts kick
+pad 2
+  latch
+  starts snare
+pad 3
+  latch
+  starts hats
+pad 4
+  scene dry
+pad 5
+  scene dub
+pad 6
+  turns echo on
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>
