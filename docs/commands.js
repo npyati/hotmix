@@ -20,6 +20,11 @@ export const APP_COMMANDS = [
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],
     ['Reset to Seed Document', 'Go back to the starting document. Your current one is kept in the library.'],
   ]],
+  ['remixing', [
+    ['Take Pieces From a File…', 'Open another instrument beside yours and take sections from it.'],
+    ['Take Pieces From a Link…', 'Paste a share link and take sections from it.'],
+    ['Take Pieces From a Saved Instrument…', 'Take sections from one of your saved instruments.'],
+  ]],
   ['loops', [
     ['New Loop', 'Add a loop, or find the one already in the document.'],
     ['Play or Stop Loop', 'Space does the same with the keyboard focused.'],

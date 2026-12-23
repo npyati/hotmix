@@ -212,9 +212,30 @@ is in `src/controllers/README.md`.
 | `prefs.js` | Every personal setting (night, engine, phone mode, editor text, layout, keyboard octave, autosave, MIDI inputs and learned pads) as one versioned object under `hotmix.prefs`. The first load moves the old one-key-per-setting storage in. Preferences never go in the document; moving them to an account means swapping the storage. |
 | `instrument-file.js` | `.mix` files: the document as plain text, named after the instrument. |
 | `share.js` | Share links: the document, deflate-compressed and base64url-encoded, in `#doc=`. Older uncompressed links still open. |
+| `remix.js` | Taking a section from another instrument (a file, a link or a saved one, opened beside the document and listed in the component palette): with the components and variables it names, renamed where a name clashes, a one-of-a-kind section replacing the document's, and `# from <name>` at the top. Pure functions of the two texts. |
+| `pwa.js` | Registers the service worker in a build and says "updated" when a newer release takes over an open page. |
 
 The working document autosaves to localStorage (`hotmix.doc`) on every
 parse, unless autosave is off in Preferences.
+
+## Installed and offline
+
+`public/manifest.webmanifest` makes HOT MIX installable to the dock or
+home screen. The build writes a service worker (`scripts/sw-plugin.mjs`
+fills `scripts/sw-template.js` with the build's id and its app shell:
+the page, every script and stylesheet, the worklet with the Rust synth,
+the Latin fonts and the icons). Pages come from the network first, so a
+release arrives whenever there is a connection; hashed files under
+`assets/` come from the cache. Each build has its own cache: a new worker
+takes over at once and deletes the older ones. The worker is served with
+`Cache-Control: no-cache` (`public/_headers`). The dev server has no
+service worker.
+
+The line under "playing" (`src/ui/perf-line.js`) shows the latency the
+browser reports (`baseLatency` plus `outputLatency`), the voices sounding
+of the 64 allowed, and, in Chrome, the render load
+(`AudioContext.renderCapacity`). `test/synth-budget.test.js` renders 32
+heavy notes in the Rust synth and fails if it gets several times slower.
 
 ## The Claude panel
 
