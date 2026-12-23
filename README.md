@@ -53,10 +53,18 @@ changes with it: the text is always the instrument.
   device, `sends cc 74 cutoff` sends a variable as a control change
   whenever it changes, `clock in` follows the device's MIDI clock (tempo,
   start and stop), and `clock out` sends it HOT MIX's while a loop plays.
-- The **Controller** command draws your controller (an Arturia MiniLab
-  mkII for now): click a knob, pad, key or strip to choose what it drives,
-  and the binding is written into the document. Drawings are data files
-  anyone can add: see [src/controllers/README.md](src/controllers/README.md).
+- The **Controller** command draws your controller (twenty-one are drawn
+  so far, from their makers' manuals): click a knob, pad, key or strip to
+  choose what it drives, and the binding is written into the document.
+  Drawings are data files anyone can add: see
+  [src/controllers/README.md](src/controllers/README.md), and
+  [POPULAR.md](src/controllers/POPULAR.md) for which to draw next.
+- Every knob, pad and key the document binds (`cc 74` with `controls`,
+  `pad 3`, `key c1`) also shows above the keyboard as a control to click or
+  touch, so a shared instrument plays with no hardware and on a phone.
+  **play** in the top bar (or *Play Mode* in the commands) fills the window
+  with the controller drawing and those controls, the text hidden; Esc
+  leaves.
 - The display under the right pane switches between Terrain and Trace when
   you tap it. A `display` section colours Terrain: `front pink` fills the
   front slice, and `slices colors` gives each slice the next palette colour,

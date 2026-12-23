@@ -51,6 +51,7 @@
       <!-- "publish" goes here, beside save, once there's a community to publish to -->
       <button data-action="spread" aria-pressed="false" title="The whole document in columns by type (Cmd/Ctrl-\, Esc closes)">spread</button>
       <button data-action="loop" title="Add a loop to this instrument">+ loop</button>
+      <button data-action="play" title="Play mode: the controller and its knobs, pads and keys, full screen (Esc leaves)">play</button>
       <button data-action="share" title="Copy a link that opens this exact instrument">share</button>
       <button data-action="starters" title="Open a starter instrument">starters</button>
       <button data-action="commands" title="Everything HOT MIX can do (Cmd/Ctrl-P, or / on an empty line)">commands</button>
@@ -207,6 +208,8 @@
     <div class="player-bar">
       <nav id="player-starters" class="player-starters" aria-label="Starters" hidden></nav>
     </div>
+    <!-- The document's knobs, pads and keys, to click or touch (src/ui/touch-controls.js) -->
+    <div id="touch-controls" class="touch-controls" aria-label="The document's knobs, pads and keys" hidden></div>
     <div id="virtual-keyboard" tabindex="0" aria-label="Keyboard: play with your computer keys; Escape goes back to the editor">
       <div class="keyboard-side">
         <div class="keyboard-hint" aria-hidden="true"><span class="hint-idle">click,<br>then play</span><span class="hint-playing">playing<br>esc: back</span></div>

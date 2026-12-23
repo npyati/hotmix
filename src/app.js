@@ -68,6 +68,8 @@ import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
 import { lineChanges } from './editor/doc-merge.js';
 import { registerServiceWorker } from './pwa.js';
 import { startPerfLine } from './ui/perf-line.js';
+import { setupTouchControls, refreshTouchControls } from './ui/touch-controls.js';
+import { setupPlayMode, togglePlayMode, refreshPlayMode } from './ui/play-mode.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -276,6 +278,8 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
     updateFocusedPanel();
   }
   refreshController();
+  refreshTouchControls();
+  refreshPlayMode();
 }
 
 // Sync just the store and audio engine from text (no panel rebuild)
@@ -797,6 +801,27 @@ function handleMIDIMessage(message, portName = '') {
     if (audioEngine) audioEngine.setBend(raw / (raw < 0 ? 8192 : 8191));
     showMIDIActivity(`bend ${raw > 0 ? '+' : ''}${raw}`);
   }
+}
+
+// The on-screen controls (src/ui/touch-controls.js) and play mode play
+// what the hardware would: { kind: 'cc', number, value } turns a knob or
+// presses a cc button, { kind: 'pad' | 'note', number, down } a pad or key
+function playOnScreen({ kind, number, value, down }) {
+  if (kind === 'cc') {
+    handleMIDIMessage({ data: [0xb0, number, value] });
+    return;
+  }
+  if (kind === 'pad') {
+    const scope = padScope(number);
+    if (!scope) return;
+    holdModifier(scope, down);
+    showMIDIActivity(`pad ${number}`);
+    return;
+  }
+  // A touch is a click: the first one turns the sound on, then plays
+  const send = () => handleMIDIMessage({ data: [down ? 0x90 : 0x80, number, down ? 100 : 0] });
+  if (down && !audioAllowed()) audioContext?.resume?.().then(send).catch(() => {});
+  else send();
 }
 
 // Readout under the note display: the connected device, then the last
@@ -2246,6 +2271,7 @@ function wireEngineSwitch() {
 function wireTopBar() {
   const actions = {
     loop: () => sequencer.open(),
+    play: () => togglePlayMode(),
     share: () => copyShareLink(),
     starters: () => openPalette('Open Starter'),
     commands: () => openPalette(),
@@ -2330,6 +2356,11 @@ function createAppEditor(initialDoc) {
       name: 'Controller',
       description: 'Draw your MIDI controller; click a knob, pad or key to map it',
       run: () => toggleController(),
+    },
+    {
+      name: 'Play Mode',
+      description: 'The whole window for playing: the controller and the knobs, pads and keys, no text (Esc leaves)',
+      run: () => togglePlayMode(),
     },
     {
       name: 'Syntax Cheatsheet',
@@ -2470,6 +2501,16 @@ document.addEventListener('DOMContentLoaded', () => {
       focus: () => editorView?.focus(),
     });
     wireFileKeys();
+    setupTouchControls({
+      getStore: () => instanceStore,
+      getColors: () => currentSectionColors,
+      send: playOnScreen,
+    });
+    setupPlayMode({
+      send: playOnScreen,
+      getStore: () => instanceStore,
+      getName: () => library.current() || fileName || '',
+    });
 
     // First parse + panel + audio configuration
     syncUIFromText();

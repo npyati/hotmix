@@ -39,6 +39,12 @@ describe('every controller module', () => {
     expect(CONTROLLERS).toContain(mod.default);
   });
 
+  it('each drawing\'s own port names find that drawing, not an earlier one', () => {
+    for (const c of CONTROLLERS) {
+      for (const piece of c.match) expect(matchController(piece)?.id, piece).toBe(c.id);
+    }
+  });
+
   it('ids are unique across modules', () => {
     const ids = CONTROLLERS.map(c => c.id);
     expect(new Set(ids).size).toBe(ids.length);

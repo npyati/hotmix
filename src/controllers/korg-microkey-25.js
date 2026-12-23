@@ -1,0 +1,50 @@
+/**
+ * Korg microKEY-25 (the current model, with the joystick; the same panel as
+ * the microKEY2-25 and microKEY2 Air-25), as it leaves the factory.
+ * The format is described in src/controllers/README.md.
+ *
+ * Source: Korg's "microKEY2/microKEY Air-25 and New microKEY-25 Owner's
+ * Manual" (2024.07.29), https://www.korg.com/us/support/download/manual/0/531/2597/
+ *   "microKEY Air/microKEY Controls", 6. Joystick and joystick button:
+ *        "Move the Joystick along the X-axis to transmit pitch bend
+ *        messages. From the factory, the +Y axis is assigned to transmit
+ *        MIDI CC 1 (modulation), and the -Y axis is assigned to transmit
+ *        MIDI CC 2. Pressing the Joystick Button will transmit a MIDI CC 67
+ *        message."
+ *   5. SUSTAIN/TAP (ARP) button: "Pressing this button transmits a sustain
+ *        message" (sustain is cc 64 in the MIDI standard; the manual names
+ *        the message, not the number).
+ *   3. OCTAVE DOWN and UP, 4. ARPEGGIATOR: change the keyboard and send
+ *        nothing themselves, so they aren't drawn.
+ * Everything sends on one MIDI channel, which the editor can change, so
+ * any channel is accepted.
+ *
+ * The joystick is one part on the hardware but sends four things, so it is
+ * drawn as four small parts: up (cc 1), across (pitch bend), down (cc 2),
+ * and its push (cc 67) beside it. With the arpeggiator on the joystick
+ * drives the arpeggiator instead.
+ *
+ * The keys: Korg's manual doesn't give the note of the lowest key at
+ * octave ±0 (the octave buttons unlit). They are drawn as C3 to C5
+ * (48-72), the usual 25-key default; if yours plays an octave off, use the
+ * octave buttons.
+ *
+ * Size: 395 × 131 mm (maker's spec: "395×131×52 mm"). Parts are placed by
+ * eye from the manual's drawing.
+ */
+export default {
+  id: 'korg-microkey-25',
+  name: 'microKEY-25',
+  maker: 'Korg',
+  match: ['microkey-25', 'microkey 25', 'microkey25', 'microkey2-25', 'microkey2 25', 'microkey2 air 25', 'microkey2-25air', 'microkey air 25', 'microkey air-25'],
+  width: 395,
+  height: 131,
+  controls: [
+    { id: 'joystick-up', kind: 'strip', label: 'mod', cc: 1, x: 22, y: 38, w: 26, h: 9 },
+    { id: 'joystick-across', kind: 'strip', label: 'pitch', bend: true, x: 22, y: 49, w: 26, h: 12 },
+    { id: 'joystick-down', kind: 'strip', label: 'cc 2', cc: 2, x: 22, y: 63, w: 26, h: 9 },
+    { id: 'joystick-push', kind: 'button', label: 'push', cc: 67, x: 51, y: 49, w: 10, h: 12 },
+    { id: 'sustain', kind: 'button', label: 'sustain', cc: 64, x: 44, y: 80, w: 10, h: 10 },
+    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 68, y: 21, w: 320, h: 104 },
+  ],
+};
