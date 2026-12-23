@@ -184,8 +184,7 @@ heard; the native engine will run the same synth with no nodes at all.
 | `visualizer.js`, `scope-displays.js`, `signal-analysis.js` | The live display: Terrain or Trace, a tap switches between them. |
 | `sequencer.js`, `track-list.js`, `song-map.js` | The loop sequencer under the panes: play and stop, try and write, the tracks and the song map. |
 | `section-colors.js` | A colour for every section, from `color` or picked automatically. |
-| `themes.js`, `theme.js` | Design tokens. Choosing a theme is switched off for now (`THEMES_ENABLED`); the app wears one look. |
-| `wordmark.js` | Puts the HOT MIX logo (`public/hotmix-line-level-flat.svg`) wherever the page marks a `data-wordmark` spot. |
+| `themes.js`, `theme.js` | Design tokens: Ruled, the one look, by day or night. |
 | `claude-panel.js` | The Claude chat panel (see below). |
 | `controller-view.js`, `controller-bind.js` | The controller drawing: any controller in `src/controllers/` drawn as lines, parts bound in the document in their section's colour, a click opens a picker that writes `cc`, `pad`, `note` or master `bend` into the text; moving a part lights it and teaches a knob its real cc. The text edits are pure functions in `controller-bind.js`. |
 

@@ -176,20 +176,10 @@ export const hotmixLanguage = StreamLanguage.define({
 // live inside CodeMirror's generated rules, so theme changes apply
 // without re-configuring the editor)
 export const hotmixHighlightStyle = HighlightStyle.define([
-  // Riso themes set --kw-weight (bold); --kw-line can underline in spot ink
-  {
-    tag: t.keyword,
-    color: 'var(--syntax-keyword)',
-    fontWeight: 'var(--kw-weight, inherit)',
-    textDecorationLine: 'var(--kw-line, none)',
-    textDecorationColor: 'var(--spot, transparent)',
-    textDecorationThickness: '3px',
-    textUnderlineOffset: '3px',
-    textDecorationSkipInk: 'none',
-  },
+  { tag: t.keyword, color: 'var(--syntax-keyword)' },
   { tag: t.propertyName, color: 'var(--syntax-attr, var(--syntax-keyword))' },
   { tag: t.link, color: 'var(--syntax-link, var(--syntax-name))' },
-  { tag: t.number, color: 'var(--syntax-number)', fontWeight: 'var(--num-weight, inherit)' },
+  { tag: t.number, color: 'var(--syntax-number)' },
   { tag: t.string, color: 'var(--syntax-string)' },
   { tag: t.variableName, color: 'var(--syntax-name)' },
   { tag: t.comment, color: 'var(--syntax-comment)' },

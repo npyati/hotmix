@@ -3,12 +3,11 @@
    White paper, black ink. Structure is black hairlines only, with a 2px
    rule at the very top and bottom: no fills, cards, bevels, shadows or
    rounded corners. Cyan, magenta and yellow are the only colours: one per
-   sounding voice (a bar under its key), and offset copies behind the
-   setting being changed (--split), whose ruler bar turns magenta.
-   src/ui/themes.js sets data-theme="ruled" and these tokens again; the
-   block is here too so the first paint is already ruled.
-   The one-bit easter egg switches the page to data-theme="riso" while it's
-   on, so none of this applies under it.
+   sounding voice (a bar under its key), and the ruler bar of the setting
+   being changed turns magenta. Numbers and labels are plain ink.
+   It is the only look (Dec 23). src/ui/themes.js sets data-theme="ruled"
+   and these tokens again; the block is here too so the first paint is
+   already ruled.
    ========================================================================== */
 
 :root[data-theme="ruled"] {
@@ -19,7 +18,6 @@
   --cyan: #00aeef;
   --magenta: #ec008c;
   --yellow: #ffde00;
-  --split: -2px -1px 0 #00aeef, 2px 1px 0 #ec008c, 0.5px 2.5px 0 #ffde00;
   --bg-deep: #f5f3ee;
   --bg-surface: #f5f3ee;
   --bg-raised: #f5f3ee;
@@ -88,11 +86,7 @@
   color-scheme: dark;
 }
 
-/* Parts only the ruled look shows */
-:root:not([data-theme="ruled"]) .logo-cell,
-:root:not([data-theme="ruled"]) .topbar-meta,
-:root:not([data-theme="ruled"]) .value-range,
-:root:not([data-theme="ruled"]) .choice-words { display: none; }
+/* The title cell's parts sit straight in the bar */
 .topbar-title { display: contents; }
 
 /* Sizes */
@@ -121,7 +115,6 @@
   font-feature-settings: 'tnum' 1;
   -webkit-font-smoothing: antialiased;
 }
-:root[data-theme="ruled"] .overprint::after { content: none; }
 /* Section colours don't appear: the process inks are the only colour */
 :root[data-theme="ruled"] .has-section-color {
   --spot: var(--magenta);
@@ -156,7 +149,6 @@
   border-top: var(--rule-bold);
   border-bottom: var(--rule);
 }
-:root[data-theme="ruled"] #wordmark { display: none; }
 .logo-cell {
   align-self: stretch;
   display: flex;
@@ -257,7 +249,6 @@
   line-height: 22px;
   color: var(--text);
   text-decoration: none;
-  text-shadow: none;
   transition: none;
 }
 :root[data-theme="ruled"] .tray-piece:hover,
@@ -271,7 +262,6 @@
   font-weight: 500;
   color: var(--ink);
   text-decoration: none;
-  text-shadow: var(--split);
 }
 :root[data-theme="ruled"] .tray-drop { background: var(--magenta); }
 
@@ -354,7 +344,6 @@
   line-height: 0.85;
   letter-spacing: -4px;
   color: var(--ink);
-  text-shadow: var(--split);
   white-space: nowrap;
 }
 :root[data-theme="ruled"] .note-chord .chord-quality { font-size: max(16px, 0.36em); font-weight: 400; letter-spacing: -0.5px; }
@@ -363,7 +352,6 @@
 :root[data-theme="ruled"] .note-chord { max-width: 100%; }
 :root[data-theme="ruled"] .note-chord.is-wrapped { white-space: normal; line-height: 0.95; }
 :root[data-theme="ruled"] .note-chord .chord-sep { letter-spacing: 0; font-size: max(16px, 0.36em); font-weight: 400; }
-:root[data-theme="ruled"] .note-chord.is-idle { text-shadow: none; }
 :root[data-theme="ruled"] .note-list { font-size: 13px; color: var(--text-muted); }
 :root[data-theme="ruled"] .note-played { color: var(--ink); font-weight: 500; }
 :root[data-theme="ruled"] .note-sep,
@@ -456,7 +444,6 @@
   font-weight: 600;
   line-height: 1.2;
   color: var(--ink);
-  text-shadow: none;
 }
 :root[data-theme="ruled"] .controls-section h2 .module-kind {
   font-family: var(--font-ui);
@@ -573,13 +560,10 @@
 :root[data-theme="ruled"] .slider-container input[type="range"]:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
 
 /* The setting being changed (dragged, or moved by a live modulation):
-   offset process-ink copies behind its number, its bar magenta */
+   its bar magenta */
 :root[data-theme="ruled"] .slider-container:has(input[type="range"]:active),
 :root[data-theme="ruled"] .slider-container.is-changing,
 :root[data-theme="ruled"] .slider-container.is-modulated { --bar: var(--magenta); }
-:root[data-theme="ruled"] .slider-container:has(input[type="range"]:active) .value-number,
-:root[data-theme="ruled"] .slider-container.is-changing .value-number,
-:root[data-theme="ruled"] .slider-container.is-modulated .value-number { text-shadow: var(--split); }
 
 :root[data-theme="ruled"] .slider-container .slider-source {
   grid-area: source;

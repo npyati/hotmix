@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables } from '../src/ui/panel-layout.js';
 import { readoutHTML, noteName } from '../src/ui/readout.js';
 import { nextFocus } from '../src/ui/dialog.js';
@@ -77,9 +77,11 @@ describe('dialogs and theme', () => {
   });
 
   it('tells the editor whether the theme is dark', () => {
-    expect(themeIsDark(findTheme('spray'))).toBe(false);
-    expect(themeIsDark(findTheme('riso-night'))).toBe(true);
-    expect(themeIsDark(findTheme('dark'))).toBe(true);
-    expect(themeIsDark(findTheme('light'))).toBe(false);
+    let night = 'off';
+    vi.stubGlobal('localStorage', { getItem: () => night });
+    expect(themeIsDark(findTheme('ruled'))).toBe(false);
+    night = 'on';
+    expect(themeIsDark(findTheme('ruled'))).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

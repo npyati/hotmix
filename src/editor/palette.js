@@ -340,30 +340,8 @@ export function setupPalette(getView, commands) {
       desc.className = 'command-description';
       desc.textContent = command.description;
 
-      if (command.preview) {
-        // Theme entries: the wordmark printed in that theme's inks
-        const { paper, ink, spot, blend, riso } = command.preview;
-        const tile = document.createElement('div');
-        tile.className = `theme-tile${riso ? ' riso' : ''}`;
-        tile.setAttribute('aria-hidden', 'true');
-        tile.style.setProperty('--tile-paper', paper);
-        tile.style.setProperty('--tile-ink', ink);
-        tile.style.setProperty('--tile-spot', spot);
-        tile.style.setProperty('--tile-blend', blend);
-        const mark = document.createElement('span');
-        mark.className = 'theme-tile-mark';
-        mark.dataset.t = 'HOT MIX';
-        mark.textContent = 'HOT MIX';
-        tile.appendChild(mark);
-        const text = document.createElement('div');
-        text.className = 'command-text';
-        text.append(name, desc);
-        item.classList.add('has-preview');
-        item.append(tile, text);
-      } else {
-        item.appendChild(name);
-        item.appendChild(desc);
-      }
+      item.appendChild(name);
+      item.appendChild(desc);
       item.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -423,15 +401,6 @@ export function setupPalette(getView, commands) {
   }
 
   function execute(command) {
-    if (command.preview) {
-      // Theme rows: apply and stay open, so themes can be compared in turn
-      const index = filtered.indexOf(command);
-      if (index >= 0) selectedIndex = index;
-      command.run(getView());
-      render();
-      search.focus();
-      return;
-    }
     hide();
     const view = getView();
     if (view) command.run(view);

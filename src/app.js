@@ -42,8 +42,7 @@ import { initClaudePanel } from './ui/claude-panel.js';
 import { readoutHTML, chordHTML, fitChordSize } from './ui/readout.js';
 import { setupMediaSession } from './ui/media-session.js';
 import { tempoOf } from './engine/resolve.js';
-import { initTheme, themeCommands, themeIsDark, currentTheme, onThemeApplied, setClassicLook, nightOn, setNight } from './ui/themes.js';
-import { mountWordmarks } from './ui/wordmark.js';
+import { initTheme, themeIsDark, currentTheme, onThemeApplied, nightOn, setNight } from './ui/themes.js';
 import { sectionColors } from './ui/section-colors.js';
 import { sectionColorHighlight, refreshSectionColors } from './editor/section-colors.js';
 import { initFilter, applyFilter } from './ui/filter.js';
@@ -224,7 +223,6 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
   if (editorView) editorView.dispatch({ effects: refreshSectionColors.of(null) });
 
   markDefinedKeys();
-  setClassicLook(result.look === 'classic');
   visualizer?.configure(instanceStore);
 
   // With a loop in the document, only a clean parse reaches the engine, so
@@ -1748,7 +1746,6 @@ function wireTopBar() {
     const action = e.target.closest('button')?.dataset.action;
     if (actions[action]) actions[action]();
   });
-  document.getElementById('wordmark')?.addEventListener('click', toggleHelp);
   document.getElementById('logo')?.addEventListener('click', toggleHelp);
 }
 
@@ -1851,7 +1848,7 @@ function createAppEditor(initialDoc) {
   ];
 
   setSectionColorSource(() => currentSectionColors);
-  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...themeCommands(), ...layoutCommands()]);
+  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...layoutCommands()]);
   refreshInstrumentCommands();
   showInstrumentName();
   const paletteKeymap = setupPalette(() => editorView, paletteCommands);
@@ -1894,7 +1891,6 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     // Saved theme (or ?theme=<id> for this visit); see src/ui/themes.js
     initTheme();
-    mountWordmarks();
     loadLayout();
 
     audioContext = new (window.AudioContext || window.webkitAudioContext)();

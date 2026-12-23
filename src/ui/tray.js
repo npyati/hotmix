@@ -33,7 +33,7 @@ import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole } from '../dsl/schema
 // Outside a block, kinds sit in groups by what they do, read from the
 // schemas: what makes sound, what moves other values, and what shapes
 // the sound (split, as master's own lines split it, into filters and
-// effects). Each group has its own ink (in the riso themes).
+// effects).
 const SCORE_TITLES = {
   loop: 'A repeating pattern of notes, in tracks that each play an instrument',
   song: 'The order the loop\'s tracks play in, once through',

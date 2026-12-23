@@ -322,9 +322,9 @@ class Parser {
         i = block.endLine - 1;
         continue;
       }
-      // An easter egg: "hot mix classic" at the margin puts the app in its
-      // one-bit look for as long as the line is there (src/ui/themes.js).
-      // "clarity classic", the first spelling, still works.
+      // "hot mix classic" (or "clarity classic") at the margin was an easter
+      // egg, a one-bit look retired with the other looks on Dec 23; the
+      // line is still read, so documents that have it stay clean.
       if (/^(?:hot\s+mix|clarity)\s+classic\s*$/i.test(line)) {
         this._closeBlocks();
         look = 'classic';
