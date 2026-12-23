@@ -1,0 +1,42 @@
+name: Release
+
+# A tag release-<n> freezes HOT MIX release n: its built site is attached to
+# a GitHub release as hotmix-release-<n>.tar.gz, and every later build of
+# main serves it at v/<n>/ (scripts/assemble-releases.mjs, docs/RELEASES.md).
+
+on:
+  push:
+    tags: ['release-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing release-<n> tag to build again'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # The site alone: an archived release never carries releases of its own
+      - run: npx vite build
+      - name: Attach the built site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          n="${TAG#release-}"
+          tar -czf "hotmix-release-$n.tar.gz" -C dist .
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "HOT MIX release $n" --notes "Served at https://play.hotmix.studio/v/$n/"
+          gh release upload "$TAG" "hotmix-release-$n.tar.gz" --clobber

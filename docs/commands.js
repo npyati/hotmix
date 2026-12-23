@@ -17,6 +17,7 @@ export const APP_COMMANDS = [
     ['Save Instrument As…', 'Keep a copy under a new name.'],
     ['Save to File', 'Download this instrument as a .mix file (plain text), named after it. Cmd/Ctrl + S, or save in the top bar.'],
     ['Open File…', 'Open a .mix or .txt file. Cmd/Ctrl + O, or open in the top bar. You can also drop one on the page.'],
+    ['Rewind…', 'Go back to an earlier state of your instrument, from this session or an earlier one.'],
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],
     ['Reset to Seed Document', 'Go back to the starting document. Your current one is kept in the library.'],
   ]],

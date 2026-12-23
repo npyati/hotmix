@@ -16,14 +16,16 @@ import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
 import { Transport } from './engine/transport.js';
-import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE } from './engine/dsp/next.js';
+import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
 import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
-import { encodeShare, decodeShare, sharePayload } from './share.js';
+import { encodeShare, decodeShare, sharePayload, shareFlags } from './share.js';
+import { RELEASE, stampDocument, readStamp, runningRelease, placeFor, releaseAddress, storageKey } from './release.js';
+import { createRewind, REWIND_KEY, rewindLabel, rewindDescription } from './rewind.js';
 import { showNotice, hideNotice } from './ui/notice.js';
 import { writeBackQuery, writeBackLine, writeBackChange, insertionPoint, formatWriteBackValue } from './ui/write-back.js';
 import { createEditor, uiEditAnnotation, setEditorDark } from './editor/editor.js';
@@ -104,7 +106,17 @@ function initializeNewArchitecture() {
 // DOCUMENT PERSISTENCE
 // ============================================================================
 
-const DOC_STORAGE_KEY = 'hotmix.doc';
+// Where this page runs: the current release, or an earlier one kept at
+// v/<n>/ (src/release.js), which keeps its work under keys of its own
+const running = runningRelease();
+const DOC_STORAGE_KEY = storageKey('hotmix.doc', running);
+
+// Earlier states of the document, across sessions (src/rewind.js)
+const rewind = createRewind({ key: storageKey(REWIND_KEY, running) });
+const rewindMeta = (reason) => ({ name: library.current() || fileName, release: RELEASE, reason });
+
+// The release the saved working document was written with
+let savedRelease = null;
 
 // Autosave is best-effort; the text itself is the source of truth, so a
 // restored document with errors is shown with inline markers, never discarded
@@ -115,11 +127,13 @@ function autosaveDocument(text) {
     localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify({
       version: 1,
       text,
+      release: RELEASE,
       savedAt: Date.now(),
     }));
   } catch (e) {
     // Storage full or denied — keep playing without persistence
   }
+  rewind.recordWhileEditing(text, rewindMeta('editing'));
 }
 
 function loadSavedDocument() {
@@ -127,6 +141,7 @@ function loadSavedDocument() {
     const raw = localStorage.getItem(DOC_STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw);
+    savedRelease = Number.isInteger(saved.release) ? saved.release : null;
     return typeof saved.text === 'string' ? saved.text : null;
   } catch (e) {
     console.warn('Saved document unreadable, starting from seed:', e);
@@ -136,7 +151,8 @@ function loadSavedDocument() {
 
 // Shared instruments travel in the URL fragment (#doc=..., src/share.js)
 async function copyShareLink() {
-  const url = `${location.origin}${location.pathname}#doc=${await encodeShare(getDocumentText())}`;
+  // The link records the release it was made with (src/release.js)
+  const url = `${location.origin}${location.pathname}#doc=${await encodeShare(stampDocument(getDocumentText()))}`;
   try {
     await navigator.clipboard.writeText(url);
     // A link carries the text; sound files stay in this browser
@@ -1348,7 +1364,7 @@ function stopRecording(format = 'compressed') {
 // Instrument: <name>" switches. Switching away saves the current named
 // instrument first, so flipping between instruments never loses edits.
 
-const library = createLibrary();
+const library = createLibrary(undefined, { release: RELEASE });
 let paletteCommands = null; // the palette's live list; instrument entries are refreshed in place
 
 // A file opened from disk shows its name until it is saved under one
@@ -1459,9 +1475,11 @@ function switchTo(view, name, text, { opened = null } = {}) {
     if (result) kept = { ...result, named: false };
   }
 
+  rewind.record(prevText, { name: prevName || fileName, release: RELEASE, reason: 'replaced' });
   library.setCurrent(name);
   fileName = null;
   replaceDocument(view, text);
+  rewind.record(text, { name, release: RELEASE, reason: 'opened' });
   sayMissingSamples(text);
   showInstrumentName();
   refreshInstrumentCommands();
@@ -1546,6 +1564,7 @@ function goBack(view, kept, openedText) {
 async function openShareLink(view) {
   const payload = sharePayload(location.hash);
   if (payload === null) return;
+  const upgrade = shareFlags(location.hash).has('upgrade');
   history.replaceState(null, '', location.pathname + location.search);
   let text = null;
   try {
@@ -1560,17 +1579,114 @@ async function openShareLink(view) {
   // Over unsaved work, ask: open it in place of yours (yours is kept), or
   // keep yours open and take pieces from it
   const current = view.state.doc.toString();
-  const unsaved = !library.current() && current.trim() && current !== text && !replaceableTexts().includes(current);
+  const plain = readStamp(text).text;
+  const unsaved = !library.current() && current.trim() && current !== plain && !replaceableTexts().includes(current);
   if (unsaved) {
     showNotice('A shared instrument is waiting.', {
       actions: [
-        { label: 'replace yours', run: () => switchTo(view, null, text, { opened: 'a shared instrument' }) },
-        { label: 'take pieces', run: () => setRemixSource({ name: 'a shared link', text }) },
+        { label: 'replace yours', run: () => openPinned(view, text, { what: 'a shared instrument', payload, upgrade }) },
+        { label: 'take pieces', run: () => setRemixSource({ name: 'a shared link', text: plain }) },
       ],
     });
     return;
   }
-  switchTo(view, null, text, { opened: 'a shared instrument' });
+  await openPinned(view, text, { what: 'a shared instrument', payload, upgrade });
+}
+
+/**
+ * A document from outside (a link or a file) opens in the release that
+ * wrote it, if that is an earlier one still kept (src/release.js);
+ * `upgrade` opens it here anyway. Returns once it's open here, or the page
+ * is on its way to the other release.
+ */
+async function openPinned(view, stamped, { what, payload = null, upgrade = false, after = null }) {
+  const { release, text } = readStamp(stamped);
+  const place = upgrade ? { action: 'here' } : placeFor(release, running);
+  if (place.action === 'older' && await releaseIsLive(place.url)) {
+    const carried = payload ?? await encodeShare(stamped);
+    location.assign(`${place.url}#doc=${carried}`);
+    return;
+  }
+  switchTo(view, null, text, { opened: what });
+  after?.();
+  if (place.action === 'older' || place.action === 'missing') {
+    showNotice(`Opened ${what}, written with release ${release}, in release ${RELEASE}; it may sound different.`, {
+      actions: place.action === 'older' ? [{ label: `open in release ${release}`, run: () => openInRelease(place.url, stamped) }] : [],
+    });
+  } else if (place.action === 'newer') {
+    showNotice(`Opened ${what} written with release ${release}, in release ${RELEASE}, an earlier one.`, {
+      actions: [{ label: 'open in the current release', run: () => openInRelease(place.url, stamped, { upgrade: true }) }],
+    });
+  } else if (upgrade && release !== null && release !== RELEASE) {
+    showNotice(`Opened ${what}, written with release ${release}, in release ${RELEASE}.`);
+  } else if (document.getElementById('doc-notice')?.hidden !== false) {
+    // An earlier release's page says what it is, unless the open said more
+    sayArchivedRelease();
+  }
+}
+
+/** Whether an earlier release is served (its page answers) */
+async function releaseIsLive(url) {
+  try {
+    const response = await fetch(`${url}index.html`, { method: 'HEAD', cache: 'no-store' });
+    return response.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Go to another release's page with a document */
+async function openInRelease(url, stamped, { upgrade = false } = {}) {
+  const { release, text } = readStamp(stamped);
+  location.assign(`${url}#doc=${await encodeShare(stampDocument(text, release ?? RELEASE))}${upgrade ? '&upgrade' : ''}`);
+}
+
+/**
+ * Rewind: choose an earlier state of the document (src/rewind.js). The
+ * state now is kept first, and the rewind is one edit, so Cmd/Ctrl-Z
+ * takes it back too.
+ */
+function openRewind(view) {
+  const now = view.state.doc.toString();
+  const states = rewind.list().filter(entry => entry.text !== now);
+  if (!states.length) {
+    flashStatus('nothing to rewind to yet', 3000);
+    return true;
+  }
+  chooseInPalette('Rewind to', states.map(entry => ({
+    name: rewindLabel(entry),
+    description: rewindDescription(entry),
+    run: () => {
+      rewind.record(view.state.doc.toString(), rewindMeta('rewound'));
+      setDocumentText(entry.text);
+      flashStatus(`rewound to ${rewindLabel(entry)}`, 3000);
+    },
+  })));
+  return true;
+}
+
+/** An earlier release kept at v/<n>/ says so, with a way to the current one */
+function sayArchivedRelease() {
+  if (!running.archived) return;
+  showNotice(`This is release ${RELEASE}, kept for instruments written with it.`, {
+    actions: [{
+      label: 'open in the current release',
+      run: () => openInRelease(running.root, stampDocument(getDocumentText()), { upgrade: true }),
+    }],
+  });
+}
+
+/**
+ * A document already in this browser (the working one, or a library
+ * instrument) saved by an earlier release opens here, with a way to the
+ * release that wrote it
+ */
+function offerEarlierRelease(release, what) {
+  const place = placeFor(release, running);
+  if (place.action !== 'older') return;
+  showNotice(`${what} was last saved with release ${release}; this is release ${RELEASE}.`, {
+    actions: [{ label: `open in release ${release}`, run: () => openInRelease(place.url, stampDocument(getDocumentText(), release)) }],
+  });
 }
 
 function refreshInstrumentCommands() {
@@ -1583,7 +1699,10 @@ function refreshInstrumentCommands() {
       instrument: true,
       name: `Open Instrument: ${name}`,
       description: 'Switch to this saved instrument (the current one is saved first)',
-      run: (view) => switchTo(view, name, library.get(name) ?? ''),
+      run: (view) => {
+        switchTo(view, name, library.get(name) ?? '');
+        offerEarlierRelease(library.releaseOf(name), `"${name}"`);
+      },
     });
     paletteCommands.push({
       instrument: true,
@@ -1613,8 +1732,9 @@ function refreshInstrumentCommands() {
 function saveToFile(view) {
   const name = library.current() || fileName;
   const file = fileNameFor(name);
+  // The file's first line records the release it was written with
   fileText = view.state.doc.toString();
-  downloadBlob(new Blob([fileText], { type: 'text/plain' }), file);
+  downloadBlob(new Blob([stampDocument(fileText)], { type: 'text/plain' }), file);
   flashStatus(`saved ${file}`);
   refreshStatus();
   return true;
@@ -1627,10 +1747,14 @@ async function openFile(file) {
     flashStatus(result.error, 4000);
     return;
   }
-  switchTo(editorView, null, result.text, { opened: `"${file.name}"` });
-  fileName = nameFromFileName(file.name);
-  fileText = result.text;
-  showInstrumentName();
+  await openPinned(editorView, result.text, {
+    what: `"${file.name}"`,
+    after: () => {
+      fileName = nameFromFileName(file.name);
+      fileText = readStamp(result.text).text;
+      showInstrumentName();
+    },
+  });
 }
 
 // Cmd/Ctrl-S saves to a .mix file and Cmd/Ctrl-O opens one, wherever the
@@ -1840,6 +1964,11 @@ function libraryCommands() {
       name: 'Save Instrument As…',
       description: 'Save a copy under a new name',
       run: (view) => saveInstrument(view, { askName: true }),
+    },
+    {
+      name: 'Rewind…',
+      description: 'Go back to an earlier state of your instrument, from this or an earlier session',
+      run: (view) => openRewind(view),
     },
     {
       name: 'Save to File',
@@ -2145,6 +2274,14 @@ document.addEventListener('DOMContentLoaded', () => {
       engine: audioEngine, view: editorView, flush: flushSync, updateDisplay: updateNoteDisplay,
     });
     window.hotmixEditor = editorView; // debug/e2e handle
+    // Engines as components (ENGINES.md): try one from the console with
+    // hotmixEngines.register({ name, module: url, notes: { processor } }) and .choose(name)
+    window.hotmixEngines = {
+      register: registerEngine,
+      choose: chooseEngine,
+      list: () => ENGINES.map(engineInfo),
+      chosen: chosenEngine,
+    };
     // e2e handle: feed MIDI bytes and devices as a controller would
     window.hotmixMIDI = { message: (data, port) => handleMIDIMessage({ data }, port), bind: bindMIDIInputs };
     setupController({
@@ -2201,6 +2338,16 @@ document.addEventListener('DOMContentLoaded', () => {
         actions: [{ label: 'reload', run: () => location.reload() }],
       }),
     });
+    // Released documents: the saved one from an earlier release says so;
+    // an earlier release's page says what it is
+    if (sharePayload(location.hash) === null) {
+      if (savedRelease !== null) offerEarlierRelease(savedRelease, 'Your instrument');
+      sayArchivedRelease();
+    }
+    // Leaving the page keeps a state to rewind to
+    const keepState = () => rewind.record(getDocumentText(), rewindMeta('left'));
+    window.addEventListener('pagehide', keepState);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) keepState(); });
 
     // A link pasted into a tab that already has HOT MIX open
     openShareLink(editorView);

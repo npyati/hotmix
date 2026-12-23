@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/assemble-releases.mjs",
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
-    "build:dsp": "node scripts/build-dsp.mjs"
+    "build:dsp": "node scripts/build-dsp.mjs",
+    "release:cut": "node scripts/cut-release.mjs"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.10.4",
