@@ -77,10 +77,11 @@ describe('dialogs and theme', () => {
   });
 
   it('tells the editor whether the theme is dark', () => {
-    let night = 'off';
-    vi.stubGlobal('localStorage', { getItem: () => night });
+    const saved = {};
+    vi.stubGlobal('localStorage', { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; }, removeItem: (k) => { delete saved[k]; } });
+    saved['hotmix.prefs'] = JSON.stringify({ version: 1, night: 'off' });
     expect(themeIsDark(findTheme('ruled'))).toBe(false);
-    night = 'on';
+    saved['hotmix.prefs'] = JSON.stringify({ version: 1, night: 'on' });
     expect(themeIsDark(findTheme('ruled'))).toBe(true);
     vi.unstubAllGlobals();
   });
