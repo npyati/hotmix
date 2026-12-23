@@ -1,6 +1,7 @@
 //! One note: its oscillators (with unison copies), their filters and
 //! envelopes, and its own modulators, rendered a control step at a time.
 
+use super::audio::{drive_for, white, Drive, Pink, Signal};
 use super::modulator::{hash01, lfo_shape, Envelope, Rng, SmoothNoise};
 use super::patch::{
     delta_for, ModKind, ModParam, OscParam, Patch, SampleSource, Target, CONTROLS, MAX_MODS, MAX_OSCS, MAX_UNISON, SAMPLE_ROOT_HZ,
@@ -33,6 +34,9 @@ pub struct VoiceOsc {
     pans: [(f64, f64); MAX_UNISON],
     tremolo_from: f64,
     tremolo_to: f64,
+    /// `wave noise`: each copy's own noise, and pink's filters
+    noise: Rng,
+    pink: [Pink; MAX_UNISON],
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +72,8 @@ pub struct Voice {
     pub mods: [ModState; MAX_MODS],
     control_left: usize,
     rng: Rng,
+    /// Each oscillator's last samples, for the ones it drives (synth/audio.rs)
+    signals: [Signal; MAX_OSCS],
 }
 
 impl Voice {
@@ -89,6 +95,8 @@ impl Voice {
                 pans: [(1.0, 1.0); MAX_UNISON],
                 tremolo_from: 1.0,
                 tremolo_to: 1.0,
+                noise: Rng::new(1),
+                pink: [Pink::default(); MAX_UNISON],
             })
             .collect();
         let noise = SmoothNoise::new(&mut rng);
@@ -112,6 +120,7 @@ impl Voice {
             mods: [ModState { phase: 0.0, noise, envelope: Envelope::idle(), value: 0.0, seed: 0.0, smoothed: 0.0 }; MAX_MODS],
             control_left: 0,
             rng,
+            signals: [Signal::default(); MAX_OSCS],
         }
     }
 
@@ -157,6 +166,10 @@ impl Voice {
             o.sample = p.sample;
             o.positions = [0.0; MAX_UNISON];
             o.drift = (self.rng.next() * 2.0 - 1.0) * patch.drift;
+            o.noise = Rng::new((self.rng.next() * u64::MAX as f64) as u64 | 1);
+            for p in o.pink.iter_mut() {
+                p.reset();
+            }
             for c in o.copies.iter_mut() {
                 c.set_wave(p.wave);
                 c.reset();
@@ -170,6 +183,7 @@ impl Voice {
             o.tremolo_from = 1.0;
             o.tremolo_to = 1.0;
         }
+        self.signals = [Signal::default(); MAX_OSCS];
         self.mod_count = patch.mods.len();
         for (m, p) in self.mods.iter_mut().zip(patch.mods.iter()) {
             let x = p.ext;
@@ -391,7 +405,18 @@ impl Voice {
             let t = 1.0 - self.control_left as f64 / CONTROL as f64;
             self.control_left -= 1;
             let (mut l, mut r) = (0.0, 0.0);
-            for i in 0..n_oscs {
+            let links = !patch.links.is_empty();
+            for k in 0..n_oscs {
+                // With links, sources play before what they drive
+                let i = if links { patch.order[k] } else { k };
+                if i >= n_oscs {
+                    continue;
+                }
+                let drive = if links {
+                    drive_for(i, &patch.links, &self.signals[..n_oscs], |k| live.amount(patch.routes.len() + k))
+                } else {
+                    Drive::NONE
+                };
                 let o = &mut self.oscs[i];
                 let env = o.envelope.tick();
                 let tremolo = o.tremolo_from + (o.tremolo_to - o.tremolo_from) * t;
@@ -403,9 +428,23 @@ impl Voice {
                 // A sample oscillator reads its recording; a wave, its oscillator
                 let recording = o.sample.and_then(|src| src.slot.and_then(|s| samples.get(s)?.as_ref()).map(|b| (b, src.looped)));
                 let is_sample = o.sample.is_some();
+                let noise = matches!(o.wave, Wave::Noise | Wave::PinkNoise);
+                // Hard sync: the cycle starts again where the source's did
+                if let Some(ago) = drive.sync {
+                    if !is_sample && !noise {
+                        for c in 0..o.unison {
+                            o.copies[c].set_phase(ago * freq * o.ratios[c] / sr);
+                        }
+                    }
+                }
+                let before = o.copies[0].phase();
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
+                    if noise {
+                        let w = white(&mut o.noise);
+                        return if o.wave == Wave::PinkNoise { o.pink[c].tick(w) } else { w };
+                    }
                     if !is_sample {
-                        return o.copies[c].tick(freq * o.ratios[c]);
+                        return o.copies[c].tick_offset(freq * o.ratios[c], drive.phase);
                     }
                     let Some((buf, looped)) = recording else { return 0.0 };
                     let x = read_sample(&buf.data, o.positions[c], looped);
@@ -442,7 +481,17 @@ impl Voice {
                         xr = o.filters[1].tick(xr);
                     }
                 }
-                let g = env * tremolo * level;
+                let shaped = env * tremolo * drive.ring;
+                if links {
+                    // Its own sound, without its volume, for what it drives;
+                    // and whether its cycle started again (for sync)
+                    let after = o.copies[0].phase();
+                    let dt = freq * o.ratios[0] / sr;
+                    let signal = &mut self.signals[i];
+                    signal.push((xl + xr) * 0.5 * shaped);
+                    signal.wrapped = if !is_sample && !noise && after < before && dt > 0.0 { Some(after / dt) } else { None };
+                }
+                let g = shaped * level;
                 l += xl * g;
                 r += xr * g;
             }

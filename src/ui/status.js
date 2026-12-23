@@ -45,7 +45,7 @@ function render() {
   if (view.dirty) {
     const dot = document.createElement('span');
     dot.className = 'topbar-status-dot';
-    dot.title = 'Unsaved changes (Cmd/Ctrl-S saves)';
+    dot.title = 'Unsaved changes (Cmd/Ctrl-S saves a .mix file)';
     dot.setAttribute('role', 'img');
     dot.setAttribute('aria-label', 'unsaved changes');
     el.append(dot);

@@ -9,6 +9,24 @@
  */
 const LIBRARY_KEY = 'hotmix.instruments';
 const CURRENT_KEY = 'hotmix.currentInstrument';
+// The release each instrument was last saved with (src/release.js)
+const RELEASES_KEY = 'hotmix.instruments.release';
+
+function readReleases(storage) {
+  try {
+    const parsed = JSON.parse(storage.getItem(RELEASES_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function noteRelease(storage, name, release) {
+  const releases = readReleases(storage);
+  if (release === null) delete releases[name];
+  else releases[name] = release;
+  try { storage.setItem(RELEASES_KEY, JSON.stringify(releases)); } catch (e) { /* best-effort */ }
+}
 
 // A null-prototype map, so a name like "__proto__" or "constructor" is
 // just a name
@@ -48,7 +66,8 @@ export function untitledName(date, names) {
   }
 }
 
-export function createLibrary(storage = globalThis.localStorage) {
+/** `release`: the release saves are recorded with (null records none) */
+export function createLibrary(storage = globalThis.localStorage, { release = null } = {}) {
   return {
     names() {
       return Object.keys(read(storage)).sort((a, b) => a.localeCompare(b));
@@ -63,11 +82,19 @@ export function createLibrary(storage = globalThis.localStorage) {
     save(name, doc) {
       const library = read(storage);
       library[name] = doc;
-      return write(storage, library);
+      if (!write(storage, library)) return false;
+      if (release !== null) noteRelease(storage, name, release);
+      return true;
+    },
+    /** The release an instrument was last saved with, or null if it never said */
+    releaseOf(name) {
+      const value = readReleases(storage)[name];
+      return Number.isInteger(value) ? value : null;
     },
     remove(name) {
       const library = read(storage);
       delete library[name];
+      noteRelease(storage, name, null);
       if (this.current() === name) this.setCurrent(null);
       return write(storage, library);
     },

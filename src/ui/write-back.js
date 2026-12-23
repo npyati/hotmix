@@ -103,6 +103,12 @@ function sameOwner(a, b) {
 export function writeBackLine(lines, query) {
   let found = null;
   for (const [n, node] of lines) {
+    // `lowpass 800`: a header carrying its main setting is that setting's line
+    if (node && node.kind === 'component' && node.main && query.kind === 'attribute' &&
+        node.main === query.attribute && query.owner?.kind === 'component' && node.name === query.owner.name) {
+      found = n;
+      continue;
+    }
     if (!node || node.kind !== query.kind) continue;
     if (query.kind === 'variable') {
       if (node.name === query.name) found = n;

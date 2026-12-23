@@ -140,3 +140,15 @@ export function mergeUpdate(current, base, next) {
 }
 
 export { applyChanges };
+
+/**
+ * The line hunks turning `a` into `b`, in `a`'s offsets: for a whole new
+ * version computed from the text (a remix), so only the changed lines
+ * are touched
+ */
+export function lineChanges(a, b) {
+  const hunks = lineHunks(a, b);
+  if (applyChanges(a, hunks) === b) return hunks;
+  const c = changeBetween(a, b);
+  return c ? [c] : [];
+}

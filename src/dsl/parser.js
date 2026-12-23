@@ -1,6 +1,6 @@
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, IDENTIFIER, identifierRule,
-  BUILT_IN_SOURCES, MODULATOR_TYPES, VARIABLE_MODULATION, textRange, externalSource,
+  BUILT_IN_SOURCES, MODULATOR_TYPES, OSCILLATOR_SOURCES, VARIABLE_MODULATION, textRange, externalSource,
 } from './schemas.js';
 import { instanceStore } from './instance-store.js';
 import { ExpressionEvaluator } from './expression.js';
@@ -8,6 +8,14 @@ import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
 import { resolveNumeric } from '../engine/resolve.js';
+import { variable_names } from './name-pool.js';
+
+// The names a component written without one is given, in order (the pool
+// repeats a few words)
+const AUTO_NAMES = [...new Set(variable_names)];
+// A fraction on a header line is a length in bars: `delay 1/8`, `lfo 1/4`
+const HEADER_FRACTION = /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*[dt]?$/;
+import { parseOutput } from './output.js';
 /**
  * ============================================================================
  * GENERIC PARSER
@@ -249,6 +257,18 @@ class ParseContext {
     this.usedNames = new Set();
     // Components a section (master) refers to: they sound outside any note
     this.masterUsed = new Set();
+
+    // The short form: a component written without a name gets one from the
+    // name pool (CL-65). Names the document declares itself are never
+    // given out, and variables are known up front so `lowpass brightness`
+    // reads as a setting, not a name.
+    this.declaredNames = new Set();
+    this.declaredVariables = new Set();
+    this.autoNames = []; // { line, name, type }
+    this.autoNameIndex = 0;
+    // The device line above (`device pads = launchpad`), while the lines
+    // indented under it are read
+    this.currentDevice = null;
   }
 
   getCurrentScope() {
@@ -295,9 +315,12 @@ class Parser {
     this.context.reset();
 
     const lines = text.split('\n');
+    // Kept for looking ahead: a section's `from` line names its device
+    this._lines = lines;
     let loop = null;
     let song = null;
     let look = null;
+    this._scanDeclaredNames(lines);
 
     // PASS 1: read every line (sections, components, variables, attributes)
     for (let i = 0; i < lines.length; i++) {
@@ -322,9 +345,9 @@ class Parser {
         i = block.endLine - 1;
         continue;
       }
-      // An easter egg: "hot mix classic" at the margin puts the app in its
-      // one-bit look for as long as the line is there (src/ui/themes.js).
-      // "clarity classic", the first spelling, still works.
+      // "hot mix classic" (or "clarity classic") at the margin was an easter
+      // egg, a one-bit look retired with the other looks on Dec 23; the
+      // line is still read, so documents that have it stay clean.
       if (/^(?:hot\s+mix|clarity)\s+classic\s*$/i.test(line)) {
         this._closeBlocks();
         look = 'classic';
@@ -358,10 +381,12 @@ class Parser {
     this._resolvePending();
     this._checkModulations();
     this._checkPlayReferences();
+    this._checkRouting(loop);
     this._checkUnusedComponents();
     this._checkPairedAttributes();
     this._checkFeedback();
     this._checkInstruments(loop);
+    this._checkDevices(loop);
     if (song) attachSong(song, loop, this.context.errors);
 
     // Source map: line <-> node lookups for editor features
@@ -406,7 +431,91 @@ class Parser {
       loop,
       loopTempo,
       look,
+      // Components written without a name, and the name each was given
+      autoNames: this.context.autoNames,
     };
+  }
+
+  /**
+   * Every name the document declares (components, variables), before any
+   * line is read: a name the short form gives out must not be one of them
+   */
+  _scanDeclaredNames(lines) {
+    const ctx = this.context;
+    const types = new Set(this.schemas.SchemaUtils.getAllComponentTypes());
+    for (const raw of lines) {
+      const words = stripComment(raw).trim().split(/\s+/);
+      if (words[0] === 'variable') {
+        const name = /^variable\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(stripComment(raw).trim())?.[1];
+        if (name) {
+          ctx.declaredNames.add(name);
+          ctx.declaredVariables.add(name);
+        }
+      } else if (types.has(words[0]) && words.length === 2 && IDENTIFIER.test(words[1])) {
+        ctx.declaredNames.add(words[1]);
+      }
+    }
+  }
+
+  /** The next name from the pool that nothing else has */
+  _autoName() {
+    const ctx = this.context;
+    const utils = this.schemas.SchemaUtils;
+    const taken = (name) => ctx.declaredNames.has(name) || this.store.isNameRegistered(name) ||
+      utils.getAllComponentTypes().includes(name) || utils.getAllTriggerTypes().includes(name);
+    while (ctx.autoNameIndex < AUTO_NAMES.length) {
+      const name = AUTO_NAMES[ctx.autoNameIndex++];
+      if (!taken(name)) return name;
+    }
+    // (past the pool: numbered)
+    let n = 2;
+    while (taken(`${AUTO_NAMES[0]}${n}`)) n++;
+    return `${AUTO_NAMES[0]}${n}`;
+  }
+
+  /**
+   * What follows a component's type on its header line: its name, or
+   * (the short form) nothing, or its main setting (`lowpass 800`, `delay
+   * 1/8`, `lowpass brightness` where brightness is a variable)
+   */
+  _readHeader(type, rest) {
+    if (!rest) return { auto: true };
+    const main = this.schemas.SchemaUtils.getComponentSchema(type)?.main;
+    if (!main) return { name: rest };
+    if (IDENTIFIER.test(rest) && !this.context.declaredVariables.has(rest)) return { name: rest };
+    return { auto: true, main, value: rest };
+  }
+
+  /**
+   * The setting of `owner` a component of `type` written under it goes
+   * into: the first that takes that type and is a list or not yet set
+   */
+  _slotFor(owner, type) {
+    if (!owner) return null;
+    const utils = this.schemas.SchemaUtils;
+    const schema = owner.kind === 'component' ? utils.getComponentSchema(owner.type) : utils.getTriggerSchema(owner.type);
+    for (const [attribute, attrSchema] of Object.entries(schema?.attributes || {})) {
+      if (!attrSchema.acceptsComponents?.includes(type)) continue;
+      if (attrSchema.list || !this.context.attributeLines.has(`${owner.id}|${attribute}`)) {
+        return { attribute, schema: attrSchema };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Is this line, inside component `c`, a component written in place (the
+   * short form: `lowpass 800` under an oscillator)? Only a word that isn't
+   * one of the component's own settings, with no name of its own, where
+   * the component has a setting to take it.
+   */
+  _isInlineComponent(words) {
+    const c = this.context.currentComponent;
+    const utils = this.schemas.SchemaUtils;
+    const type = words[0];
+    if (!this._isComponentType(type) || utils.getAttributeSchema(c.type, type)) return false;
+    if (!this._readHeader(type, words.slice(1).join(' ')).auto) return false;
+    return !!this._slotFor(this._currentOwner(), type);
   }
 
   /**
@@ -428,9 +537,12 @@ class Parser {
       ctx.currentTrigger = null;
       ctx.currentAttribute = null;
       ctx.skipIndent = null;
+      ctx.currentDevice = null;
 
       if (first === 'variable') {
         this._parseVariable(content, indent);
+      } else if (first === 'device') {
+        this._parseDevice(content);
       } else if (this._isTriggerType(first)) {
         this._parseTrigger(words, indent);
       } else if (this._isComponentType(first)) {
@@ -447,13 +559,20 @@ class Parser {
       ctx.skipIndent = null;
     }
 
+    // Under a device line: clock in, clock out, sends cc 74 64
+    if (ctx.currentDevice) {
+      this._parseDeviceSetting(words);
+      return;
+    }
+
     // Dedenting to (or above) an attribute ends its modulation block; to
-    // (or above) a component ends the component's attribute block
+    // (or above) a component ends the component's attribute block (and
+    // returns to the component it was written under, if any)
     if (ctx.currentAttribute && indent <= ctx.currentAttribute.indent) {
       ctx.currentAttribute = null;
     }
-    if (ctx.currentComponent && indent <= ctx.currentComponent.indent) {
-      ctx.currentComponent = null;
+    while (ctx.currentComponent && indent <= ctx.currentComponent.indent) {
+      ctx.currentComponent = ctx.currentComponent.parent || null;
     }
 
     if (first === 'variable') {
@@ -468,7 +587,12 @@ class Parser {
 
     if (ctx.currentComponent) {
       // Inside a component everything is one of its attributes (so an
-      // oscillator's `play sparkle` is its play attribute, not a section)
+      // oscillator's `play sparkle` is its play attribute, not a section),
+      // except a component written in place without a name: `lowpass 800`
+      if (this._isInlineComponent(words)) {
+        this._parseComponent(words, indent, ctx.currentComponent);
+        return;
+      }
       this._parseAttribute(words, indent);
       return;
     }
@@ -504,6 +628,93 @@ class Parser {
     ctx.currentTrigger = null;
     ctx.currentAttribute = null;
     ctx.skipIndent = null;
+    ctx.currentDevice = null;
+  }
+
+  /**
+   * `device pads = launchpad`: a name for the MIDI device whose port name
+   * contains the words after =, so `from pads`, `output midi pads` and
+   * clock lines can say which device they mean (CL-79, CL-63)
+   */
+  _parseDevice(content) {
+    const ctx = this.context;
+    const match = content.match(/^device\s+([^\s=]+)\s*=\s*(.*)$/);
+    if (!match || !match[2].trim()) {
+      ctx.addError('Name a MIDI device by a piece of its name: device pads = launchpad');
+      ctx.skipIndent = 0;
+      return;
+    }
+    const [, name, words] = match;
+    const badName = identifierRule(name);
+    if (badName) {
+      ctx.addError(`Invalid device name "${name}": ${badName}`);
+      ctx.skipIndent = 0;
+      return;
+    }
+    const existing = this.store.devices.get(name);
+    if (existing) {
+      ctx.addError(`A device named "${name}" is already on line ${existing.line}. Give each device a different name.`);
+      ctx.skipIndent = 0;
+      return;
+    }
+    const device = { name, match: words.trim().toLowerCase().replace(/\s+/g, ' '), clock: null, sends: [], line: ctx.lineNumber };
+    this.store.devices.set(name, device);
+    ctx.currentDevice = device;
+    this._recordSource({ kind: 'device', name });
+  }
+
+  /** A line under a device: `clock in`, `clock out` or `sends cc 74 64 [channel 2]` */
+  _parseDeviceSetting(words) {
+    const ctx = this.context;
+    const device = ctx.currentDevice;
+    this._recordSource({ kind: 'device', name: device.name });
+    if (words[0] === 'clock') {
+      if (words.length !== 2 || !['in', 'out'].includes(words[1])) {
+        ctx.addError('Write "clock in" to follow this device\'s tempo, or "clock out" to send it HOT MIX\'s');
+      } else if (device.clock && device.clock !== words[1]) {
+        ctx.addError(`"${device.name}" can't both send and take the clock: choose clock in or clock out`);
+      } else {
+        device.clock = words[1];
+      }
+      return;
+    }
+    if (words[0] === 'sends') {
+      const m = words.join(' ').match(/^sends\s+cc\s+(\d+)\s+(\S+)(?:\s+channel\s+(\d+))?$/);
+      const cc = m && Number(m[1]);
+      const channel = m && (m[3] ? Number(m[3]) : 1);
+      if (!m) {
+        ctx.addError('Write what to send as "sends cc 74 64": the cc number, then a value from 0 to 127 or a variable (and "channel 2" if not 1)');
+      } else if (cc > 127) {
+        ctx.addError(`cc ${cc} isn't a MIDI cc: they run from 0 to 127`);
+      } else if (channel < 1 || channel > 16) {
+        ctx.addError(`channel ${channel} isn't a MIDI channel: they run from 1 to 16`);
+      } else if (/^\d+$/.test(m[2]) && Number(m[2]) > 127) {
+        ctx.addError(`A cc value runs from 0 to 127, not ${m[2]}`);
+      } else if (!/^\d+$/.test(m[2]) && !IDENTIFIER.test(m[2])) {
+        ctx.addError(`Send a number from 0 to 127 or a variable's name, not "${m[2]}"`);
+      } else {
+        device.sends.push({ cc, value: /^\d+$/.test(m[2]) ? Number(m[2]) : m[2], channel, line: ctx.lineNumber });
+      }
+      return;
+    }
+    ctx.addError(`Under a device, write "clock in", "clock out" or "sends cc 74 64", not "${words.join(' ')}"`);
+  }
+
+  /**
+   * A pad, key or cc section with a `from` line belongs to that device: its
+   * scope is "cc_74 from pads", so another device's cc 74 can be its own
+   * section. Look ahead for the line before the section is opened.
+   */
+  _fromBelow(indent) {
+    const lines = this._lines || [];
+    for (let i = this.context.lineNumber; i < lines.length; i++) {
+      const line = stripComment(lines[i]);
+      if (line.trim() === '' || line.trim().startsWith('#')) continue;
+      if (this._getIndent(line) <= indent) return null;
+      const words = line.trim().split(/\s+/);
+      if (words[0] === 'from' && words.length === 2 && IDENTIFIER.test(words[1])) return words[1];
+    }
+    return null;
   }
 
   /**
@@ -757,11 +968,13 @@ class Parser {
       }
     }
 
-    // Unnamed sections (master, play, bass) are their own scope
-    const scopeKey = triggerName ? `${triggerType}_${triggerName}` : triggerType;
+    // Unnamed sections (master, play, bass) are their own scope; one that
+    // says which device it is from is its own too (cc_74 from pads)
+    const from = ['pad', 'key', 'cc'].includes(triggerType) ? this._fromBelow(indent) : null;
+    const scopeKey = (triggerName ? `${triggerType}_${triggerName}` : triggerType) + (from ? ` from ${from}` : '');
 
     if (ctx.sectionLines.has(scopeKey)) {
-      ctx.addWarning(`"${triggerName ? `${triggerType} ${triggerName}` : triggerType}" is already defined on line ${ctx.sectionLines.get(scopeKey)}; these lines add to it`);
+      ctx.addWarning(`"${triggerName ? `${triggerType} ${triggerName}` : triggerType}${from ? ` from ${from}` : ''}" is already defined on line ${ctx.sectionLines.get(scopeKey)}; these lines add to it`);
     } else {
       ctx.sectionLines.set(scopeKey, ctx.lineNumber);
     }
@@ -776,10 +989,10 @@ class Parser {
    * Parse component declaration
    * Format: [type] [name]
    */
-  _parseComponent(words, indent) {
+  _parseComponent(words, indent, host = null) {
     const ctx = this.context;
     const componentType = words[0];
-    const componentName = words.slice(1).join(' ');
+    const header = this._readHeader(componentType, words.slice(1).join(' '));
 
     const schema = this.schemas.SchemaUtils.getComponentSchema(componentType);
     if (!schema) {
@@ -788,21 +1001,22 @@ class Parser {
       return;
     }
 
-    if (!componentName) {
-      ctx.addError(`Component "${componentType}" requires a name`);
+    const badName = header.auto ? null : identifierRule(header.name);
+    if (badName) {
+      ctx.addError(`Invalid component name "${header.name}": ${badName}`);
       ctx.skipIndent = indent;
       return;
     }
 
-    const badName = identifierRule(componentName);
-    if (badName) {
-      ctx.addError(`Invalid component name "${componentName}": ${badName}`);
-      ctx.skipIndent = indent;
-      return;
-    }
+    // The short form (CL-65): with no name, written under what it applies
+    // to (an oscillator, master), it is used there in one go. It becomes an
+    // ordinary component at the margin plus the setting that names it.
+    const user = header.auto ? this._currentOwner() : null;
+    const slot = user ? this._slotFor(user, componentType) : null;
+    const componentName = header.auto ? this._autoName() : header.name;
 
     const currentScope = ctx.getCurrentScope();
-    const isGlobal = currentScope.type === 'global';
+    const isGlobal = currentScope.type === 'global' || !!slot;
 
     if (!isGlobal) {
       const triggerSchema = this.schemas.SchemaUtils.getTriggerSchema(currentScope.type);
@@ -816,8 +1030,16 @@ class Parser {
       }
     }
 
+    // A mix is a point in the instrument's routing: at the margin, or
+    // inside a named instrument (CL-60)
+    if (componentType === 'mix' && !isGlobal && currentScope.type !== 'instrument') {
+      ctx.addError(`Declare "mix ${componentName}" at the left margin or inside an instrument`);
+      ctx.skipIndent = indent;
+      return;
+    }
+
     // Long effect tails need a shared bus rather than one per note
-    if (currentScope.type === 'instrument' && ['delay', 'reverb'].includes(componentType)) {
+    if (!slot && currentScope.type === 'instrument' && ['delay', 'reverb'].includes(componentType)) {
       ctx.addError(`Define ${componentType} at the left margin and use "effect ${componentName}" on master.`);
     }
 
@@ -835,6 +1057,7 @@ class Parser {
       return;
     }
     ctx.componentLines.set(componentName, ctx.lineNumber);
+    if (slot) this._useInline(user, slot, componentName);
 
     // Set as current component for attribute parsing (indent tracked so a
     // dedent back to this level ends the component's attribute block)
@@ -842,10 +1065,49 @@ class Parser {
       type: componentType,
       name: componentName,
       scope: isGlobal ? 'global' : 'trigger',
-      scopeKey: currentScope.key,
-      indent
+      scopeKey: slot ? null : currentScope.key,
+      indent,
+      parent: host,
     };
-    this._recordSource({ kind: 'component', type: componentType, name: componentName, scopeKey: currentScope.key });
+    const node = { kind: 'component', type: componentType, name: componentName, scopeKey: slot ? null : currentScope.key };
+    if (header.auto) {
+      node.auto = true;
+      ctx.autoNames.push({ line: ctx.lineNumber, name: componentName, type: componentType });
+    }
+    if (header.value !== undefined) {
+      // The main setting on the header line is that setting's line (the
+      // panel writes it back there)
+      node.main = header.main;
+      this._headerValue(header, indent);
+    }
+    this._recordSource(node);
+  }
+
+  /** `lowpass 800`: the main setting, read as its own line would be */
+  _headerValue({ main, value }, indent) {
+    const ctx = this.context;
+    const owner = this._currentOwner();
+    const attrSchema = this.schemas.SchemaUtils.getAttributeSchema(owner.type, main);
+    const text = attrSchema.tempoSync && HEADER_FRACTION.test(value) ? `${value} bar` : value;
+    ctx.attributeLines.set(`${owner.id}|${main}`, ctx.lineNumber);
+    const read = this._readValue(text, attrSchema, main, owner);
+    if (read !== undefined) this._setValue(owner, main, read);
+    // A modulation line right under the header moves the main setting
+    ctx.currentAttribute = { name: main, indent, owner, schema: attrSchema, modulationLine: null };
+  }
+
+  /** The setting that uses a component written in place names it */
+  _useInline(owner, { attribute, schema }, name) {
+    const ctx = this.context;
+    if (schema.list) {
+      this._parseListAttribute(owner, attribute, name, schema);
+      return;
+    }
+    ctx.attributeLines.set(`${owner.id}|${attribute}`, ctx.lineNumber);
+    ctx.pending.push({
+      line: ctx.lineNumber, owner, attributeName: attribute, schema, text: name, kind: 'component', name,
+    });
+    this._setValue(owner, attribute, name);
   }
 
   /**
@@ -929,6 +1191,13 @@ class Parser {
       return;
     }
 
+    // `send echo 30`: names with a share each, added to the list in order
+    if (attrSchema?.withAmount) {
+      this._parseSendAttribute(owner, attributeName, valueStr, attrSchema);
+      ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
+      return;
+    }
+
     // A setting that takes several names (master's effects) adds each
     // line's names to the list, in order, rather than replacing it
     if (attrSchema?.list) {
@@ -944,7 +1213,15 @@ class Parser {
     ctx.attributeLines.set(attrKey, ctx.lineNumber);
 
     if (!attrSchema && owner.kind === 'trigger' && owner.type === 'instrument') {
-      ctx.addError(`Unknown instrument setting "${attributeName}". Set attack, decay, sustain or release here. Indent oscillator settings under their oscillator.`);
+      ctx.addError(`Unknown instrument setting "${attributeName}". Set attack, decay, sustain, release, range, channel, into or send here. Indent oscillator settings under their oscillator.`);
+      return;
+    }
+
+    // A mix's `feedback 30`, or `feedback pre 30` into a mix upstream
+    if (attrSchema?.withTarget) {
+      const value = this._readFeedback(owner, attributeName, valueStr, attrSchema);
+      if (value !== undefined) this._setValue(owner, attributeName, value);
+      ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
       return;
     }
 
@@ -971,6 +1248,69 @@ class Parser {
 
     // Set as current attribute for potential modulation
     ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
+  }
+
+  /**
+   * `send echo 30`, `send echo 30 room 10`, or one `send` line each: each
+   * name with its share (a number from 0 to 100, or a variable), in order.
+   * Pass 2 makes each a reference carrying its amount.
+   */
+  _parseSendAttribute(owner, attributeName, valueStr, attrSchema) {
+    const ctx = this.context;
+    const key = `${owner.id}|${attributeName}`;
+    let list = ctx.lists.get(key);
+    if (!list) ctx.lists.set(key, list = { names: [], refs: [] });
+    const words = valueStr.split(/[\s,]+/).filter(Boolean);
+    for (let i = 0; i < words.length; i += 2) {
+      const name = words[i];
+      if (!IDENTIFIER.test(name)) {
+        ctx.addError(`"${attributeName}" takes an effect or a mix by name and how much goes there: ${attributeName} echo 30`);
+        break;
+      }
+      if (words[i + 1] === undefined) {
+        ctx.addError(`Say how much goes to "${name}", in percent: ${attributeName} ${name} 30`);
+        break;
+      }
+      let amount = this._readAmount(words[i + 1].replace(/%$/, ''), 'Send amount');
+      if (amount === undefined) break;
+      if (typeof amount === 'number' && (amount < 0 || amount > 100)) {
+        const clamped = Math.max(0, Math.min(100, amount));
+        ctx.addWarning(`A send is a share from 0 to 100; playing ${clamped}`);
+        amount = clamped;
+      }
+      ctx.pending.push({
+        line: ctx.lineNumber, owner, attributeName, schema: attrSchema, text: name,
+        kind: 'component', name, list, index: list.names.length, amount,
+      });
+      list.names.push(name);
+    }
+    this._setValue(owner, attributeName, listValue(list.names));
+  }
+
+  /**
+   * `feedback 30` (back into its own input) or `feedback pre 30` (into the
+   * mix pre, upstream of it). The amount stops at the schema's max, so the
+   * loop can't grow; the engine also limits it softly.
+   */
+  _readFeedback(owner, attributeName, valueStr, attrSchema) {
+    const ctx = this.context;
+    const words = valueStr.split(/\s+/);
+    if (words.length > 2 || (words.length === 2 && !IDENTIFIER.test(words[0]))) {
+      ctx.addError(`Write "${attributeName} 30" (back into this mix) or "${attributeName} <mix> 30" (into a mix that feeds this one)`);
+      return undefined;
+    }
+    const to = words.length === 2 ? words[0] : null;
+    let amount = this._readAmount(words.at(-1).replace(/%$/, ''), 'Feedback amount');
+    if (amount === undefined) return undefined;
+    if (typeof amount === 'number') {
+      const clamped = Math.max(attrSchema.min, Math.min(attrSchema.max, amount));
+      if (clamped !== amount) {
+        ctx.addWarning(`Feedback goes from ${attrSchema.min} to ${attrSchema.max}, so it can never run away; playing ${clamped}`);
+        amount = clamped;
+      }
+    }
+    if (to) ctx.pending.push({ kind: 'feedbackTarget', line: ctx.lineNumber, owner, attributeName, name: to });
+    return { type: 'feedback', to, amount };
   }
 
   /**
@@ -1228,20 +1568,20 @@ class Parser {
    * A modulation amount: a number, or a variable or expression read live.
    * undefined when it is wrong (the error says why).
    */
-  _readAmount(text) {
+  _readAmount(text, label = 'Modulation amount') {
     const ctx = this.context;
     if (text === undefined) return 1;
     const t = text.trim();
     if (NUMBER.test(t)) return parseFloat(t);
     const check = ExpressionEvaluator.check(t);
     if (!check.ok) {
-      ctx.addError(`Modulation amount "${t}" is not a number, a variable or an expression of them`);
+      ctx.addError(`${label} "${t}" is not a number, a variable or an expression of them`);
       return undefined;
     }
     if (check.variables.length === 0) {
       const n = ExpressionEvaluator.evaluate(t, () => null);
       if (n === null) {
-        ctx.addError(`Modulation amount "${t}" is not a number`);
+        ctx.addError(`${label} "${t}" is not a number`);
         return undefined;
       }
       return n;
@@ -1261,7 +1601,7 @@ class Parser {
       const err = (message) => ctx.addError(message, p.line);
       switch (p.kind) {
         case 'component': {
-          if (p.owner.kind === 'trigger') ctx.masterUsed.add(p.name);
+          if (p.owner.kind === 'trigger' && p.owner.type === 'master') ctx.masterUsed.add(p.name);
           const accepts = p.schema.acceptsComponents || [];
           const wants = orList(accepts.map(article));
           let ref;
@@ -1271,6 +1611,8 @@ class Parser {
             err(`"${p.name}" is ${article(info.type)}; "${p.attributeName}" needs ${wants}`);
           } else {
             ref = { type: 'component_ref', value: p.name, componentType: info.type };
+            // (a send's share goes with its name)
+            if (p.amount !== undefined) ref.amount = p.amount;
             ctx.usedNames.add(p.name);
           }
           if (p.list) {
@@ -1342,7 +1684,7 @@ class Parser {
               err(`"${p.attributeName}" takes a number and can't use the variable "${p.name}"`);
               this._setValue(p.owner, p.attributeName, undefined);
             }
-          } else if (info && acceptsMod.includes(info.type)) {
+          } else if (info && acceptsMod.includes(info.type) && !OSCILLATOR_SOURCES.includes(info.type)) {
             // BACKWARDS COMPATIBILITY: "pitch vibrato" is "pitch 0" with a
             // nested "modulation vibrato"
             ctx.addWarning(
@@ -1391,6 +1733,8 @@ class Parser {
             err(`"${p.name}" is a variable, and a variable can't modulate; to scale a modulation by it, write "modulation <lfo> * ${p.name}"`);
           } else if (!info) {
             err(`Modulator "${p.name}" not found or is not a component`);
+          } else if (!accepts.includes(info.type) && OSCILLATOR_SOURCES.includes(info.type)) {
+            err(`"${p.name}" is ${article(info.type)}: an oscillator can drive only an oscillator's pitch or detune (FM) or its volume (ring modulation), not "${p.attributeName}"`);
           } else if (!accepts.includes(info.type)) {
             err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key, bend, pressure, a cc (cc74) or a pad (pad3)`);
           } else {
@@ -1502,7 +1846,8 @@ class Parser {
     // Every line of a loop is marked, then none of them plays
     const looped = [];
     for (const p of mods) {
-      if (p.ref.builtIn) continue;
+      // (an oscillator may drive itself, or one that drives it: feedback)
+      if (p.ref.builtIn || OSCILLATOR_SOURCES.includes(p.ref.componentType)) continue;
       const owners = p.owner.kind === 'component' ? [p.owner.name]
         : p.owner.kind === 'variable' ? usersOf(p.owner.name) : [];
       const loop = owners.find(owner => reaches(p.name, owner));
@@ -1586,6 +1931,158 @@ class Parser {
         error(track.instrumentLine, `Unknown instrument "${track.instrument}". Define "instrument ${track.instrument}" at the left margin or remove this line to use the main sound.`);
       }
     }
+    // A section that chooses an instrument (master, a key, pad or note)
+    for (const [line, node] of this.context.sourceMap) {
+      if (node.kind !== 'attribute' || node.attribute !== 'instrument' || node.owner?.kind !== 'trigger') continue;
+      const chosen = this.store.getTriggerAttribute(node.owner.scopeKey, 'instrument');
+      if (typeof chosen === 'string' && !names.has(chosen)) {
+        error(line, `Unknown instrument "${chosen}". Define "instrument ${chosen}" at the left margin with an oscillator in it.`);
+      }
+    }
+  }
+
+  /**
+   * Routing (CL-60): what goes into a mix must not come back round to it
+   * (only feedback may, through its limit), feedback goes to a mix upstream,
+   * and a track's into and send name what is there. Collects every effect
+   * something sends to into the store, for the engine to build.
+   */
+  _checkRouting(loop) {
+    const ctx = this.context;
+    const store = this.store;
+    const nameOf = (v) => {
+      const raw = v && typeof v === 'object' && !v.type && 'value' in v ? v.value : v;
+      return raw && typeof raw === 'object' ? raw.value : raw;
+    };
+    const sendsOf = (raw) => {
+      const v = raw && typeof raw === 'object' && !Array.isArray(raw) && !raw.type && 'value' in raw ? raw.value : raw;
+      return (Array.isArray(v) ? v : v ? [v] : []).filter(r => r && typeof r === 'object' && r.type === 'component_ref');
+    };
+    const mixes = new Map();
+    const sendTargets = new Set();
+    const fed = new Set();
+    const noteSends = (raw) => {
+      for (const ref of sendsOf(raw)) {
+        if (ref.componentType === 'mix') fed.add(ref.value);
+        else sendTargets.add(ref.value);
+      }
+    };
+    for (const [name, info] of store.nameRegistry) {
+      const component = info.type === 'variable' ? null : store.getComponent(name);
+      if (!component) continue;
+      if (component.type === 'mix') mixes.set(name, component);
+      const into = nameOf(component.attributes?.into);
+      if (typeof into === 'string') fed.add(into);
+      noteSends(component.attributes?.send);
+    }
+    for (const [key, trigger] of Object.entries(store.components.triggers)) {
+      if (!key.startsWith('instrument_')) continue;
+      const into = nameOf(trigger.attributes?.into);
+      if (typeof into === 'string') fed.add(into);
+      noteSends(trigger.attributes?.send);
+    }
+
+    // A track's into and send: the score is read apart from the store
+    for (const track of loop?.tracks ?? []) {
+      if (track.into) {
+        const info = store.getNameInfo(track.into);
+        if (info?.type !== 'mix') ctx.addError(`Nothing is a mix named "${track.into}": write "mix ${track.into}" at the left margin`, track.intoLine);
+        else fed.add(track.into);
+      }
+      for (const send of track.sends ?? []) {
+        const component = store.getComponent(send.name);
+        if (!component || !this.schemas.COMPONENT_SCHEMAS.mix.attributes.send.acceptsComponents.includes(component.type)) {
+          ctx.addError(`"send" needs an effect or a mix by name; nothing like that is named "${send.name}"`, send.line);
+        } else {
+          ctx.usedNames.add(send.name);
+          if (component.type === 'mix') fed.add(send.name);
+          else sendTargets.add(send.name);
+        }
+      }
+    }
+
+    // Where each mix goes: into one mix, and sends to others
+    const next = (name) => {
+      const mix = mixes.get(name);
+      if (!mix) return [];
+      const into = nameOf(mix.attributes?.into);
+      const out = typeof into === 'string' && mixes.has(into) ? [into] : [];
+      for (const ref of sendsOf(mix.attributes?.send)) if (ref.componentType === 'mix') out.push(ref.value);
+      return out;
+    };
+    const reaches = (from, target, seen = new Set()) => next(from).some(n =>
+      n === target || (!seen.has(n) && (seen.add(n), reaches(n, target, seen))));
+    for (const name of mixes.keys()) {
+      if (!reaches(name, name)) continue;
+      const line = ctx.attributeLines.get(`c:${name}|into`) ?? ctx.componentLines.get(name) ?? null;
+      ctx.addError(`"${name}" comes back round into itself: only feedback can do that (feedback 30 under ${name})`, line);
+      // (the engine never builds a loop without the limit)
+      store.updateComponentAttribute(name, 'into', undefined);
+      store.updateComponentAttribute(name, 'send', undefined);
+    }
+
+    // Feedback goes to the mix itself or one that feeds it
+    for (const p of ctx.pending) {
+      if (p.kind !== 'feedbackTarget') continue;
+      const info = store.getNameInfo(p.name);
+      const owner = p.owner.name;
+      let why = null;
+      if (!info) why = `nothing is named "${p.name}"`;
+      else if (info.type !== 'mix') why = `"${p.name}" is ${article(info.type)}, and feedback goes to a mix`;
+      else if (p.name !== owner && !reaches(p.name, owner)) why = `"${p.name}" doesn't go into "${owner}", so this wouldn't be feedback`;
+      if (why) {
+        ctx.addError(`Feedback goes back into this mix (feedback 30) or into a mix that feeds it: ${why}`, p.line);
+        store.updateComponentAttribute(owner, 'feedback', undefined);
+      } else {
+        fed.add(p.name);
+      }
+    }
+
+    // A mix nothing goes into is silent
+    for (const name of mixes.keys()) {
+      if (fed.has(name)) continue;
+      ctx.addWarning(`mix "${name}" has nothing going into it: write "into ${name}" under an oscillator, instrument, track or mix`,
+        ctx.componentLines.get(name) ?? null);
+    }
+    store.sendTargets = sendTargets;
+  }
+
+  /**
+   * Every name a `from`, `output` or `sends` line gives is a device or
+   * variable the document declares; one device at most gives the clock
+   */
+  _checkDevices(loop) {
+    const devices = this.store.devices;
+    const error = (line, message) => this.context.errors.push({ line, message });
+    const unknown = (name) => `No device is named "${name}": name it at the left margin, like "device ${name} = launchpad"`;
+    const plain = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
+    for (const [line, node] of this.context.sourceMap) {
+      if (node.kind !== 'attribute' || node.owner?.kind !== 'trigger') continue;
+      const value = plain(this.store.getTriggerAttribute(node.owner.scopeKey, node.attribute));
+      if (node.attribute === 'from' && typeof value === 'string') {
+        if (!devices.has(value)) error(line, unknown(value));
+        else if (node.owner.type === 'key' && !/^key_[a-g]#?-?\d/.test(node.owner.scopeKey)) {
+          this.context.addWarning('"from" is for a MIDI key, like "key c1": the computer\'s keys come from no device', line);
+        }
+      }
+      if (node.attribute === 'output' && typeof value === 'string') {
+        const out = parseOutput(value);
+        if (out.device && !devices.has(out.device)) error(line, unknown(out.device));
+      }
+    }
+    for (const track of loop?.tracks ?? []) {
+      if (track.output?.device && !devices.has(track.output.device)) error(track.outputLine, unknown(track.output.device));
+    }
+    const clocks = [...devices.values()].filter(d => d.clock === 'in');
+    for (const d of clocks.slice(1)) {
+      error(d.line, `Only one device can give the clock: "${clocks[0].name}" already does`);
+    }
+    for (const d of devices.values()) {
+      for (const send of d.sends) {
+        if (typeof send.value !== 'string') continue;
+        if (this.store.getNameInfo(send.value)?.type !== 'variable') error(send.line, `No variable is named "${send.value}"`);
+      }
+    }
   }
 
   /**
@@ -1638,6 +2135,7 @@ class Parser {
     const usedBy = new Map(); // component type -> [{ section, attribute }]
     for (const [section, schema] of Object.entries(triggers)) {
       for (const [attribute, attrSchema] of Object.entries(schema.attributes || {})) {
+        if (attrSchema.notASlot) continue; // into and send name a destination
         for (const type of attrSchema.acceptsComponents || []) {
           if (!usedBy.has(type)) usedBy.set(type, []);
           usedBy.get(type).push({ section, attribute });

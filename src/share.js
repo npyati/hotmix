@@ -3,6 +3,10 @@
  * backend. `#doc=z.<base64url of deflate-raw>` is compressed, so a long
  * instrument still makes a link chat apps don't cut off; the older
  * `#doc=<base64>` links still open.
+ *
+ * Words after the payload, `&upgrade`, are flags (the payload is base64url,
+ * so it never holds an `&`). The document inside records the release that
+ * wrote it (src/release.js).
  */
 
 const COMPRESSED = 'z.';
@@ -51,6 +55,12 @@ export async function decodeShare(payload) {
 
 /** The `#doc=` payload in a location hash, or null if there is none */
 export function sharePayload(hash) {
-  const match = /^#doc=(.*)$/s.exec(hash || '');
+  const match = /^#doc=([^&]*)/s.exec(hash || '');
   return match ? match[1] : null;
+}
+
+/** The flags after a `#doc=` payload: `#doc=...&upgrade` → Set {'upgrade'} */
+export function shareFlags(hash) {
+  const match = /^#doc=[^&]*&(.*)$/s.exec(hash || '');
+  return new Set(match ? match[1].split('&').filter(Boolean) : []);
 }

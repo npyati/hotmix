@@ -2,6 +2,7 @@
 //! in a single AudioWorkletNode; native apps call it from their audio
 //! callback. Notes are scheduled to the sample; render() allocates nothing.
 
+pub mod audio;
 pub mod modulator;
 pub mod patch;
 pub mod voice;
@@ -115,6 +116,9 @@ impl Live {
         }
         for (r, route) in patch.routes.iter().enumerate() {
             put(&mut self.amounts[r], route.amount);
+        }
+        for (k, link) in patch.links.iter().enumerate() {
+            put(&mut self.amounts[patch.routes.len() + k], link.amount);
         }
     }
 
@@ -419,3 +423,5 @@ impl Synth {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod audio_tests;

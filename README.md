@@ -30,7 +30,7 @@ changes with it: the text is always the instrument.
   The letter rows are notes, chromatic from C3 on Z. Esc goes back to the
   text.
 - A `key` section turns a key into a chord key: hold it and play roots with
-  the other hand. The starting document puts chords on 1 to 8. Hold two
+  the other hand. The Full tour starter puts chords on 1 to 8. Hold two
   chord keys for one chord (minor and dominant7 make minor7). A chord stays
   for as long as its note sounds, even after you lift the chord key;
   pressing another chord key changes it, keeping the shared tones and bass.
@@ -45,6 +45,14 @@ changes with it: the text is always the instrument.
   drives a variable across its range). A MIDI key can be a chord key by its
   note (`key c1` with `chord minor`), and so can a button that sends a CC
   (`cc 20` with `chord minor7`), so a controller alone can play chords.
+- `device pads = launchpad` names a MIDI device by a piece of its port
+  name; `from pads` in a `pad`, `cc` or MIDI `key` section limits it to
+  that device, so two controllers can each have their own `cc 74`.
+- MIDI out: `output midi fm channel 2` in a loop track or an instrument
+  sends its notes to a device (`output synth midi fm` for both). Under a
+  device, `sends cc 74 cutoff` sends a variable as a control change
+  whenever it changes, `clock in` follows the device's MIDI clock (tempo,
+  start and stop), and `clock out` sends it HOT MIX's while a loop plays.
 - The **Controller** command draws your controller (an Arturia MiniLab
   mkII for now): click a knob, pad, key or strip to choose what it drives,
   and the binding is written into the document. Drawings are data files
@@ -65,12 +73,26 @@ spaces, and a `modulation` line under an attribute is indented four.
   `compressor`. `master` names the filter, effect and compressor the whole
   instrument goes through; an oscillator's own `filter tone` gives each of
   its notes a filter.
+- **Routing:** unwritten, everything goes through master's chain.
+  `send echo 30` sends a share of an oscillator, instrument, mix or track to
+  an effect as well; `into drums` sends it into a `mix` of that name instead,
+  heard through the mix's own filters and effects; `feedback 30` under a mix
+  feeds it back into itself (at most 95, softly limited).
+- **Instruments:** a named `instrument` plays from a track, from master
+  (`instrument lead`: the keyboard), a held key or pad, a note section, a
+  range of keys (`range c1 b2`) or a MIDI channel (`channel 2`).
 - **Movement:** `lfo`, `envelope`, `noise`, `random` and `steps`, plus the
   built-in sources `velocity`, `key`, `bend` and `pressure`, and a
   controller's knob or pad read directly (`cc74`, `pad3`). Almost every number can take a `modulation`, at a
   depth (`modulation vibrato * 0.5`) that can itself be a variable. A delay
   time or lfo rate written in bars or beats (`time 1/8 bar`, `rate 1 beat`)
   follows `master` `tempo`.
+- **FM, ring and sync:** an oscillator named under another's `pitch`
+  (`modulation op2 * 3`) is FM, under its `volume` ring modulation, and
+  `sync op2` hard-syncs to it; a modulator can be silent at `volume 0`.
+  `wave noise` (or `noise pink`) is noise you can hear. *Open DX7 Patch…*
+  (or dropping a `.syx` file) opens a DX7 voice or bank, as Dexed and the
+  M-VAVE FM-1 save them, as six oscillators driving each other.
 - **Playing:** `master` `voices mono` plays one note at a time, and `glide`
   slides each new note in from the last. An oscillator's `unison 5` sounds
   five copies, `spread` cents apart and `width` across the stereo field.
@@ -290,7 +312,15 @@ layout.
 - *Copy Share Link* puts the whole instrument, compressed, into a URL.
   Opening a link, a starter or another instrument never loses unsaved work:
   it is kept in the library as "untitled" with a date, and a notice under
-  the editor offers to go back.
+  the editor offers to go back. A link opened over unsaved work asks
+  first: replace yours, or take pieces.
+- *Take Pieces From a File, a Link or a Saved Instrument* opens another
+  instrument beside yours. Its sections are listed in the component
+  palette: click or drag one in, and it comes with what it names (renamed
+  if your document uses the name already). `# from <name>` at the top
+  records where it came from.
+- Installed from the browser (to the dock or home screen), HOT MIX opens
+  offline. A new release arrives on the next visit with a connection.
 - *Start Recording* captures the output; *Stop Recording & Download* saves
   a compressed file (.webm, or .m4a in Safari) and *Stop Recording &
   Download WAV* a full-quality one.

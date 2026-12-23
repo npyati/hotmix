@@ -1,5 +1,6 @@
 import { midiToFrequency, midiToNoteName } from './engine.js';
 import { resolveChord, voiceChord } from './voicing.js';
+import { outputOf } from '../dsl/output.js';
 
 // The score supplies the harmony: a bare pitch is one note, a named chord
 // is spaced by master's voicing (and voice leading, chord to chord along
@@ -92,26 +93,37 @@ function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'clo
   attacks.sort((a, b) => a.start - b.start);
   // Ignore changes to comments, source line numbers and other editor metadata.
   const velocity = velocityOf(loop);
-  const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, shape, attacks]);
+  const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, loop.into, loop.sends?.map(s => [s.name, s.amount]), shape, attacks]);
   return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key };
 }
 
 // The phrase owns its notes. The enclosing track owns its sound, level and
 // step size. Compile each distinct phrase once, regardless of song length.
 function compile(track, tempo, origin, engine, arranged) {
-  const patch = engine.instrumentFor(track.instrument);
+  // (its into and send lines go with every note: CL-60)
+  const patch = engine.instrumentFor(track.instrument, track);
   const shape = shapeOf(engine);
-  if (!track.phrases) return compileCycle(track, tempo, origin, engine.chordTable, patch, shape);
+  // Where the notes go: the synth, a MIDI device, or both (CL-63)
+  const output = outputOf(track, engine.store);
+  if (!track.phrases) return withOutput(compileCycle(track, tempo, origin, engine.chordTable, patch, shape), output);
   const phrases = new Map();
   for (const { name, length, events } of track.phrases) {
     if (!length) continue;
     const loop = { ...track, phraseName: name, length, events };
-    const cycle = compileCycle(loop, tempo, origin, engine.chordTable, patch, shape);
+    const cycle = withOutput(compileCycle(loop, tempo, origin, engine.chordTable, patch, shape), output);
     if (!arranged) return cycle;
     phrases.set(name, cycle);
   }
   const key = JSON.stringify([...phrases.keys()].sort().map(name => [name, phrases.get(name).key]));
   return { tempo, origin, phrases, key };
+}
+
+// A change of output is a change of plan, like a change of notes
+function withOutput(cycle, output) {
+  if (!output) return cycle;
+  cycle.output = output;
+  cycle.key += JSON.stringify(output);
+  return cycle;
 }
 
 // A named phrase starts on its entrance. A queued edit within that span
@@ -286,15 +298,17 @@ export class LoopPlayer {
     if (event?.midi == null) return;
     const when = this.clock.currentTime;
     const duration = Math.min(0.6, event.duration * loop.step * 240 / tempo);
-    const patch = this.engine.instrumentFor(loop.instrument);
+    const patch = this.engine.instrumentFor(loop.instrument, loop);
+    const output = outputOf(loop, this.engine.store);
     for (const midi of pitches(event, this.engine.chordTable, shapeOf(this.engine))) {
-      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch);
+      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch, output);
     }
   }
 
   stopAudition() { this._silence(this._preview); }
 
   _silence(ids, from = -Infinity) {
+    this.engine.midiOut?.cut(ids, from);
     const now = this.clock.currentTime;
     for (const id of ids) {
       const voice = this.engine.voices.get(id);
@@ -310,8 +324,11 @@ export class LoopPlayer {
     }
   }
 
-  _sound(ids, root, midi, when, end, velocity, patch) {
+  _sound(ids, root, midi, when, end, velocity, patch, output = null) {
     if (!velocity) return;
+    // `output midi`: the note goes to the device; without synth, only there
+    if (output?.midi) this.engine.midiOut?.note(ids, output, midi, velocity, when, end);
+    if (output && !output.synth) return;
     const name = midiToNoteName(root);
     for (const playGroup of this.engine._playGroups(name, null, patch)) {
       const id = this.engine.voiceOn(name, midiToFrequency(midi), {
@@ -382,7 +399,7 @@ export class LoopPlayer {
   }
 
   _renderNotes(plan, from, until, restore, exit = Infinity) {
-    const { attacks, origin, seconds, period, patch } = plan;
+    const { attacks, origin, seconds, period, patch, output } = plan;
     // Jump over a stalled tab's missed cycles. Derive every timestamp from
     // the same origin so neither stalls nor rounding can shift the grid.
     for (let cycle = Math.max(0, cycleAt(plan, from)); ; cycle++) {
@@ -395,7 +412,7 @@ export class LoopPlayer {
         for (const { midi, end } of attack.notes) {
           const release = Math.min(at + end * seconds, exit);
           if (release > from + EPSILON) {
-            this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch);
+            this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch, output);
           }
         }
       }

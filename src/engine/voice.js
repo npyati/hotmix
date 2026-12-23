@@ -11,6 +11,8 @@
  *   sum -> [note/key-scope processors] -> voiceGain (velocity x balance)
  *       -> [note/key-scope delay/reverb: after the envelope, ringing out]
  *       -> outGain (only moves when the voice is stolen) -> bus
+ *   levelGain -> [into: a mix's input, at velocity x balance, instead of the sum]
+ *             -> [send: a share of it to an effect's or mix's input] (routing.js)
  *
  * Everything that follows the document re-reads its component from the
  * store by name, so typed numbers move held notes as variables do.
@@ -25,11 +27,13 @@ import { readWave, waveCoefficients } from '../dsl/wave-shape.js';
 import { oscillatorEffects, splitEffects, sharedChain } from './osc-effects.js';
 import { noteNameToMidi } from './voicing.js';
 import { findSample, sliceOf, SAMPLE_ROOT_HZ } from './samples.js';
+import { oscillatorRouting, routeKey, shareOf } from './routing.js';
 
 // The new engine tunes each oscillator of each note a hair apart, as
 // analog oscillators drift: chords beat gently instead of sitting frozen
 const DRIFT_CENTS = 3;
-import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole, textRange } from '../dsl/schemas.js';
+import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, ComponentRole, OSCILLATOR_SOURCES, textRange } from '../dsl/schemas.js';
+import { getAudioNoiseBuffer } from './noise.js';
 
 const STEAL_FADE = 0.008;
 
@@ -42,7 +46,7 @@ const periodicWaves = new WeakMap();
  * read in steps of a tenth of a percent.
  */
 export function periodicWaveFor(ctx, read, duty = 50) {
-  if (!read || read.error || read.kind === 'plain' || typeof ctx.createPeriodicWave !== 'function') return null;
+  if (!read || read.error || read.kind === 'plain' || read.kind === 'noise' || typeof ctx.createPeriodicWave !== 'function') return null;
   const width = Math.round(duty * 10) / 10;
   const key = read.kind === 'pulse' ? `pulse ${width}` : read.kind === 'harmonics' ? `harmonics ${read.amps.join(' ')}` : `shape ${read.formula}`;
   let cache = periodicWaves.get(ctx);
@@ -179,6 +183,10 @@ export class Voice {
     // What modulation reads: { velocity, midi, bendNode, bend(), origin, seed }
     this.env = opts.env || { velocity: this.velocity };
     this.onEnded = opts.onEnded || (() => {});
+    // Routing (CL-60): a track's into and sends, and the engine's inputs
+    // for mixes and sends
+    this.routing = opts.routing || null;
+    this._routeInput = opts.routeInput || null;
 
     this.startTime = 0;
     this.releaseAt = Infinity;
@@ -319,7 +327,15 @@ export class Voice {
     const copies = [];
     for (let i = 0; i < count; i++) {
       let osc;
-      if (recording) {
+      if (read.kind === 'noise' && !recording) {
+        // Noise has no pitch: its "frequency" is a param nothing hears
+        osc = ctx.createBufferSource();
+        osc.buffer = getAudioNoiseBuffer(ctx, read.color);
+        osc.loop = true;
+        const unheard = ctx.createGain();
+        osc.frequency = unheard.gain;
+        osc.noiseStart = Math.random() * osc.buffer.duration;
+      } else if (recording) {
         osc = ctx.createBufferSource();
         osc.buffer = recording.buffer;
         osc.loop = true;
@@ -348,7 +364,9 @@ export class Voice {
     const pitchOf = (freq) => (recording ? freq / SAMPLE_ROOT_HZ : freq);
     for (const { osc: copy } of copies) this._setPitch(copy.frequency, pitchOf(baseFreq), when);
 
-    const mods = (attr) => modulationRefs(store, attrs[attr]).filter(ref => ref.componentType);
+    // (an oscillator driving this one, FM or ring, is heard only in the synth engine)
+    const mods = (attr) => modulationRefs(store, attrs[attr])
+      .filter(ref => ref.componentType && !OSCILLATOR_SOURCES.includes(ref.componentType));
     const pitchMods = [...mods('pitch'), ...mods('detune')];
     const volumeMods = mods('volume');
     const keyVolumeMods = this._keyMods.volume.filter(ref => ref.componentType);
@@ -418,8 +436,13 @@ export class Voice {
 
     const levelGain = ctx.createGain();
     tail.connect(levelGain);
+    // Into a mix instead of the bus, and shares to sends (routing.js)
+    const route = this._routeInput
+      ? oscillatorRouting(store, component, this.instrumentScope, this.routing)
+      : { into: null, sends: [] };
+    const intoNode = route.into ? this._routeInput(routeKey(route.into, true)) : null;
     const chain = shared.length
-      ? sharedChain(ctx, store, component.name, this.instrumentScope, shared, this._destination)
+      ? sharedChain(ctx, store, component.name, this.instrumentScope, shared, intoNode || this._destination)
       : null;
     if (chain) {
       // Into the shared chain at the note's level (velocity x balance);
@@ -432,8 +455,21 @@ export class Voice {
       this._nodes.push(send);
       chain.users.add(this);
       this._chains.push(chain);
+    } else if (intoNode) {
+      // At the note's level (velocity x balance), faded when it is stolen
+      this._send(levelGain, intoNode, null);
     } else {
       levelGain.connect(this._sumTarget);
+    }
+    for (const send of route.sends) {
+      const scope = this.scopeKey;
+      // (the share is re-read from the document as it changes)
+      const share = () => {
+        const now = oscillatorRouting(this.store, currentComponent(this.store, component), this.instrumentScope, this.routing)
+          .sends.find(s => s.name === send.name);
+        return shareOf(this.store, now ? now.amount : 0, scope);
+      };
+      this._send(levelGain, this._routeInput(routeKey(send.name, send.mix)), share);
     }
     this._nodes.push(...copies.map(c => c.osc), envGain, levelGain);
 
@@ -480,9 +516,28 @@ export class Voice {
     const tracker = new EnvelopeTracker(envGain.gain);
     scheduleADS(tracker, { attack: env.attack, decay: env.decay, sustain: env.sustain, peak: 1 }, when);
 
-    for (const copy of copies) copy.osc.start(when);
+    for (const copy of copies) {
+      if (copy.osc.noiseStart !== undefined) copy.osc.start(when, copy.osc.noiseStart);
+      else copy.osc.start(when);
+    }
     if (detuneBus) detuneBus.start(when);
     this.oscillators.push({ osc, copies, detuneBus, tracker, release: env.release, baseFreq: pitchOf(baseFreq) });
+  }
+
+  /**
+   * A path out of the voice other than the sum (a shared effect chain, a
+   * mix, a send): its gain is the voice's level times `share` (0..1, read
+   * live), and it fades with the voice when stolen or cancelled
+   */
+  _send(from, to, share = null) {
+    const send = this.ctx.createGain();
+    send.share = share;
+    send.gain.value = this._levelOfVoice() * (share ? share() : 1);
+    from.connect(send);
+    send.connect(to);
+    this._sends.push(send);
+    this._nodes.push(send);
+    return send;
   }
 
   /** Set a frequency param for a note starting at `when`, gliding in if asked */
@@ -561,7 +616,8 @@ export class Voice {
     const voiceLevel = this._levelOfVoice();
     if (Math.abs(voiceLevel - this.voiceGain.gain.value) > 1e-6) smoothSet(this.ctx, this.voiceGain.gain, voiceLevel);
     for (const send of this._sends) {
-      if (Math.abs(voiceLevel - send.gain.value) > 1e-6) smoothSet(this.ctx, send.gain, voiceLevel);
+      const level = voiceLevel * (send.share ? send.share() : 1);
+      if (Math.abs(level - send.gain.value) > 1e-6) smoothSet(this.ctx, send.gain, level);
     }
     for (const chain of this._chains) chain.refresh();
     for (const modulator of this.modulators) {

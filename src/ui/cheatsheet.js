@@ -28,6 +28,8 @@ const GENERAL = [
   ['    modulation pressure', 'aftertouch: how hard a held key is pressed down (0 to 1)'],
   ['variable cutoff = 800\n  modulation sweep', 'a modulated variable moves everything that uses it'],
   ['oscillator lead\n  filter tone', 'its own filter (a lowpass, highpass, bandpass or notch by name), one per note'],
+  ['oscillator\n  lowpass 800', 'the short form: a component without a name is given one (shown faintly); written under an oscillator or master, a filter or effect is used there, its main setting on the same line'],
+  ['master\n  delay 1/8\n  reverb', 'a delay or reverb under master is one of its effects, in order; on the header a fraction is a length in bars'],
   ['bandpass voice\n  low 300\n  high 3000', 'a bandpass or notch by its edges; or frequency (its centre) and width in octaves, which a modulation on frequency sweeps whole'],
   ['oscillator lead\n  release 2000', "attack, decay, sustain and release are master's unless set here"],
   ['sample bell\n  file bell.wav #3f9a2c1e\n  root c4\n  repeat on', 'a sound file as an instrument: drop the file on the page to add it; c4 (its root) plays it as recorded, other keys faster or slower; kept in this browser, not in links'],
@@ -42,9 +44,16 @@ const GENERAL = [
   ['key c1\n  chord minor', 'a MIDI keyboard key, by its note, held as a chord key'],
   ['master\n  key d minor\n  snap on', 'key mode: 1-7 play the chord on each step of the key, 8 plays V7; snap on moves notes outside the key into it'],
   ['cc 20\n  chord minor7', 'a controller button (a CC) held as a chord key'],
+  ['device pads = launchpad', 'names the MIDI device whose name contains "launchpad"'],
+  ['pad 1\n  from pads\n  chord minor', 'from: only that device\'s pad 1 (or key, or cc); without from, any device'],
+  ['device drums = ep-133\n  clock in', 'follow its MIDI clock: its tempo goes into master tempo, its start and stop play the loop'],
+  ['device fm = fm-1\n  clock out\n  sends cc 74 cutoff', 'send it clock and start/stop while a loop plays; send cc 74 the value of cutoff (0-127 across its range) whenever it changes'],
   ['pad 1\n  variable vibrato_depth = 40', 'held, a pad or key sets the variable for everything sounding; let go, it goes back'],
   ['play\n  mode arp\n  sync off', 'arpeggios and bass lines step together on the beat of master tempo, from the next step; sync off starts them at the key press'],
   ['bass\n  mode walk', 'a walking bass through the chord, each fourth step a semitone into the root'],
+  ['oscillator lead\n  send echo 30\n  into bus', 'send a share to an effect or mix; go into a mix instead of straight to master'],
+  ['mix bus\n  filter warm\n  feedback 30', 'a mix: filters and effects on everything in it; feedback back into itself (or a mix upstream), at most 95'],
+  ['master\n  instrument lead\ninstrument bass\n  range c1 b2\n  channel 2', 'a named instrument plays from the keyboard, a range of keys, a MIDI channel, a held key or pad, or a note section'],
   ['display\n  front pink\n  slices colors', "Terrain's colours: the front slice's fill, and a palette colour for each slice (or name them: slices pink blue)"],
   ['# comment', 'ignored, on its own line or after a value'],
 ];
@@ -56,16 +65,18 @@ export const LOOPS = [
   ['song\n  1 bar air\n  2 bars air pulse\n  2 beats pulse\n\nloop glow\n  track air\n    note g4 for 16\n  track pulse\n    note g3', 'each row: how long, then the tracks to hear; the song plays once'],
   ['song\n  2 bars verse: bass\n  2 bars bass.lift\n\nloop dawn\n  track bass\n    phrase verse\n      note a2 for 4\n    phrase lift\n      note c3 for 4', 'a label picks the phrase of that name on each track; track.phrase picks one for one track'],
   ['loop evening\n  track keys\n    instrument felt\n    note c4 for 2\n\ninstrument felt\n  oscillator soft\n    wave triangle\n    volume 20', 'a track can play its own instrument, defined at the left margin with at least one oscillator'],
+  ['loop evening\n  track keys\n    send echo 40\n    into bus\n    note c4 for 2\n\ndelay echo\n  mix 100\n\nmix bus\n\noscillator soft\n  wave triangle', 'a track sends a share of itself to an effect or mix, and can go into a mix'],
   ['loop a\n  note c4 chord major7 for 4', 'a named chord for four steps'],
   ['loop a\n  note g3\n    chord sus4 for 2\n    chord dominant7 for 2', 'hold the shared notes through a chord change; the lengths add up'],
   ['loop a\n  rest for 2', 'two silent steps; notes, chords and rests last one step unless given a length'],
   ['loop a\n  quantize 50\n  length 2 bars\n  note c4 at 5 late 0.2 for 1.5 velocity 90', 'timing as played: at a step (notes can overlap), a little late or early, part of a step long, how hard; quantize 0 to 100 pulls it onto the grid'],
+  ['device fm = fm-1\n\nloop a\n  track bass\n    output midi fm channel 2\n    note c2 for 4', 'a track plays a MIDI device instead of the synth (output synth midi fm: both); an instrument can have the same output line'],
 ];
 
 // One way of writing keys throughout (Cmd on a Mac, Ctrl elsewhere)
 export const KEYS = [
   ['Z X C … P', 'notes, chromatic from C3 on Z (click the keyboard strip first)'],
-  ['1 2 3 … 0', 'more notes, or chords where a key section gives them one (1-8 in the starting document); with master key set, 1-8 play the key\'s chords'],
+  ['1 2 3 … 0', 'more notes, or chords where a key section gives them one (1-8 in the Full tour starter); with master key set, 1-8 play the key\'s chords'],
   ['- =', 'on the keyboard: every key down or up an octave (or ‹ › on the strip)'],
   ['Esc', 'from the keyboard back to the text; closes a dialog'],
   ['/', 'command palette, on an empty line'],
@@ -73,7 +84,9 @@ export const KEYS = [
   ['Cmd/Ctrl + ↑ / ↓', 'nudge the number under the cursor (add Shift for ×10)'],
   ['Cmd/Ctrl + K', 'focus the playing keyboard'],
   ['Space', 'play or stop the loop or song, with the keyboard focused'],
-  ['Cmd/Ctrl + S', 'save instrument'],
+  ['Cmd/Ctrl + S', 'save to a .mix file'],
+  ['Cmd/Ctrl + O', 'open a .mix file'],
+  ['Cmd/Ctrl + \\', 'spread: the whole document in columns by type (Esc closes)'],
   ['Cmd/Ctrl + /', 'comment a line in or out'],
   ['Cmd/Ctrl-click, F12', "go to a variable's definition"],
   ['Shift + Alt + F', 'format document: tidy indents and spacing (lines it does not know stay put)'],
@@ -137,6 +150,7 @@ function buildContent() {
 // The Basics of the markdown reference: each block is a whole document
 // that parses clean, so an instrument written in its style plays as written
 const BASICS = [
+  ['variable brightness = 2400 [300, 9000]\n\noscillator\n  wave sawtooth\n  lowpass brightness\n    resonance 4\n\nmaster\n  delay 1/8\n  reverb 2s', 'the short form: a component without a name is given one from the name pool; written under an oscillator or master, a filter or effect is defined and used there in one go, with its main setting (or a variable) on the header line. The same as lowpass tone at the margin with filter tone under the oscillator'],
   ['variable level = 50', 'reusable value'],
   ['variable cutoff = 2000 [200, 8000]', 'variable with a range (slider + CC target)'],
   ['variable pattern = up [up, updown, down]\n\nplay\n  mode arp\n  direction pattern\n\npad 1\n  cycles pattern\n\npad 2\n  sets pattern down', "a variable of choices (words, or three or more numbers); a setting that takes words can use it. A pad, key or button that cycles it steps to the next choice on each tap, wrapping round; one that sets it gives one value that stays. Both rewrite the variable's line"],
@@ -155,6 +169,10 @@ const BASICS = [
   ['variable level = 50\n\noscillator lead\n  volume level\n\nnote c\n  variable level = 20\n  oscillator low\n    octave -1', 'components and variables in note c sound on every C; note c4 can set its own'],
   ['oscillator reed\n  wave pulse\n  duty 30\n    modulation pwm\n\nlfo pwm\n  rate 0.5\n  depth 15', 'a pulse is high for duty percent of each cycle (50 is a square); an lfo on duty sweeps its width'],
   ['oscillator organ\n  wave harmonics 1 0.5 0.33\n\noscillator glass\n  wave shape sin(x) + 0.3 * sin(3 * x)', 'waves of your own: harmonic strengths (the fundamental first), or one cycle as a formula of x from 0 to 2 pi (sin, cos, abs, pow, pi)'],
+  ['oscillator hat\n  wave noise\n  decay 60\n  sustain 0\n\noscillator breath\n  wave noise pink\n  volume 10', 'noise you can hear: white, or pink (softer highs); it has no pitch, and takes an envelope and filter like any oscillator'],
+  ['oscillator carrier\n  pitch 0\n    modulation op2 * 3\n\noscillator op2\n  volume 0\n  pitch 1200', 'an oscillator under pitch is FM (the amount is the index: 1 mellow, 5 bright); volume 0 keeps the modulator silent. Itself is feedback'],
+  ['oscillator bell\n  volume 50\n    modulation ringer\n\noscillator ringer\n  volume 0\n  pitch 1655', 'an oscillator under volume is ring modulation (amount 1); less keeps some of the carrier, which is AM'],
+  ['oscillator lead\n  wave sawtooth\n  sync base\n  pitch 700\n\noscillator base\n  volume 0', 'sync: lead starts its cycle again each time base does (hard sync); sweep its pitch for the sync sound'],
   ['oscillator lead\n  wave sawtooth\n  effect grit\n\noscillator sub\n  octave -1\n\ndistortion grit\n  amount 60', "an oscillator's own effects, after its filter, in order: lead is distorted, sub stays clean; a delay or reverb there is shared by its notes"],
   ['oscillator lead\n  wave sawtooth\n  unison 5\n  spread 30\n  width 80', 'unison: copies of the oscillator, spread cents from the lowest to the highest and width across the stereo field'],
   ['oscillator lead\n  wave sawtooth\n\nmaster\n  voices mono\n  glide 120\n  velocity soft', 'voices mono plays one note at a time (held legato, the note moves without starting again); glide slides each new note from the last; velocity sets the touch curve'],
@@ -163,6 +181,8 @@ const BASICS = [
   ['oscillator lead\n\nlowpass haze\n  frequency 500\n    modulation sweep\n\nenvelope sweep\n  decay 400\n  sustain 10\n\nmaster\n  filter haze', 'an envelope on master starts again with a note played after silence (not on a legato one) and releases with the last note'],
   ['key 1\n  chord minor\n\nkey 2\n  chord dominant7', 'hold two chord keys for one chord: minor and dominant7 make minor7. A chord lasts as long as its note; pressing another chord key changes it'],
   ['key c1\n  chord minor\n\ncc 20\n  chord minor7', 'a MIDI key by its note, or a controller button that sends a CC, held as a chord key'],
+  ['variable cutoff = 2000 [200, 8000]\nvariable space = 30 [0, 100]\n\ndevice pads = launchpad\ndevice knobs = minilab\n\ncc 74\n  from pads\n  controls cutoff\n\ncc 74\n  from knobs\n  controls space', 'device names a MIDI device by a piece of its port name; from limits a pad, MIDI key or cc section to it, so two devices can each have their own cc 74. Without from, any device'],
+  ['variable cutoff = 64 [0, 127]\n\ndevice drums = ep-133\n  clock in\n\ndevice fm = fm-1\n  clock out\n  sends cc 74 cutoff\n  sends cc 20 3 channel 2', 'clock in follows a device\'s MIDI clock (tempo into master tempo, its start, continue and stop play the loop); clock out sends one clock and start/stop while a loop plays; sends cc sends a number or a variable (scaled from its range to 0-127) whenever it changes'],
   ['play\n  mode arp\n  sync off\n\nbass\n  mode walk\n  rhythm 1/4', 'arpeggio and bass steps fall on one beat of master tempo, starting on the next step; sync off starts them at the key press. A walk steps through the chord into the root'],
   ['play\n  mode arp\n  rate 1/8\n    modulation speed\n\nlfo speed\n  rate 0.1\n  depth 50', 'note-time numbers (arpeggio, strum, envelope times) are read as each note or step starts'],
   ['variable rate = 4\nvariable fast = rate * 2\n\nlfo vibrato\n  rate fast', 'a variable made from others: it follows them as they move (a knob, a held pad)'],
@@ -170,8 +190,18 @@ const BASICS = [
   ['oscillator kick\n  wave sine\n  octave -2\n  pitch 0\n    modulation drop\n    modulation wobble * 0.2\n\nenvelope drop\n  attack 0\n  decay 120\n  sustain 0\n  depth -2400\n\nlfo wobble\n  rate 6', 'several modulations on one number are summed; a negative depth moves the other way (a pitch drop for a kick)'],
   ['note c4\n  first\n  chord minor\n\nkey 1\n  chord major', 'a held key or pad wins over note c4, which wins over note c; a section that says first goes ahead of the others'],
   ['oscillator lead\n  part chord\n\noscillator low\n  part bass\n\nbass\n  mode root', 'part picks which part an oscillator sounds in: chord, bass or both (written plays before)'],
+  ['oscillator lead\n  send echo 30\n\ndelay echo\n  mix 100', 'send: a share of a sound (an oscillator, instrument, mix or track), in percent, also goes to an effect or a mix; the effect then joins master\'s chain'],
+  ['oscillator kick\n  into drums\n\noscillator snap\n  wave square\n  into drums\n\nmix drums\n  filter warm\n  volume 80\n\nlowpass warm\n  frequency 900', 'a mix: what goes into it is heard together through its own compressor, filters and effects, then master (or into another mix); two mixes side by side are parallel'],
+  ['oscillator drone\n  into loop\n\nmix loop\n  feedback 40', 'feedback under a mix: its output back into itself, or into a mix upstream (feedback pre 40); at most 95 and softly limited, so it never runs away'],
+  ['instrument lead\n  oscillator saw\n    wave sawtooth\n\ninstrument bass\n  range c1 b2\n  channel 2\n  oscillator sub\n\nmaster\n  instrument lead', 'a named instrument plays from anywhere: master (the keyboard), a key or pad held, a note, a range of keys or a MIDI channel, a track; the left-margin oscillators are the unnamed one'],
   ['# a comment on its own line\noscillator lead\n  volume 50   # or after a value', 'comments are ignored by the parser'],
 ];
+
+// The setting each component's header line can carry (the short form)
+function mainSettings() {
+  return Object.entries(COMPONENT_SCHEMAS).filter(([, s]) => s.main)
+    .map(([type, s]) => `\`${type} <${s.main}>\``).join(', ');
+}
 
 // Sections that use a component by name (master's filter, effect,
 // compressor): component type -> [{ section, attribute }]
@@ -179,6 +209,7 @@ function componentSlots() {
   const slots = new Map();
   for (const [section, schema] of Object.entries(TRIGGER_SCHEMAS)) {
     for (const [attribute, attr] of Object.entries(schema.attributes || {})) {
+      if (attr.notASlot) continue; // into and send name a destination
       for (const type of attr.acceptsComponents || []) {
         if (!slots.has(type)) slots.set(type, []);
         slots.get(type).push({ section, attribute });
@@ -194,7 +225,7 @@ function componentSlots() {
  * names)
  */
 function exampleValue(attrName, attr) {
-  if (attr.example) return { value: attr.example, needs: [] };
+  if (attr.example) return { value: attr.example, needs: attr.exampleNeeds || [] };
   if (attr.type === 'component_ref') {
     const name = `my_${attrName}`;
     return { value: name, needs: [`${attr.acceptsComponents[0]} ${name}`, ''] };
@@ -246,7 +277,7 @@ export function syntaxMarkdown() {
       for (const [attrName, attrSchema] of Object.entries(schema.attributes || {})) {
         let comment = attrSchema.description || '';
         if (attrSchema.acceptsComponents) comment += ` (the name of a ${attrSchema.acceptsComponents.join(', ')})`;
-        else if (attrSchema.values) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
+        else if (attrSchema.values?.length) comment += ` (one of: ${attrSchema.values.join(', ')}${attrSchema.allowCustom ? ', ...' : ''})`;
         else if (attrSchema.min !== undefined && attrSchema.max !== undefined) {
           // The slider's range, and how far the text may go past it
           const { min, max } = textRange(attrSchema);
@@ -266,6 +297,8 @@ export function syntaxMarkdown() {
       }
       // An instrument needs an oscillator to make a sound
       if (type === 'instrument') body.push('  oscillator soft', '    wave triangle');
+      // A mix sounds once something goes into it
+      if (type === 'mix') body.push('', '# it sounds once something goes into it', 'oscillator tone', `  into ${name}`);
       // A component a section uses by name sounds only once it is named
       const uses = name && slots.get(type);
       if (uses) {
@@ -279,13 +312,14 @@ export function syntaxMarkdown() {
   emit('Components (audio building blocks; globally unique names)',
     Object.entries(COMPONENT_SCHEMAS).map(([t, s]) => [t, s, 'name']));
   emit('Sections',
-    Object.entries(TRIGGER_SCHEMAS).map(([t, s]) => [t, s, { instrument: 'felt', note: 'c4', key: 'f', pad: '1', cc: '74' }[t] || '']));
+    Object.entries(TRIGGER_SCHEMAS).map(([t, s]) => [t, s, { instrument: 'felt', note: 'c4', key: 'c1', pad: '1', cc: '74' }[t] || '']));
 
   lines.push(
     '## Wiring notes',
     '',
     '- `master` `filter` / `compressor` / `effect` attributes take a component NAME (e.g. `effect echo`); `filter` and `effect` take several, heard in order, on one line (`effect grit echo room`) or one line each; a filter or effect nothing names does nothing.',
     '- An oscillator\'s own `filter <name>` gives each of its notes a copy of that filter.',
+    `- The short form: a component header without a name (\`oscillator\`, \`lowpass 800\`) is given one from the name pool. Indented under an oscillator or \`master\` without a name, a filter or effect is defined and used there: it goes into the first of its setting lines that takes it (an oscillator's \`filter\`, then \`effect\`; master's \`filter\` or \`effect\`). Its main setting can follow the type on the header line (${mainSettings()}); a fraction there is a length in bars (\`delay 1/8\`). A component with a name of its own means what it always did.`,
     '- Elements inherit unless set expressly: an oscillator without `attack`, `decay`, `sustain` or `release` uses master\'s.',
     '- Every number can carry `    modulation <source>` (4-space indent), optionally scaled: `modulation vibrato * 0.5`, or by a variable: `modulation vibrato * wobble`. Each attribute above says how its depth reads and whether it moves while sounding or is read as each note starts.',
     `- Sources: an lfo, envelope, noise, random or steps by name, or built in: ${Object.entries(BUILT_IN_SOURCES).map(([k, v]) => `\`${k}\` (${v})`).join(', ')}; or a controller read directly: ${Object.values(EXTERNAL_SOURCES).map(s => s.says).join('; ')}. Built-in sources and controllers count as depth 100.`,

@@ -20,6 +20,7 @@
  * the iPhone app), so it loads as one module.
  */
 import { SVFilter, FDNReverb, Drive, Crush, Shift, Synth } from './kernel.js';
+import { runSynthCommand } from './synth-commands.js';
 
 if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 'function') {
   /** Per-channel state, grown when the input gains channels */
@@ -188,23 +189,8 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
       };
     }
     run(c) {
-      const s = this.synth;
-      switch (c[0]) {
-        case 'patch': try { s.setEncodedPatch(c[2], c[1]); } catch (e) { this.port.postMessage({ refused: c[1] }); } break;
-        case 'on': s.noteOn(c[1], c[3], { slot: c[2], gain: c[4], velocity: c[5], midi: c[6], frame: c[7], overrides: c[8] || null }); break;
-        case 'off': s.noteOff(c[1], c[2], c[3] ?? Infinity); break;
-        case 'stop': s.stop(c[1], c[2]); break;
-        case 'glide': s.glide(c[1], c[2], c[3], c[4]); break;
-        case 'unschedule': s.unschedule(c[1], c[2]); break;
-        case 'sample': try { s.setSample(c[1], c[2], c[3]); } catch (e) { /* a bad slot or rate: it stays silent */ } break;
-        case 'clearSample': s.clearSample(c[1]); break;
-        case 'bend': s.setBend(c[1]); break;
-        case 'pressure': s.setPressure(c[1]); break;
-        case 'notePressure': s.setNotePressure(c[1], c[2]); break;
-        case 'control': s.setControl(c[1], c[2]); break;
-        case 'dispose': s.free(); this.synth = null; break;
-        default: break;
-      }
+      if (!this.synth) return;
+      if (!runSynthCommand(this.synth, c, (message) => this.port.postMessage(message))) this.synth = null;
     }
     process(inputs, outputs) {
       const s = this.synth;

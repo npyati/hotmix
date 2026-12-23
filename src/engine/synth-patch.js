@@ -15,10 +15,15 @@
  *  - no oscillator sounds for this note
  *  - an oscillator plays `wave harmonics` or `wave shape` (a PeriodicWave)
  *  - an oscillator has effects of its own (`effect` under it)
+ *
+ * An oscillator named under another's pitch or detune (FM), volume (ring)
+ * or `sync` is a route from that oscillator, which the synth reads every
+ * sample (dsp/src/synth/audio.rs). One that doesn't sound in this note
+ * (another part or play) drives nothing.
  */
 import { resolveAttr, resolveNumeric } from './resolve.js';
 import { bandOf, bandRoutes } from './band.js';
-import { COMPONENT_SCHEMAS, ComponentRole, textRange } from '../dsl/schemas.js';
+import { COMPONENT_SCHEMAS, ComponentRole, OSCILLATOR_SOURCES, textRange } from '../dsl/schemas.js';
 import {
   modulationRefs, amountOf, controlValue, isBuiltInSource, isExternalSource, stepSeconds, stepValues,
 } from './modulation.js';
@@ -149,13 +154,15 @@ export function buildPatch(note) {
     return index;
   };
 
-  const route = (source, target, unit, amount) => {
+  const route = (source, target, unit, amount, from) => {
     if (routes.length >= LIMITS.routes) {
       unsupported = true;
       return;
     }
-    routes.push({ source, target, unit, amount });
+    routes.push({ source, target, unit, amount, ...(from ? { from } : {}) });
   };
+  // Oscillators driving oscillators, routed once every oscillator has its index
+  const links = [];
 
   /** Each modulation of a list into an oscillator's param */
   const routeAll = (refs, oscillator, param, unit) => {
@@ -191,6 +198,7 @@ export function buildPatch(note) {
     if (unison > LIMITS.unison) unsupported = true;
     const wave = readWave(resolveAttr(store, attrs.wave, scopeKey).value || COMPONENT_SCHEMAS.oscillator.attributes.wave.default);
     if (wave.error || wave.kind === 'harmonics' || wave.kind === 'shape') unsupported = true;
+    const noise = wave.kind === 'noise';
     if (attrs.effect !== undefined && attrs.effect !== null) unsupported = true;
 
     let filter = null;
@@ -227,7 +235,8 @@ export function buildPatch(note) {
     // (the synth plays a recording as recorded on c4); the host gives it a slot
     const sample = component.type === 'sample' ? sampleOf(store, component, scopeKey) : null;
     oscillators.push({
-      wave: wave.kind === 'pulse' ? 'pulse' : (wave.type || 'sine'),
+      wave: wave.kind === 'pulse' ? 'pulse' : noise ? 'noise' : (wave.type || 'sine'),
+      ...(noise ? { color: wave.color } : {}),
       // (its modulations are routes: the synth moves the width live)
       duty: Math.max(1, Math.min(99, resolveNumeric(store, now.duty, scopeKey, COMPONENT_SCHEMAS.oscillator.attributes.duty.unset))),
       octave,
@@ -250,7 +259,20 @@ export function buildPatch(note) {
     routeAll([...mods('pitch'), ...mods('detune'), ...keyRefs('pitch')], i, 'detune', 'cents');
     routeAll([...mods('volume'), ...keyRefs('volume')], i, 'volume', 'percentage');
     if (wave.kind === 'pulse') routeAll(mods('duty'), i, 'duty', 'absolute');
+
+    const driven = (attr) => modulationRefs(store, attrs[attr]).filter(ref => OSCILLATOR_SOURCES.includes(ref.componentType));
+    for (const ref of [...driven('pitch'), ...driven('detune')]) links.push({ ref, target: i, param: 'detune' });
+    for (const ref of driven('volume')) links.push({ ref, target: i, param: 'volume' });
+    const sync = resolveAttr(store, now.sync, scopeKey).value;
+    const syncName = sync && typeof sync === 'object' ? sync.value : sync;
+    if (typeof syncName === 'string') links.push({ name: syncName, target: i, param: 'sync' });
   });
+
+  for (const { ref, name = ref.value, target, param } of links) {
+    const source = oscs.findIndex(o => o.name === name);
+    if (source < 0 || (param === 'sync' && source === target)) continue;
+    route(source, { oscillator: target, param }, 'absolute', ref ? amountOf(store, ref, scopeKey) : 1, 'oscillator');
+  }
 
   if (unsupported) return null;
   const bend = resolveNumeric(store, store.getTriggerAttribute('master', 'bend'), null, 2);

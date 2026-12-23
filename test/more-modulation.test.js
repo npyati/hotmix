@@ -289,3 +289,35 @@ describe('the synth engine', () => {
     expect(crossings(up) / crossings(still)).toBeCloseTo(2, 1);
   });
 });
+
+describe('with FM (CL-58)', () => {
+  it('an FM link and a steps modulator play together through the Rust synth', () => {
+    const { store, result } = parse(lines(
+      'master', '  tempo 120',
+      'oscillator carrier', '  wave sine', '  volume 50',
+      '  pitch 0', '    modulation op2 * 2', '    modulation tune',
+      'oscillator op2', '  wave sine', '  volume 0', '  detune 0', '    modulation wob',
+      'steps tune', '  values 0 1200', '  rate 1/4',
+      'lfo wob', '  wave down', '  rate 3', '  depth 5',
+    ));
+    expect(result.errors).toEqual([]);
+    const components = { oscillators: store.components.global.oscillators };
+    const built = buildPatch({ store, components, scopeKey: null, env: { velocity: 100, midi: 69 } });
+    expect(built).not.toBe(null);
+    expect(built.patch.routes.some(r => r.from === 'oscillator')).toBe(true);
+    expect(built.patch.modulators.map(m => m.kind).sort()).toEqual(['lfo', 'steps']);
+    const data = encodePatch(built.patch);
+    expect(data[6]).toBe(1);
+    // The steps row is last, after the oscillator routes
+    expect([...data.slice(-2)]).toEqual([0, 1200]);
+    const synth = new Synth(48000, 7);
+    synth.setEncodedPatch(data, 0);
+    synth.noteOn(1, 220, { velocity: 100, midi: 57 });
+    const l = new Float32Array(48000);
+    const r = new Float32Array(48000);
+    synth.render(l, r);
+    synth.free();
+    expect(l.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...l.map(Math.abs))).toBeGreaterThan(0.05);
+  });
+});

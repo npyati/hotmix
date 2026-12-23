@@ -8,11 +8,19 @@
  * sound, sends a slot's patch again when the document changes (held notes
  * glide to it), batches commands into one message per task, and reaps a
  * note when the synth reports it has ended.
+ *
+ * This is the engine interface (ENGINES.md): where the commands go is the
+ * transport's business (./synth-transport.js). The default is the page's
+ * own 'hotmix-synth' worklet node; another engine passes its own (a
+ * third-party worklet, or the iPhone app's native synth).
  */
 import { encodePatch, encodeOverrides, controlIndex, SYNTH_MAX_PATCHES, SYNTH_MAX_SAMPLES } from './dsp/patch-format.js';
 import { findSample, sliceOf } from './samples.js';
 import { buildPatch } from './synth-patch.js';
 import { SynthVoice } from './synth-voice.js';
+import { workletTransport } from './synth-transport.js';
+
+export { workletTransport };
 
 /** Whether two encoded patches are the same */
 function samePatch(a, b) {
@@ -22,15 +30,11 @@ function samePatch(a, b) {
 }
 
 export class SynthHost {
-  constructor(ctx, destination) {
+  constructor(ctx, destination, transport = null) {
     this.ctx = ctx;
-    this.node = new AudioWorkletNode(ctx, 'hotmix-synth', {
-      numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-    });
-    this.node.connect(destination);
-    this.node.port.onmessage = (e) => this._receive(e.data);
+    this.transport = transport || workletTransport(ctx, destination);
+    this.node = this.transport.node || null;
+    this.transport.onmessage = (data) => this._receive(data);
     this.slots = new Map(); // sound key -> { slot, note, sent, live }
     this.free = Array.from({ length: SYNTH_MAX_PATCHES }, (_, i) => i);
     this.notes = new Map(); // synth note id -> SynthVoice
@@ -75,8 +79,9 @@ export class SynthHost {
     return patch;
   }
 
-  /** The sample frame of a context time */
+  /** The synth's sample frame for a context time */
   frameOf(when) {
+    if (this.transport.frameOf) return this.transport.frameOf(when);
     return Math.max(0, Math.round(when * this.ctx.sampleRate));
   }
 
@@ -93,7 +98,7 @@ export class SynthHost {
     if (!this._queue.length) return;
     const commands = this._queue;
     this._queue = [];
-    this.node.port.postMessage(commands);
+    this.transport.post(commands);
   }
 
   /**
@@ -217,9 +222,14 @@ export class SynthHost {
     this.send(['notePressure', voice.synthId, value]);
   }
 
+  /** Whether any note it played is still sounding */
+  get sounding() {
+    return this.notes.size > 0;
+  }
+
   dispose() {
     this.send(['dispose']);
     this.flush();
-    try { this.node.disconnect(); } catch (e) { /* already */ }
+    this.transport.dispose();
   }
 }

@@ -1,25 +1,56 @@
-import { describe, it, expect } from 'vitest';
-import { RISO_THEMES, ALL_THEMES, risoTokens, contrast, themeCommands, THEMES_ENABLED } from '../src/ui/themes.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { findTheme, initTheme, currentTheme, contrast, RULED_TOKENS, NIGHT_TOKENS } from '../src/ui/themes.js';
 
-describe('riso themes', () => {
-  it('have unique ids', () => {
-    const ids = ALL_THEMES.map(t => t.id);
-    expect(new Set(ids).size).toBe(ids.length);
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const ruledCss = readFileSync(new URL('../ruled.css', import.meta.url), 'utf8');
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+function memoryStorage() {
+  const map = new Map();
+  return { getItem: k => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) };
+}
+
+describe('one look: ruled (CL-80)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('document', {
+      documentElement: { dataset: {}, style: { setProperty() {} } },
+      querySelector: () => null,
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is the only theme there is', () => {
+    expect(findTheme('ruled')?.ruled).toBe(true);
+    for (const id of ['spray', 'riso-blue-pink', 'riso-night', 'dark', 'light']) expect(findTheme(id)).toBe(null);
   });
 
-  for (const theme of RISO_THEMES) {
-    it(`${theme.name}: text reads on its paper`, () => {
-      const tk = risoTokens(theme);
-      expect(contrast(tk['--text'], tk['--paper'])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(tk['--text-muted'], tk['--paper'])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(tk['--syntax-number'], tk['--paper'])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(tk['--text-faint'], tk['--paper'])).toBeGreaterThanOrEqual(3);
-    });
-  }
+  it('a look saved before it was retired falls back to ruled, and is forgotten', () => {
+    localStorage.setItem('hotmix.theme', 'riso-night');
+    initTheme();
+    expect(currentTheme().id).toBe('ruled');
+    expect(document.documentElement.dataset.theme).toBe('ruled');
+    expect(localStorage.getItem('hotmix.theme')).toBe(null);
+  });
 
-  it('offer one palette command per theme (none while themes are put away)', () => {
-    const cmds = themeCommands();
-    expect(cmds).toHaveLength(THEMES_ENABLED ? ALL_THEMES.length : 0);
-    expect(cmds.every(c => c.name.startsWith('Theme: ') && typeof c.run === 'function')).toBe(true);
+  it('keeps no styles for the old looks, and none of their fonts', () => {
+    expect(css + ruledCss).not.toMatch(/data-theme="(riso|dark|light)"|data-egg|not\(\[data-theme="ruled"\]\)/);
+    expect(css + ruledCss).not.toMatch(/Archivo|Fredoka|Pixelify|Silkscreen/);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(['@fontsource/inter', '@fontsource/jetbrains-mono']);
+  });
+
+  it('text reads on the paper, by day and by night', () => {
+    for (const tk of [RULED_TOKENS, { ...RULED_TOKENS, ...NIGHT_TOKENS }]) {
+      expect(contrast(tk['--text'], tk['--paper'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tk['--text-body'], tk['--paper'])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('no misregistration (CL-86)', () => {
+  it('no offset colour copies behind numbers or labels', () => {
+    expect(RULED_TOKENS).not.toHaveProperty('--split');
+    expect(css + ruledCss).not.toMatch(/--split|text-shadow/);
   });
 });

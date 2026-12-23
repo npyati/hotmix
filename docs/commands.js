@@ -13,12 +13,19 @@ import { CONTROLLERS } from '../src/controllers/index.js';
 // Every command src/app.js adds to the palette, by group, as named there
 export const APP_COMMANDS = [
   ['saving and sharing', [
-    ['Save Instrument', 'Name this document and keep it in your library. Cmd/Ctrl + S.'],
+    ['Save Instrument', 'Name this document and keep it in your library in this browser.'],
     ['Save Instrument As…', 'Keep a copy under a new name.'],
-    ['Save to File', 'Download this instrument as a .mix file (plain text).'],
-    ['Open File…', 'Open a .mix file. You can also drop one on the page.'],
+    ['Save to File', 'Download this instrument as a .mix file (plain text), named after it. Cmd/Ctrl + S, or save in the top bar.'],
+    ['Open File…', 'Open a .mix, .txt or DX7 .syx file. Cmd/Ctrl + O, or open in the top bar. You can also drop one on the page.'],
+    ['Rewind…', 'Go back to an earlier state of your instrument, from this session or an earlier one.'],
+    ['Open DX7 Patch…', 'Open a DX7 voice or bank (.syx, from Dexed or the M-VAVE FM-1) as oscillators driving each other. You can also drop one on the page. See <a href="./oscillators.html#dx7">opening a DX7 patch</a>.'],
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],
     ['Reset to Seed Document', 'Go back to the starting document. Your current one is kept in the library.'],
+  ]],
+  ['remixing', [
+    ['Take Pieces From a File…', 'Open another instrument beside yours and take sections from it.'],
+    ['Take Pieces From a Link…', 'Paste a share link and take sections from it.'],
+    ['Take Pieces From a Saved Instrument…', 'Take sections from one of your saved instruments.'],
   ]],
   ['loops', [
     ['New Loop', 'Add a loop, or find the one already in the document.'],
@@ -42,6 +49,8 @@ export const APP_COMMANDS = [
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
     ['Toggle Ruled Panes', 'One open sheet, or three panes divided by rules.'],
     ['Night', 'Light ink on dark paper, or back to day. Also the day/night button in the top bar.'],
+    ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
+    ['Preferences', 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs and learned pads, autosave, text size.'],
   ]],
   ['help', [
     ['Help', 'What HOT MIX is and where to start.'],

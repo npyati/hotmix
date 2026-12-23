@@ -3,12 +3,11 @@
    White paper, black ink. Structure is black hairlines only, with a 2px
    rule at the very top and bottom: no fills, cards, bevels, shadows or
    rounded corners. Cyan, magenta and yellow are the only colours: one per
-   sounding voice (a bar under its key), and offset copies behind the
-   setting being changed (--split), whose ruler bar turns magenta.
-   src/ui/themes.js sets data-theme="ruled" and these tokens again; the
-   block is here too so the first paint is already ruled.
-   The one-bit easter egg switches the page to data-theme="riso" while it's
-   on, so none of this applies under it.
+   sounding voice (a bar under its key), and the ruler bar of the setting
+   being changed turns magenta. Numbers and labels are plain ink.
+   It is the only look (Dec 23). src/ui/themes.js sets data-theme="ruled"
+   and these tokens again; the block is here too so the first paint is
+   already ruled.
    ========================================================================== */
 
 :root[data-theme="ruled"] {
@@ -19,7 +18,6 @@
   --cyan: #00aeef;
   --magenta: #ec008c;
   --yellow: #ffde00;
-  --split: -2px -1px 0 #00aeef, 2px 1px 0 #ec008c, 0.5px 2.5px 0 #ffde00;
   --bg-deep: #f5f3ee;
   --bg-surface: #f5f3ee;
   --bg-raised: #f5f3ee;
@@ -88,11 +86,7 @@
   color-scheme: dark;
 }
 
-/* Parts only the ruled look shows */
-:root:not([data-theme="ruled"]) .logo-cell,
-:root:not([data-theme="ruled"]) .topbar-meta,
-:root:not([data-theme="ruled"]) .value-range,
-:root:not([data-theme="ruled"]) .choice-words { display: none; }
+/* The title cell's parts sit straight in the bar */
 .topbar-title { display: contents; }
 
 /* Sizes */
@@ -121,7 +115,6 @@
   font-feature-settings: 'tnum' 1;
   -webkit-font-smoothing: antialiased;
 }
-:root[data-theme="ruled"] .overprint::after { content: none; }
 /* Section colours don't appear: the process inks are the only colour */
 :root[data-theme="ruled"] .has-section-color {
   --spot: var(--magenta);
@@ -156,7 +149,6 @@
   border-top: var(--rule-bold);
   border-bottom: var(--rule);
 }
-:root[data-theme="ruled"] #wordmark { display: none; }
 .logo-cell {
   align-self: stretch;
   display: flex;
@@ -184,7 +176,7 @@
 :root[data-theme="ruled"] .topbar-status-dot { width: 6px; height: 6px; background: var(--ink); }
 :root[data-theme="ruled"] .topbar-status[data-kind="held"]::before { background: var(--magenta); }
 :root[data-theme="ruled"] .topbar-status button { text-decoration-color: var(--magenta); }
-.topbar-meta { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.topbar-meta { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="ruled"] .topbar-links {
   margin: 0;
   padding: 0 0 12px 24px;
@@ -209,7 +201,10 @@
    bottom. The document has its column to itself, top to bottom.
    -------------------------------------------------------------------------- */
 :root[data-theme="ruled"][data-layout="wide"] body { padding: 24px var(--page-pad); }
-:root[data-theme="ruled"][data-layout="wide"] .topbar { grid-template-columns: calc(var(--col-palette) + var(--col-doc)) 1fr auto; height: 96px; }
+/* (the title keeps room for the name and tempo; the links wrap before they crowd it) */
+:root[data-theme="ruled"][data-layout="wide"] .topbar { grid-template-columns: calc(var(--col-palette) + var(--col-doc)) minmax(190px, 1fr) auto; min-height: 96px; }
+:root[data-theme="ruled"][data-layout="wide"] .topbar-links { padding-top: 12px; }
+:root[data-theme="ruled"][data-layout="wide"] .topbar-links { gap: 6px 18px; flex-wrap: wrap; justify-content: flex-end; }
 :root[data-theme="ruled"][data-layout="wide"] .container {
   display: grid;
   grid-template-columns: var(--col-palette) var(--col-doc) minmax(0, 1fr) minmax(0, 1fr);
@@ -239,6 +234,7 @@
 :root[data-theme="ruled"] .palette-pane { padding: 0 16px 16px 0; overflow-y: auto; }
 :root[data-theme="ruled"] .component-tray { gap: 0; padding: 0; }
 :root[data-theme="ruled"] .tray-group { gap: 0; padding: 14px 0 12px; border-bottom: var(--rule); }
+:root[data-theme="ruled"] .tray-piece.tray-close { color: var(--text-muted); }
 :root[data-theme="ruled"] .tray-heading { padding: 14px 0 12px; border-bottom: var(--rule); font-size: var(--label-size); font-weight: 500; }
 :root[data-theme="ruled"] .tray-group:last-child { border-bottom: 0; }
 :root[data-theme="ruled"] .tray-group-name {
@@ -257,7 +253,6 @@
   line-height: 22px;
   color: var(--text);
   text-decoration: none;
-  text-shadow: none;
   transition: none;
 }
 :root[data-theme="ruled"] .tray-piece:hover,
@@ -271,7 +266,6 @@
   font-weight: 500;
   color: var(--ink);
   text-decoration: none;
-  text-shadow: var(--split);
 }
 :root[data-theme="ruled"] .tray-drop { background: var(--magenta); }
 
@@ -315,7 +309,7 @@
   overflow: hidden;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   align-items: start;
   gap: 0 16px;
   min-height: 160px;
@@ -333,9 +327,11 @@
 :root[data-theme="ruled"] .note-idle { font-size: 0; }
 :root[data-theme="ruled"] .note-idle::after { content: "\2014"; font-size: var(--value-size); font-weight: 300; line-height: 1; color: #cccccc; }
 :root[data-theme="ruled"] .note-label { grid-column: 1; grid-row: 1; font-size: var(--label-size); color: var(--text); }
+/* under "playing": latency, voices, load, in the muted ink, numbers aligned */
+:root[data-theme="ruled"] .perf-line { grid-column: 1 / -1; grid-row: 2; margin-top: 4px; font-family: var(--font-ui); font-size: var(--label-size); font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="ruled"] #note-display-text {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 3;
   align-self: end;
   display: flex;
   flex-direction: row;
@@ -354,7 +350,6 @@
   line-height: 0.85;
   letter-spacing: -4px;
   color: var(--ink);
-  text-shadow: var(--split);
   white-space: nowrap;
 }
 :root[data-theme="ruled"] .note-chord .chord-quality { font-size: max(16px, 0.36em); font-weight: 400; letter-spacing: -0.5px; }
@@ -363,7 +358,6 @@
 :root[data-theme="ruled"] .note-chord { max-width: 100%; }
 :root[data-theme="ruled"] .note-chord.is-wrapped { white-space: normal; line-height: 0.95; }
 :root[data-theme="ruled"] .note-chord .chord-sep { letter-spacing: 0; font-size: max(16px, 0.36em); font-weight: 400; }
-:root[data-theme="ruled"] .note-chord.is-idle { text-shadow: none; }
 :root[data-theme="ruled"] .note-list { font-size: 13px; color: var(--text-muted); }
 :root[data-theme="ruled"] .note-played { color: var(--ink); font-weight: 500; }
 :root[data-theme="ruled"] .note-sep,
@@ -456,7 +450,6 @@
   font-weight: 600;
   line-height: 1.2;
   color: var(--ink);
-  text-shadow: none;
 }
 :root[data-theme="ruled"] .controls-section h2 .module-kind {
   font-family: var(--font-ui);
@@ -573,13 +566,10 @@
 :root[data-theme="ruled"] .slider-container input[type="range"]:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
 
 /* The setting being changed (dragged, or moved by a live modulation):
-   offset process-ink copies behind its number, its bar magenta */
+   its bar magenta */
 :root[data-theme="ruled"] .slider-container:has(input[type="range"]:active),
 :root[data-theme="ruled"] .slider-container.is-changing,
 :root[data-theme="ruled"] .slider-container.is-modulated { --bar: var(--magenta); }
-:root[data-theme="ruled"] .slider-container:has(input[type="range"]:active) .value-number,
-:root[data-theme="ruled"] .slider-container.is-changing .value-number,
-:root[data-theme="ruled"] .slider-container.is-modulated .value-number { text-shadow: var(--split); }
 
 :root[data-theme="ruled"] .slider-container .slider-source {
   grid-area: source;
@@ -899,10 +889,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 :root[data-theme="ruled"][data-layout="player"] .note-display .note-label,
-:root[data-theme="ruled"][data-layout="player"] .note-display .engine-switch { display: none; }
+:root[data-theme="ruled"][data-layout="player"] .note-display .engine-switch,
+:root[data-theme="ruled"][data-layout="player"] .note-display .perf-line { display: none; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .midi-status { grid-column: 1; grid-row: 1; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .controller-open { grid-column: 2; grid-row: 1; }
-:root[data-theme="ruled"][data-layout="player"] #note-display-text { --value-size: 40px; grid-row: 2; min-height: 48px; }
+:root[data-theme="ruled"][data-layout="player"] #note-display-text { --value-size: 40px; grid-row: 3; min-height: 48px; }
 
 /* shape: every control a whole row; the number on the right, the ruler
    across the width to slide on */
@@ -949,7 +940,9 @@
 :root[data-theme="ruled"] { --corner: 2px; }
 :root[data-theme="ruled"] #parameters .cm-line.has-section-color::before,
 :root[data-theme="ruled"] .controls-section.has-section-color h2::before,
-:root[data-theme="ruled"] .compact-keys .compact-row.has-section-color label::before { border-radius: var(--corner) !important; }
+:root[data-theme="ruled"] .compact-keys .compact-row.has-section-color label::before,
+:root[data-theme="ruled"] .command-mark.is-kind::before,
+:root[data-theme="ruled"] .tray-group.is-kind .tray-group-name::before { border-radius: var(--corner) !important; }
 
 /* Problems: the wavy line under the words is the mark (hover for the
    message). The gutter's triangles sat on the colour squares. */
@@ -977,3 +970,97 @@
 /* The envelope drawing is dragged to change it (src/ui/envelope-shape.js) */
 .envelope-shape.envelope-draggable svg { cursor: default; }
 .envelope-shape.is-dragging { user-select: none; -webkit-user-select: none; }
+
+/* --------------------------------------------------------------------------
+   Spread (src/ui/spread.js): the document's top-level blocks in columns by
+   type, in place of everything between the header and the keyboard strip.
+   Each column scrolls on its own; under 900px, one column scrolls.
+   -------------------------------------------------------------------------- */
+#spread { display: none; }
+:root[data-spread] .container,
+:root[data-spread] #sequencer,
+:root[data-spread] #hear-strip,
+:root[data-spread] .pane-tabs,
+:root[data-spread] .mode-bar { display: none !important; }
+:root[data-spread] #spread {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.spread-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-left: var(--rule);
+}
+.spread-column:first-child { border-left: 0; }
+.spread-title {
+  margin: 0;
+  padding: 12px 16px 8px;
+  border-bottom: var(--rule);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+.spread-blocks { flex: 1; min-height: 0; overflow-y: auto; }
+/* each line wraps under its own indent, a little further in */
+.spread-line { display: block; text-indent: -2ch; }
+.spread-block {
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.spread-block:hover,
+.spread-block:focus-visible { background: var(--accent-soft); outline: none; }
+.spread-empty { padding: 16px; color: var(--text-muted); font-size: 13px; }
+:root[data-spread]:not([data-layout="wide"]) #spread {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+}
+:root[data-spread]:not([data-layout="wide"]) .spread-column { border-left: 0; }
+:root[data-spread]:not([data-layout="wide"]) .spread-blocks { overflow: visible; }
+.topbar-links button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Preferences (src/ui/preferences.js): a label, then its choices as words,
+   the chosen one underlined in ink */
+#preferences { width: min(560px, calc(100vw - 40px)); }
+.prefs-body h3 { font-family: var(--font-ui); color: var(--text); }
+.prefs-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.prefs-label { color: var(--text); overflow-wrap: anywhere; }
+.prefs-controls { display: flex; gap: 14px; align-items: baseline; justify-content: flex-end; }
+.prefs-controls button {
+  padding: 0 0 2px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  color: var(--text-off);
+  cursor: pointer;
+}
+.prefs-controls button:hover { color: var(--ink); }
+.prefs-controls button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.prefs-controls button:not([aria-pressed]) { color: var(--text); }
+.prefs-controls button:disabled { color: var(--text-off); cursor: default; }
+.prefs-value { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }

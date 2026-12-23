@@ -1,9 +1,6 @@
-/* The two faces the first screen is set in: declared here, in the page's own
-   stylesheet, so they are known before the script runs (index.html preloads
-   the files). */
-@import '@fontsource-variable/archivo/wdth.css';
-@import '@fontsource-variable/fredoka/wdth.css';
-/* Ruled, the default look: Inter for the interface, JetBrains Mono for the document */
+/* The two faces, declared here in the page's own stylesheet so they are
+   known before the script runs (index.html preloads the files): Inter for
+   the interface, JetBrains Mono for the document */
 @import '@fontsource/inter/300.css';
 @import '@fontsource/inter/400.css';
 @import '@fontsource/inter/500.css';
@@ -85,395 +82,6 @@
   --radius: 2px;
 }
 
-/* The two classic themes; src/ui/themes.js sets data-theme */
-:root[data-theme="dark"] {
-  --bg-deep: #1d1f21;
-  --bg-surface: #282a2e;
-  --bg-raised: #2f3237;
-  --border: #33363a;
-  --border-strong: #44484d;
-  --edge: #161719;
-  --text: #c5c8c6;
-  --text-muted: #9a9e9c;
-  --text-faint: #919598; /* 4.5:1 on every ground (test/contrast.test.js) */
-  --accent: #5fd3bc;
-  --accent-soft: rgba(95, 211, 188, 0.16);
-  --accent-warm: #ff8c66;
-  --accent-warm-bright: #ffa07a;
-  --accent-warm-soft: rgba(255, 140, 102, 0.14);
-  --syntax-keyword: #f0c674;
-  --syntax-number: #ffa07a;
-  --syntax-string: #5fd3bc;
-  --syntax-name: #81a2be;
-  --syntax-comment: #969896;
-}
-
-
-:root[data-theme="light"] {
-  --bg-deep: #e9eae7;
-  --bg-surface: #f6f6f4;
-  --bg-raised: #ffffff;
-  --border: #d6d7d3;
-  --border-strong: #bfc1bc;
-  --edge: #c8cac5;
-
-  --text: #2c2f31;
-  --text-muted: #5d6360;
-  --text-faint: #636866;
-
-  --accent: #0e8a72;
-  --accent-soft: rgba(14, 138, 114, 0.14);
-  --accent-warm: #cf5b32;
-  --accent-warm-bright: #b34c27;
-  --accent-warm-soft: rgba(207, 91, 50, 0.12);
-
-  --syntax-keyword: #8f6b0a;
-  --syntax-number: #c05130;
-  --syntax-string: #0e8a72;
-  --syntax-name: #46698c;
-  --syntax-comment: #636866;
-}
-
-/* ==========================================================================
-   Riso themes — two inks on a paper stock. src/ui/themes.js derives every
-   token above from three colours (--paper, --ink, --spot) and sets
-   data-theme="riso". The rules here add what tokens can't: the spot ink
-   overprinting (multiply on light stock, screen on dark), and Archivo
-   (variable, so one family gives the condensed and expanded cuts).
-   ========================================================================== */
-
-/* The default look (DEFAULT_THEME, spray) as plain CSS, so the first paint
-   is already right: index.html starts as data-theme="riso" and these hold
-   until the script sets the same values inline. Kept equal to
-   risoTokens(spray) by test/first-paint.test.js. */
-:root[data-theme="riso"] {
-  color-scheme: light;
-  --paper: #F3F1EC;
-  --ink: #1C1C1C;
-  --spot: #A8A196;
-  --spot-blend: multiply;
-  --bg-deep: #F3F1EC;
-  --bg-surface: #F3F1EC;
-  --bg-raised: #e8e6e2;
-  --border: #c4c2be;
-  --border-strong: #888784;
-  --edge: #1C1C1C;
-  --text: #1C1C1C;
-  --text-muted: #5d5c5a;
-  --text-faint: #6d6d6b;
-  --accent: #1C1C1C;
-  --accent-soft: rgba(168, 161, 150, 0.28);
-  --accent-warm: #706c65;
-  --accent-warm-bright: #706c65;
-  --accent-warm-soft: rgba(168, 161, 150, 0.22);
-  --syntax-keyword: #1C1C1C;
-  --syntax-number: #1C1C1C;
-  --syntax-string: #1C1C1C;
-  --syntax-name: #1C1C1C;
-  --syntax-comment: #6d6d6b;
-  --module-source: #1C1C1C;
-  --module-modulator: #A8A196;
-  --module-processor: #A8A196;
-  --module-trigger: #1C1C1C;
-  --module-variable: #6d6d6b;
-  --font-mono: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-ui: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
-}
-
-
-/* Overprint: a second pass of the text in spot ink, slightly off register,
-   printed on top so the overlap darkens (multiply) like real riso ink.
-   Classic themes have no --spot, so the pass is invisible there. */
-.overprint {
-  position: relative;
-  display: inline-block;
-}
-.overprint::after {
-  content: attr(data-t);
-  position: absolute;
-  inset: 0;
-  transform: translate(0.05em, 0.06em);
-  color: var(--spot, transparent);
-  mix-blend-mode: var(--spot-blend, normal);
-  pointer-events: none;
-  white-space: inherit;
-}
-
-/* Section names: round and heavy like the wordmark, each in a bubble of the
-   section's colour that traces the letters, a little way off them. Rings of
-   hard text shadows make the rounded outline: paper rings on top keep the
-   gap, spot rings below make the bubble. */
-:root[data-theme="riso"] .controls-section h2 {
-  align-items: baseline;
-  gap: var(--space-3);
-}
-:root[data-theme="riso"] .controls-section h2::before { display: none; }
-:root[data-theme="riso"] .controls-section h2 .module-name {
-  font-family: 'Fredoka Variable', var(--font-ui);
-  font-weight: 650;
-  font-size: 28px;
-  line-height: 32px;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-  text-shadow:
-    1.2px 0.0px 0 var(--paper),
-    0.8px 0.8px 0 var(--paper),
-    0.0px 1.2px 0 var(--paper),
-    -0.8px 0.8px 0 var(--paper),
-    -1.2px 0.0px 0 var(--paper),
-    -0.8px -0.8px 0 var(--paper),
-    -0.0px -1.2px 0 var(--paper),
-    0.8px -0.8px 0 var(--paper),
-    2.4px 0.0px 0 var(--paper),
-    2.2px 1.0px 0 var(--paper),
-    1.5px 1.9px 0 var(--paper),
-    0.5px 2.3px 0 var(--paper),
-    -0.5px 2.3px 0 var(--paper),
-    -1.5px 1.9px 0 var(--paper),
-    -2.2px 1.0px 0 var(--paper),
-    -2.4px 0.0px 0 var(--paper),
-    -2.2px -1.0px 0 var(--paper),
-    -1.5px -1.9px 0 var(--paper),
-    -0.5px -2.3px 0 var(--paper),
-    0.5px -2.3px 0 var(--paper),
-    1.5px -1.9px 0 var(--paper),
-    2.2px -1.0px 0 var(--paper),
-    4.0px 0.0px 0 var(--spot),
-    3.8px 1.4px 0 var(--spot),
-    3.1px 2.6px 0 var(--spot),
-    2.0px 3.5px 0 var(--spot),
-    0.7px 3.9px 0 var(--spot),
-    -0.7px 3.9px 0 var(--spot),
-    -2.0px 3.5px 0 var(--spot),
-    -3.1px 2.6px 0 var(--spot),
-    -3.8px 1.4px 0 var(--spot),
-    -4.0px 0.0px 0 var(--spot),
-    -3.8px -1.4px 0 var(--spot),
-    -3.1px -2.6px 0 var(--spot),
-    -2.0px -3.5px 0 var(--spot),
-    -0.7px -3.9px 0 var(--spot),
-    0.7px -3.9px 0 var(--spot),
-    2.0px -3.5px 0 var(--spot),
-    3.1px -2.6px 0 var(--spot),
-    3.8px -1.4px 0 var(--spot),
-    5.5px 0.0px 0 var(--spot),
-    5.3px 1.4px 0 var(--spot),
-    4.8px 2.7px 0 var(--spot),
-    3.9px 3.9px 0 var(--spot),
-    2.8px 4.8px 0 var(--spot),
-    1.4px 5.3px 0 var(--spot),
-    0.0px 5.5px 0 var(--spot),
-    -1.4px 5.3px 0 var(--spot),
-    -2.7px 4.8px 0 var(--spot),
-    -3.9px 3.9px 0 var(--spot),
-    -4.8px 2.7px 0 var(--spot),
-    -5.3px 1.4px 0 var(--spot),
-    -5.5px 0.0px 0 var(--spot),
-    -5.3px -1.4px 0 var(--spot),
-    -4.8px -2.7px 0 var(--spot),
-    -3.9px -3.9px 0 var(--spot),
-    -2.8px -4.8px 0 var(--spot),
-    -1.4px -5.3px 0 var(--spot),
-    -0.0px -5.5px 0 var(--spot),
-    1.4px -5.3px 0 var(--spot),
-    2.8px -4.8px 0 var(--spot),
-    3.9px -3.9px 0 var(--spot),
-    4.8px -2.8px 0 var(--spot),
-    5.3px -1.4px 0 var(--spot),
-    7.0px 0.0px 0 var(--spot),
-    6.8px 1.6px 0 var(--spot),
-    6.3px 3.0px 0 var(--spot),
-    5.5px 4.4px 0 var(--spot),
-    4.4px 5.5px 0 var(--spot),
-    3.0px 6.3px 0 var(--spot),
-    1.6px 6.8px 0 var(--spot),
-    0.0px 7.0px 0 var(--spot),
-    -1.6px 6.8px 0 var(--spot),
-    -3.0px 6.3px 0 var(--spot),
-    -4.4px 5.5px 0 var(--spot),
-    -5.5px 4.4px 0 var(--spot),
-    -6.3px 3.0px 0 var(--spot),
-    -6.8px 1.6px 0 var(--spot),
-    -7.0px 0.0px 0 var(--spot),
-    -6.8px -1.6px 0 var(--spot),
-    -6.3px -3.0px 0 var(--spot),
-    -5.5px -4.4px 0 var(--spot),
-    -4.4px -5.5px 0 var(--spot),
-    -3.0px -6.3px 0 var(--spot),
-    -1.6px -6.8px 0 var(--spot),
-    -0.0px -7.0px 0 var(--spot),
-    1.6px -6.8px 0 var(--spot),
-    3.0px -6.3px 0 var(--spot),
-    4.4px -5.5px 0 var(--spot),
-    5.5px -4.4px 0 var(--spot),
-    6.3px -3.0px 0 var(--spot),
-    6.8px -1.6px 0 var(--spot);
-}
-:root[data-theme="riso"] .module-card .module-card h2 .module-name { font-size: 21px; line-height: 24px; text-shadow:
-    0.9px 0.0px 0 var(--paper),
-    0.6px 0.6px 0 var(--paper),
-    0.0px 0.9px 0 var(--paper),
-    -0.6px 0.6px 0 var(--paper),
-    -0.9px 0.0px 0 var(--paper),
-    -0.6px -0.6px 0 var(--paper),
-    -0.0px -0.9px 0 var(--paper),
-    0.6px -0.6px 0 var(--paper),
-    1.8px 0.0px 0 var(--paper),
-    1.6px 0.8px 0 var(--paper),
-    1.1px 1.4px 0 var(--paper),
-    0.4px 1.8px 0 var(--paper),
-    -0.4px 1.8px 0 var(--paper),
-    -1.1px 1.4px 0 var(--paper),
-    -1.6px 0.8px 0 var(--paper),
-    -1.8px 0.0px 0 var(--paper),
-    -1.6px -0.8px 0 var(--paper),
-    -1.1px -1.4px 0 var(--paper),
-    -0.4px -1.8px 0 var(--paper),
-    0.4px -1.8px 0 var(--paper),
-    1.1px -1.4px 0 var(--paper),
-    1.6px -0.8px 0 var(--paper),
-    3.0px 0.0px 0 var(--spot),
-    2.8px 1.0px 0 var(--spot),
-    2.3px 1.9px 0 var(--spot),
-    1.5px 2.6px 0 var(--spot),
-    0.5px 3.0px 0 var(--spot),
-    -0.5px 3.0px 0 var(--spot),
-    -1.5px 2.6px 0 var(--spot),
-    -2.3px 1.9px 0 var(--spot),
-    -2.8px 1.0px 0 var(--spot),
-    -3.0px 0.0px 0 var(--spot),
-    -2.8px -1.0px 0 var(--spot),
-    -2.3px -1.9px 0 var(--spot),
-    -1.5px -2.6px 0 var(--spot),
-    -0.5px -3.0px 0 var(--spot),
-    0.5px -3.0px 0 var(--spot),
-    1.5px -2.6px 0 var(--spot),
-    2.3px -1.9px 0 var(--spot),
-    2.8px -1.0px 0 var(--spot),
-    4.1px 0.0px 0 var(--spot),
-    4.0px 1.1px 0 var(--spot),
-    3.6px 2.1px 0 var(--spot),
-    2.9px 2.9px 0 var(--spot),
-    2.1px 3.6px 0 var(--spot),
-    1.1px 4.0px 0 var(--spot),
-    0.0px 4.1px 0 var(--spot),
-    -1.1px 4.0px 0 var(--spot),
-    -2.1px 3.6px 0 var(--spot),
-    -2.9px 2.9px 0 var(--spot),
-    -3.6px 2.1px 0 var(--spot),
-    -4.0px 1.1px 0 var(--spot),
-    -4.1px 0.0px 0 var(--spot),
-    -4.0px -1.1px 0 var(--spot),
-    -3.6px -2.1px 0 var(--spot),
-    -2.9px -2.9px 0 var(--spot),
-    -2.1px -3.6px 0 var(--spot),
-    -1.1px -4.0px 0 var(--spot),
-    -0.0px -4.1px 0 var(--spot),
-    1.1px -4.0px 0 var(--spot),
-    2.1px -3.6px 0 var(--spot),
-    2.9px -2.9px 0 var(--spot),
-    3.6px -2.1px 0 var(--spot),
-    4.0px -1.1px 0 var(--spot),
-    5.2px 0.0px 0 var(--spot),
-    5.1px 1.2px 0 var(--spot),
-    4.7px 2.3px 0 var(--spot),
-    4.1px 3.3px 0 var(--spot),
-    3.3px 4.1px 0 var(--spot),
-    2.3px 4.7px 0 var(--spot),
-    1.2px 5.1px 0 var(--spot),
-    0.0px 5.2px 0 var(--spot),
-    -1.2px 5.1px 0 var(--spot),
-    -2.3px 4.7px 0 var(--spot),
-    -3.3px 4.1px 0 var(--spot),
-    -4.1px 3.3px 0 var(--spot),
-    -4.7px 2.3px 0 var(--spot),
-    -5.1px 1.2px 0 var(--spot),
-    -5.2px 0.0px 0 var(--spot),
-    -5.1px -1.2px 0 var(--spot),
-    -4.7px -2.3px 0 var(--spot),
-    -4.1px -3.3px 0 var(--spot),
-    -3.3px -4.1px 0 var(--spot),
-    -2.3px -4.7px 0 var(--spot),
-    -1.2px -5.1px 0 var(--spot),
-    -0.0px -5.2px 0 var(--spot),
-    1.2px -5.1px 0 var(--spot),
-    2.3px -4.7px 0 var(--spot),
-    3.3px -4.1px 0 var(--spot),
-    4.1px -3.3px 0 var(--spot),
-    4.7px -2.3px 0 var(--spot),
-    5.1px -1.2px 0 var(--spot); }
-:root[data-theme="riso"] .controls-section h2 .module-kind { font-size: var(--text-base); font-weight: 400; color: var(--ink); }
-
-/* Wordmark and readout in heavy expanded */
-:root[data-theme="riso"] .wordmark {
-  font-family: 'Archivo Variable', var(--font-ui);
-  font-stretch: 125%;
-  font-weight: 800;
-  font-size: 30px;
-  color: var(--ink);
-}
-:root[data-theme="riso"] .note-chord {
-  font-family: 'Fredoka Variable', var(--font-ui);
-  font-weight: 650;
-  font-size: 28px;
-  line-height: 1.05;
-  color: var(--ink);
-}
-:root[data-theme="riso"] .topbar { border-bottom: 2px solid var(--ink); }
-:root[data-theme="riso"] .pane-header,
-:root[data-theme="riso"] .pane-header-btn { font-weight: 700; color: var(--ink); }
-
-/* Sliders: a framed box filled with spot ink, an ink tick that pokes out */
-:root[data-theme="riso"] input[type="range"] {
-  height: 14px;
-  margin: 4px 0;
-  border: 2px solid var(--ink);
-  background: linear-gradient(
-    to right,
-    var(--spot) 0%,
-    var(--spot) var(--fill),
-    transparent var(--fill),
-    transparent 100%
-  ) content-box;
-  padding: 2px;
-}
-:root[data-theme="riso"] input[type="range"]::-webkit-slider-thumb { background: var(--ink); width: 2px; height: 22px; }
-:root[data-theme="riso"] input[type="range"]::-moz-range-thumb { background: var(--ink); width: 2px; height: 22px; }
-:root[data-theme="riso"] .slider-value { color: var(--ink); font-weight: 500; }
-:root[data-theme="riso"] .slider-container label { color: var(--ink); font-weight: 400; }
-
-/* Keys: ink edges; held keys solid ink with a spot block overprinted */
-:root[data-theme="riso"] .key-label {
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  color: var(--ink);
-}
-:root[data-theme="riso"] .key-label.has-definition {
-  background: var(--accent-warm-soft);
-  border-color: var(--ink);
-  color: var(--ink);
-}
-:root[data-theme="riso"] .key-label.active,
-:root[data-theme="riso"] .key-label.has-definition.active {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-}
-:root[data-theme="riso"] .key-label.active::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transform: translate(4px, 4px);
-  background: var(--spot);
-  mix-blend-mode: var(--spot-blend);
-  pointer-events: none;
-}
-
-/* Editor: keywords and numbers bold ink */
-:root[data-theme="riso"] #parameters .cm-content {
-  --kw-weight: 700;
-  --num-weight: 700;
-}
 /* A section's heading line gets a dot in its colour, hanging in the margin */
 #parameters .cm-line.has-section-color { position: relative; }
 #parameters .cm-line.has-section-color::before {
@@ -488,48 +96,7 @@
   background: var(--sec);
   pointer-events: none;
 }
-:root[data-theme="riso"] #parameters .cm-cursor { border-left-color: var(--ink); border-left-width: 2px; }
-:root[data-theme="riso"] #parameters .cm-selectionBackground,
-:root[data-theme="riso"] #parameters .cm-focused .cm-selectionBackground { background: var(--accent-soft) !important; }
 
-/* Palette: theme entries show the wordmark printed in their inks */
-.command-item.has-preview {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-.command-text { min-width: 0; }
-.theme-tile {
-  flex: 0 0 104px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--tile-paper);
-  outline: 1px solid var(--border-strong);
-}
-.theme-tile-mark {
-  position: relative;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 17px;
-  line-height: 1;
-  color: var(--tile-ink);
-}
-.theme-tile.riso .theme-tile-mark {
-  font-family: 'Archivo Variable', sans-serif;
-  font-stretch: 125%;
-  font-weight: 800;
-  font-size: 19px;
-}
-.theme-tile-mark::after {
-  content: attr(data-t);
-  position: absolute;
-  inset: 0;
-  transform: translate(0.06em, 0.07em);
-  color: var(--tile-spot);
-  mix-blend-mode: var(--tile-blend);
-}
 /* ========================================================================== */
 
 * {
@@ -1072,9 +639,68 @@ input[type="range"]::-moz-range-thumb:hover {
   color: var(--text-muted);
 }
 
+/* Small line icons (src/ui/icons.js): a 1px stroke like the rules, in the
+   colour of the text beside them */
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  overflow: visible;
+}
+.icon path { vector-effect: non-scaling-stroke; }
+
+/* A command's mark, left of its name: a line icon, or for one that adds
+   a section a square in its kind's colour, as the colour dots are */
+.command-item:has(> .command-mark) {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  column-gap: var(--space-3);
+}
+.command-item > .command-mark {
+  grid-row: 1 / 3;
+  align-self: start;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+.command-item > :not(.command-mark) { grid-column: 2; }
+.command-mark.is-kind::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 3px;
+  background: var(--kind-ink);
+}
+
+/* A wave's name with its picture (the panel's choices, the parts list) */
+.choice-words button:has(.icon),
+.tray-piece:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.module-kind .icon { vertical-align: -3px; margin-right: 4px; }
+
+/* The parts list's kinds, each marked in its colour */
+.tray-group.is-kind .tray-group-name::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  background: var(--piece-ink);
+}
+
 /* Syntax cheatsheet + help — same dialog frame */
 #cheatsheet,
-#help {
+#help,
+#preferences {
   position: fixed;
   top: 50%;
   left: 50%;
@@ -1655,7 +1281,7 @@ input[type="range"]::-moz-range-thumb:hover {
 
 /* ==========================================================================
    Layout: top bar, open sheet, two-column panel, one-line controls,
-   readout, keyboard strip. Applies to every theme; riso styling above.
+   readout, keyboard strip. ruled.css draws the look over these.
    ========================================================================== */
 
 body {
@@ -1685,17 +1311,6 @@ body {
   min-height: 56px;
   background: var(--bg-deep);
   border-bottom: 1px solid var(--edge);
-}
-.wordmark {
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--text);
 }
 /* Beside the wordmark: the instrument's name (a dot when unsaved), or for
    a moment what just happened ("link copied", "recording 0:12") */
@@ -2048,29 +1663,7 @@ body {
     padding-bottom: var(--space-4);
   }
 }
-:root[data-theme="riso"] #virtual-keyboard .key-label { padding: 4px 2px; }
-:root[data-theme="riso"] #virtual-keyboard .key-label[data-chord]::after {
-  font-family: 'Archivo Variable', var(--font-ui);
-  font-stretch: 75%;
-  font-size: 9px;
-  letter-spacing: -0.02em;
-}
 
-/* Small wordmark in the editor's pane header (shown when the top bar is hidden) */
-.pane-header-btn .wordmark-sm { font-size: 15px; }
-:root[data-theme="riso"] .pane-header-btn .wordmark-sm { font-size: 17px; }
-
-/* The logo in the looks other than ruled (src/ui/wordmark.js) */
-[data-wordmark] img { display: block; height: 54px; width: auto; }
-.wordmark-sm[data-wordmark] img { height: 26px; }
-
-#wordmark[data-wordmark] {
-  position: relative;
-  z-index: 20;
-  align-self: flex-start;
-  margin-bottom: -58px; /* hang below the rule without growing the bar */
-}
-#wordmark[data-wordmark] img { height: 44px; }
 /* The editor starts below the hanging wordmark (it hangs about 48px under
    the bar), so text scrolled up never passes behind it */
 :root:not([data-topbar="off"]) .left-pane { padding-top: 52px; }
@@ -2096,7 +1689,6 @@ body {
   --accent-warm-soft: color-mix(in srgb, var(--sec) 30%, transparent);
 }
 
-
 /* Variable links (src/editor/variable-links.js): uses of a variable link to
    its definition. A dotted underline marks them; holding Cmd/Ctrl in the
    editor makes them clickable. The definition line flashes on arrival. */
@@ -2110,6 +1702,14 @@ body {
   cursor: pointer;
   text-decoration-style: solid;
   text-decoration-color: var(--ink, var(--accent));
+}
+/* The short form (src/editor/auto-names.js): the name the parser gave a
+   component written without one, faint at the end of its header line */
+#parameters .cm-auto-name {
+  color: var(--text-faint);
+  margin-left: 1ch;
+  user-select: none;
+  pointer-events: none;
 }
 #parameters .cm-flash-line { animation: cm-flash 1.4s ease-out; }
 @keyframes cm-flash {
@@ -2136,7 +1736,7 @@ body {
 .panel-filter input,
 .panel-filter-ghost {
   font: inherit;
-  font-family: 'Archivo Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-size: 15px;
   line-height: 20px;
   padding: 6px 10px;
@@ -2153,7 +1753,6 @@ body {
   outline: none;
 }
 .panel-filter input::placeholder { color: var(--text-faint); }
-.panel-filter input:focus { box-shadow: 3px 3px 0 var(--spray-yellow); }
 .panel-filter-ghost {
   position: absolute;
   inset: 0;
@@ -2176,7 +1775,7 @@ body {
 }
 .panel-filter-list li {
   padding: 6px 10px;
-  font-family: 'Archivo Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-size: 15px;
   cursor: pointer;
 }
@@ -2204,11 +1803,6 @@ body {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-:root:not([data-layout="wide"]) #wordmark[data-wordmark] {
-  align-self: center;
-  margin-bottom: 0;
-}
-:root:not([data-layout="wide"]) #wordmark[data-wordmark] img { height: 52px; }
 :root:not([data-layout="wide"]):not([data-topbar="off"]) .left-pane { padding-top: 0; }
 :root:not([data-layout="wide"]):not([data-topbar="off"]) #parameters .cm-content { padding-top: var(--space-4); }
 
@@ -2290,7 +1884,6 @@ body {
 :root[data-layout="player"] .topbar-links { gap: 0; }
 :root[data-layout="player"] .topbar-links button,
 :root[data-layout="player"] .topbar-links a { padding-inline: 6px; font-size: var(--text-md); }
-:root[data-layout="player"] #wordmark[data-wordmark] img { height: 40px; }
 
 /* The starters, one tap each, in a row that scrolls sideways */
 .player-starters {
@@ -2473,14 +2066,14 @@ body {
   margin-left: -7px; /* the stickers' letters line up with the group name */
 }
 .tray-group-name {
-  font-family: 'Archivo Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-size: var(--text-sm);
   color: var(--text-muted, var(--text));
   margin-bottom: var(--space-1);
 }
 .tray-piece {
   text-align: left;
-  font-family: 'Fredoka Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-weight: 600;
   font-size: 17px;
   line-height: 24px;
@@ -2499,68 +2092,6 @@ body {
 .tray-piece:hover { transform: translate(-1px, -2px) rotate(-2deg); }
 .tray-piece:active { transform: translate(-1px, -2px) rotate(-4deg) scale(1.04); }
 .tray-piece:focus-visible { outline: 2px solid var(--piece-ink); outline-offset: 4px; }
-/* In riso each piece is a small sticker: lettered like the section names,
-   in a bubble of its group's ink that traces the letters */
-:root[data-theme="riso"] .tray-piece {
-  text-decoration: none;
-  text-shadow:
-    0.9px 0.0px 0 var(--paper),
-    0.6px 0.6px 0 var(--paper),
-    0.0px 0.9px 0 var(--paper),
-    -0.6px 0.6px 0 var(--paper),
-    -0.9px 0.0px 0 var(--paper),
-    -0.6px -0.6px 0 var(--paper),
-    -0.0px -0.9px 0 var(--paper),
-    0.6px -0.6px 0 var(--paper),
-    1.7px 0.0px 0 var(--paper),
-    1.5px 0.8px 0 var(--paper),
-    0.9px 1.5px 0 var(--paper),
-    0.0px 1.7px 0 var(--paper),
-    -0.8px 1.5px 0 var(--paper),
-    -1.5px 0.8px 0 var(--paper),
-    -1.7px 0.0px 0 var(--paper),
-    -1.5px -0.8px 0 var(--paper),
-    -0.9px -1.5px 0 var(--paper),
-    -0.0px -1.7px 0 var(--paper),
-    0.9px -1.5px 0 var(--paper),
-    1.5px -0.9px 0 var(--paper),
-    2.7px 0.0px 0 var(--piece-ink),
-    2.5px 1.0px 0 var(--piece-ink),
-    1.9px 1.9px 0 var(--piece-ink),
-    1.0px 2.5px 0 var(--piece-ink),
-    0.0px 2.7px 0 var(--piece-ink),
-    -1.0px 2.5px 0 var(--piece-ink),
-    -1.9px 1.9px 0 var(--piece-ink),
-    -2.5px 1.0px 0 var(--piece-ink),
-    -2.7px 0.0px 0 var(--piece-ink),
-    -2.5px -1.0px 0 var(--piece-ink),
-    -1.9px -1.9px 0 var(--piece-ink),
-    -1.0px -2.5px 0 var(--piece-ink),
-    -0.0px -2.7px 0 var(--piece-ink),
-    1.0px -2.5px 0 var(--piece-ink),
-    1.9px -1.9px 0 var(--piece-ink),
-    2.5px -1.0px 0 var(--piece-ink),
-    3.6px 0.0px 0 var(--piece-ink),
-    3.4px 1.1px 0 var(--piece-ink),
-    2.9px 2.1px 0 var(--piece-ink),
-    2.1px 2.9px 0 var(--piece-ink),
-    1.1px 3.4px 0 var(--piece-ink),
-    0.0px 3.6px 0 var(--piece-ink),
-    -1.1px 3.4px 0 var(--piece-ink),
-    -2.1px 2.9px 0 var(--piece-ink),
-    -2.9px 2.1px 0 var(--piece-ink),
-    -3.4px 1.1px 0 var(--piece-ink),
-    -3.6px 0.0px 0 var(--piece-ink),
-    -3.4px -1.1px 0 var(--piece-ink),
-    -2.9px -2.1px 0 var(--piece-ink),
-    -2.1px -2.9px 0 var(--piece-ink),
-    -1.1px -3.4px 0 var(--piece-ink),
-    -0.0px -3.6px 0 var(--piece-ink),
-    1.1px -3.4px 0 var(--piece-ink),
-    2.1px -2.9px 0 var(--piece-ink),
-    2.9px -2.1px 0 var(--piece-ink),
-    3.4px -1.1px 0 var(--piece-ink);
-}
 @media (prefers-reduced-motion: reduce) {
   .tray-piece, .tray-piece:hover, .tray-piece:active { transition: none; transform: none; }
 }
@@ -2572,7 +2103,7 @@ body {
   left: 0;
   top: 0;
   pointer-events: none;
-  font-family: 'Fredoka Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-weight: 600;
   font-size: 22px;
   line-height: 28px;
@@ -2581,70 +2112,6 @@ body {
   text-decoration: underline 3px var(--piece-ink);
   text-underline-offset: 4px;
   rotate: -5deg;
-}
-:root[data-theme="riso"] .tray-ghost {
-  text-decoration: none;
-  text-shadow:
-    1.1px 0.0px 0 var(--paper),
-    0.8px 0.8px 0 var(--paper),
-    0.0px 1.1px 0 var(--paper),
-    -0.8px 0.8px 0 var(--paper),
-    -1.1px 0.0px 0 var(--paper),
-    -0.8px -0.8px 0 var(--paper),
-    -0.0px -1.1px 0 var(--paper),
-    0.8px -0.8px 0 var(--paper),
-    2.1px 0.0px 0 var(--paper),
-    1.8px 1.0px 0 var(--paper),
-    1.1px 1.8px 0 var(--paper),
-    0.0px 2.1px 0 var(--paper),
-    -1.0px 1.8px 0 var(--paper),
-    -1.8px 1.0px 0 var(--paper),
-    -2.1px 0.0px 0 var(--paper),
-    -1.8px -1.0px 0 var(--paper),
-    -1.1px -1.8px 0 var(--paper),
-    -0.0px -2.1px 0 var(--paper),
-    1.1px -1.8px 0 var(--paper),
-    1.8px -1.1px 0 var(--paper),
-    3.3px 0.0px 0 var(--piece-ink),
-    3.0px 1.3px 0 var(--piece-ink),
-    2.3px 2.3px 0 var(--piece-ink),
-    1.3px 3.0px 0 var(--piece-ink),
-    0.0px 3.3px 0 var(--piece-ink),
-    -1.3px 3.0px 0 var(--piece-ink),
-    -2.3px 2.3px 0 var(--piece-ink),
-    -3.0px 1.3px 0 var(--piece-ink),
-    -3.3px 0.0px 0 var(--piece-ink),
-    -3.0px -1.3px 0 var(--piece-ink),
-    -2.3px -2.3px 0 var(--piece-ink),
-    -1.3px -3.0px 0 var(--piece-ink),
-    -0.0px -3.3px 0 var(--piece-ink),
-    1.3px -3.0px 0 var(--piece-ink),
-    2.3px -2.3px 0 var(--piece-ink),
-    3.0px -1.3px 0 var(--piece-ink),
-    4.5px 0.0px 0 var(--piece-ink),
-    4.3px 1.2px 0 var(--piece-ink),
-    3.9px 2.2px 0 var(--piece-ink),
-    3.2px 3.2px 0 var(--piece-ink),
-    2.3px 3.9px 0 var(--piece-ink),
-    1.2px 4.3px 0 var(--piece-ink),
-    0.0px 4.5px 0 var(--piece-ink),
-    -1.2px 4.3px 0 var(--piece-ink),
-    -2.2px 3.9px 0 var(--piece-ink),
-    -3.2px 3.2px 0 var(--piece-ink),
-    -3.9px 2.2px 0 var(--piece-ink),
-    -4.3px 1.2px 0 var(--piece-ink),
-    -4.5px 0.0px 0 var(--piece-ink),
-    -4.3px -1.2px 0 var(--piece-ink),
-    -3.9px -2.2px 0 var(--piece-ink),
-    -3.2px -3.2px 0 var(--piece-ink),
-    -2.3px -3.9px 0 var(--piece-ink),
-    -1.2px -4.3px 0 var(--piece-ink),
-    -0.0px -4.5px 0 var(--piece-ink),
-    1.2px -4.3px 0 var(--piece-ink),
-    2.3px -3.9px 0 var(--piece-ink),
-    3.2px -3.2px 0 var(--piece-ink),
-    3.9px -2.3px 0 var(--piece-ink),
-    4.3px -1.2px 0 var(--piece-ink);
 }
 .tray-drop {
   position: fixed;
@@ -2664,194 +2131,12 @@ body {
   position: absolute;
   right: 6px;
   bottom: 4px;
-  font-family: 'Archivo Variable', var(--font-ui);
+  font-family: var(--font-ui);
   font-size: var(--text-sm);
   color: var(--ink, var(--text));
   background: var(--paper, var(--bg-deep));
   padding: 0 4px;
 }
-
-/* ==========================================================================
-   The one-bit look: an easter egg. "clarity classic" on its own line in the
-   document sets data-egg="classic" (src/ui/themes.js). Black on white, a
-   pixel font, and each pane a window on a dithered desktop: a striped title
-   bar with a close box, a 3px frame and a hard shadow. Everything here hangs
-   off the attribute, so taking the line out puts the app back as it was.
-   ========================================================================== */
-:root[data-egg="classic"] {
-  --spray-yellow: #000;
-  --spray-blue: #000;
-  --spray-green: #000;
-  --spray-red: #000;
-  --spray-pink: #000;
-  --spray-orange: #000;
-  --classic-dither: radial-gradient(#000 1px, transparent 1.2px) 0 0 / 4px 4px;
-  --classic-stripes: repeating-linear-gradient(0deg, #000 0 2px, #fff 2px 4px);
-  --classic-title: 'Silkscreen', 'Pixelify Sans', monospace;
-}
-:root[data-egg="classic"] *,
-:root[data-egg="classic"] .cm-editor .cm-content {
-  font-family: 'Pixelify Sans', ui-monospace, monospace !important;
-  border-radius: 0 !important;
-}
-:root[data-egg="classic"] ::selection { background: #000; color: #fff; }
-
-/* The desktop */
-:root[data-egg="classic"] body { background: #fff var(--classic-dither); }
-
-/* The menu bar: a framed strip across the top, the name in the title face */
-:root[data-egg="classic"] .topbar {
-  background: #fff;
-  border: 3px solid #000;
-  margin: 12px 12px 0;
-  min-height: 0;
-  padding: 4px 16px;
-}
-:root[data-egg="classic"] [data-wordmark] img { display: none; }
-:root[data-egg="classic"] #wordmark[data-wordmark] { position: static; transform: none; margin: 0; }
-:root[data-egg="classic"] [data-wordmark]::before {
-  content: "\25C6  HOT MIX";
-  white-space: pre;
-  font-family: var(--classic-title) !important;
-  font-size: 20px;
-  line-height: 1;
-  color: #000;
-}
-:root[data-egg="classic"] .topbar-links a:hover { background: #000; color: #fff; text-decoration: none; }
-
-/* Windows: every pane is one, with room between them for the desktop */
-:root[data-egg="classic"] .container {
-  gap: 20px;
-  padding: 16px 20px 20px 12px;
-  background: transparent;
-}
-:root[data-egg="classic"] .container > .palette-pane,
-:root[data-egg="classic"] .container > .left-pane,
-:root[data-egg="classic"] .container > .middle-pane,
-:root[data-egg="classic"] .container > .right-pane {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-  border: 3px solid #000;
-  box-shadow: 6px 6px 0 #000;
-  padding-top: 0;
-}
-:root[data-egg="classic"] .container > .right-pane { padding: 0 var(--space-4) var(--space-4); }
-:root[data-egg="classic"] .container > .palette-pane > :not(:first-child),
-:root[data-egg="classic"] .container > .palette-pane #component-tray { padding: var(--space-3) var(--space-4); }
-/* Title bar: stripes, a close box on the left, the window's name in the middle */
-:root[data-egg="classic"] .container > .palette-pane::before,
-:root[data-egg="classic"] .container > .left-pane::before,
-:root[data-egg="classic"] .container > .middle-pane::before,
-:root[data-egg="classic"] .container > .right-pane::before {
-  content: "";
-  display: block;
-  flex: none;
-  height: 22px;
-  border-bottom: 3px solid #000;
-  background:
-    linear-gradient(#fff, #fff) 12px 50% / 8px 8px no-repeat,
-    linear-gradient(#000, #000) 9px 50% / 14px 14px no-repeat,
-    linear-gradient(#fff, #fff) 4px 0 / 24px 100% no-repeat,
-    var(--classic-stripes);
-  background-clip: content-box;
-  padding: 0 4px;
-}
-:root[data-egg="classic"] .container > .right-pane::before { margin: 0 calc(-1 * var(--space-4)) var(--space-4); }
-:root[data-egg="classic"] .container > .palette-pane::after,
-:root[data-egg="classic"] .container > .left-pane::after,
-:root[data-egg="classic"] .container > .middle-pane::after,
-:root[data-egg="classic"] .container > .right-pane::after {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  height: 22px;
-  padding: 0 10px;
-  background: #fff;
-  font-family: var(--classic-title) !important;
-  font-size: 14px;
-  line-height: 22px;
-  color: #000;
-  white-space: nowrap;
-  pointer-events: none;
-}
-:root[data-egg="classic"] .container > .palette-pane::after { content: "parts"; }
-:root[data-egg="classic"] .container > .left-pane::after { content: "document"; }
-:root[data-egg="classic"] .container > .middle-pane::after { content: "instrument"; }
-:root[data-egg="classic"] .container > .right-pane::after { content: "scope"; }
-:root[data-egg="classic"] .pane-header { display: none; }
-
-/* Parts: framed tiles that invert under the pointer */
-:root[data-egg="classic"] .tray-piece {
-  text-decoration: none;
-  text-shadow: none !important;
-  border: 2px solid #000;
-  background: #fff;
-  color: #000;
-  margin: 2px 0;
-}
-:root[data-egg="classic"] .tray-piece:hover { background: #000; color: #fff; transform: none; }
-
-/* Section names in the title face, on a rule */
-:root[data-egg="classic"] .controls-section h2 .module-name,
-:root[data-egg="classic"] .module-card .module-card h2 .module-name {
-  font-family: var(--classic-title) !important;
-  font-weight: 400;
-  font-size: 18px;
-  line-height: 22px;
-  text-shadow: none;
-  color: #000;
-}
-:root[data-egg="classic"] .module-card { border-top: 3px solid #000; }
-:root[data-egg="classic"] .module-card:first-child { border-top: 0; }
-:root[data-egg="classic"] .module-card .module-card { border-top: 2px dotted #000; }
-
-/* Controls: dither fills, square thumbs, framed menus */
-:root[data-egg="classic"] input[type="range"] {
-  border: 2px solid #000;
-  background:
-    linear-gradient(to right, transparent var(--fill), #fff var(--fill)) content-box,
-    var(--classic-dither);
-  background-clip: content-box;
-}
-:root[data-egg="classic"] input[type="range"]::-webkit-slider-thumb { background: #000; width: 4px; height: 22px; }
-:root[data-egg="classic"] input[type="range"]::-moz-range-thumb { background: #000; width: 4px; height: 22px; }
-:root[data-egg="classic"] select,
-:root[data-egg="classic"] .panel-filter input {
-  border: 2px solid #000;
-  background-color: #fff;
-  box-shadow: 2px 2px 0 #000;
-}
-
-/* The chord: white on a black panel */
-:root[data-egg="classic"] .note-display {
-  background: #000;
-  color: #fff;
-  border: 0;
-  margin: 0 0 var(--space-2);
-}
-:root[data-egg="classic"] .note-display * { color: #fff !important; }
-:root[data-egg="classic"] .note-chord { font-family: var(--classic-title) !important; }
-
-/* Keys: framed, held ones solid */
-:root[data-egg="classic"] .keyboard-strip {
-  background: #fff;
-  border: 3px solid #000;
-  margin: 0 12px 12px;
-}
-:root[data-egg="classic"] .key-label { border: 2px solid #000; background: #fff; color: #000; }
-:root[data-egg="classic"] .key-label.active,
-:root[data-egg="classic"] .key-label.has-definition.active { background: #000; color: #fff; }
-:root[data-egg="classic"] .key-label.active::before { display: none; }
-:root[data-egg="classic"] .key-label.has-definition:not(.active) {
-  background: #fff var(--classic-dither);
-  color: #000;
-}
-:root[data-egg="classic"] .key-label.has-definition:not(.active) > * { background: #fff; }
-:root[data-egg="classic"],
-:root[data-egg="classic"] * { scrollbar-color: #000 #fff; }
 
 /* An envelope's shape (src/ui/envelope-shape.js) */
 .envelope-shape svg { display: block; width: 100%; height: 56px; margin-top: 6px; overflow: visible; }

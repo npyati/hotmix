@@ -67,6 +67,14 @@ class InstanceStore {
     // pattern`): 'owner|attribute' -> variable. The attribute holds the
     // word itself; the panel changes the variable instead.
     this.wordLinks = new Map();
+
+    // Effects something sends a share to (`send echo 30`): the parser
+    // lists them (tracks' sends too), the engine builds one return each
+    this.sendTargets = new Set();
+    // MIDI devices named in the text (CL-79, CL-63): `device pads =
+    // launchpad`, with what is indented under it. name -> { name, match,
+    // clock: 'in' | 'out' | null, sends: [{ cc, value, channel, line }], line }
+    this.devices = new Map();
   }
 
   setWordLink(ownerKey, attribute, variable) {
@@ -165,6 +173,11 @@ class InstanceStore {
         }
       }
 
+      // A held key or pad that chooses an instrument plays no note itself
+      else if (attrName === 'instrument') {
+        if (normalized.value) actions.push({ type: 'set_instrument', value: normalized.value });
+      }
+
       // Future: Add support for other attributes as needed
     }
 
@@ -184,7 +197,8 @@ class InstanceStore {
       highpass: 'filters',
       bandpass: 'filters',
       notch: 'filters',
-      compressor: 'compressors'
+      compressor: 'compressors',
+      mix: 'mixes'
     };
     return plurals[componentType] || componentType + 's';
   }

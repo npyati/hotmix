@@ -16,14 +16,16 @@ import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
 import { Transport } from './engine/transport.js';
-import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE } from './engine/dsp/next.js';
+import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
 import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
-import { encodeShare, decodeShare, sharePayload } from './share.js';
+import { encodeShare, decodeShare, sharePayload, shareFlags } from './share.js';
+import { RELEASE, stampDocument, readStamp, runningRelease, placeFor, releaseAddress, storageKey } from './release.js';
+import { createRewind, REWIND_KEY, rewindLabel, rewindDescription } from './rewind.js';
 import { showNotice, hideNotice } from './ui/notice.js';
 import { writeBackQuery, writeBackLine, writeBackChange, insertionPoint, formatWriteBackValue } from './ui/write-back.js';
 import { createEditor, uiEditAnnotation, setEditorDark } from './editor/editor.js';
@@ -33,6 +35,7 @@ import { buildCommands, setupPalette, openPalette, askInPalette, chooseInPalette
 import { setInstrumentStatus, flashStatus, holdStatus, clearHeldStatus, formatElapsed } from './ui/status.js';
 import { recordingExtension, encodeWav, startPcmCapture, downloadBlob, recordingStem } from './recording.js';
 import { MIX_FILE_EXTENSION, OLD_FILE_EXTENSION, fileNameFor, nameFromFileName, readInstrumentFile } from './instrument-file.js';
+import { isSysexFile, readSysex, voiceToDocument } from './dx7.js';
 import { formatDocumentCommand } from './editor/format.js';
 import { hotmixDiagnostics } from './editor/diagnostics.js';
 import { changeFontSize, changeLineHeight } from './editor/appearance.js';
@@ -42,10 +45,10 @@ import { initClaudePanel } from './ui/claude-panel.js';
 import { readoutHTML, chordHTML, fitChordSize } from './ui/readout.js';
 import { setupMediaSession } from './ui/media-session.js';
 import { tempoOf } from './engine/resolve.js';
-import { initTheme, themeCommands, themeIsDark, currentTheme, onThemeApplied, setClassicLook, nightOn, setNight } from './ui/themes.js';
-import { mountWordmarks } from './ui/wordmark.js';
+import { initTheme, themeIsDark, currentTheme, onThemeApplied, nightOn, setNight } from './ui/themes.js';
 import { sectionColors } from './ui/section-colors.js';
 import { sectionColorHighlight, refreshSectionColors } from './editor/section-colors.js';
+import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
 import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
@@ -53,9 +56,18 @@ import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
 import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
-import { inputsOff, setInputOn, learnedPads } from './midi-inputs.js';
+import { inputsOff, setInputOn, learnedPads, saveLearnedPads } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
+import { sectionFor, devicesForPort, ccSends } from './midi-devices.js';
+import { MidiOut, ClockOut, ClockIn } from './midi-out.js';
 import { matchController } from './controllers/index.js';
+import { getPref, setPref, updatePref } from './prefs.js';
+import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
+import { setupSpread, toggleSpread } from './ui/spread.js';
+import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
+import { lineChanges } from './editor/doc-merge.js';
+import { registerServiceWorker } from './pwa.js';
+import { startPerfLine } from './ui/perf-line.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -83,7 +95,7 @@ function initializeNewArchitecture() {
     });
   }
   const tray = document.getElementById('component-tray');
-  if (tray) palette = initTray(tray, () => editorView);
+  if (tray) palette = initTray(tray, () => editorView, { onTake: takePiece, onCloseSource: () => setRemixSource(null) });
   // The parser resets its store on every keystroke. The engine keeps its
   // own, so a half-typed score can't change the patch a loop is playing
   const engine = initializeAudioEngine(audioContext, new InstanceStore());
@@ -91,26 +103,48 @@ function initializeNewArchitecture() {
   const transport = new Transport(audioContext);
   engine.setTransport(transport);
   transport.start();
+  // MIDI out (CL-63): tracks and instruments with `output midi` play
+  // hardware; the ports arrive when MIDI is connected
+  engine.midiOut = midiOut = new MidiOut({
+    clock: audioContext,
+    transport,
+    outputs: () => (midiAccess ? midiAccess.outputs.values() : []),
+    devices: () => engine.store.devices,
+  });
 }
 
 // ============================================================================
 // DOCUMENT PERSISTENCE
 // ============================================================================
 
-const DOC_STORAGE_KEY = 'hotmix.doc';
+// Where this page runs: the current release, or an earlier one kept at
+// v/<n>/ (src/release.js), which keeps its work under keys of its own
+const running = runningRelease();
+const DOC_STORAGE_KEY = storageKey('hotmix.doc', running);
+
+// Earlier states of the document, across sessions (src/rewind.js)
+const rewind = createRewind({ key: storageKey(REWIND_KEY, running) });
+const rewindMeta = (reason) => ({ name: library.current() || fileName, release: RELEASE, reason });
+
+// The release the saved working document was written with
+let savedRelease = null;
 
 // Autosave is best-effort; the text itself is the source of truth, so a
 // restored document with errors is shown with inline markers, never discarded
 function autosaveDocument(text) {
+  // Autosave off (Preferences): this browser keeps nothing of the document
+  if (!getPref('autosave')) return;
   try {
     localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify({
       version: 1,
       text,
+      release: RELEASE,
       savedAt: Date.now(),
     }));
   } catch (e) {
     // Storage full or denied — keep playing without persistence
   }
+  rewind.recordWhileEditing(text, rewindMeta('editing'));
 }
 
 function loadSavedDocument() {
@@ -118,6 +152,7 @@ function loadSavedDocument() {
     const raw = localStorage.getItem(DOC_STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw);
+    savedRelease = Number.isInteger(saved.release) ? saved.release : null;
     return typeof saved.text === 'string' ? saved.text : null;
   } catch (e) {
     console.warn('Saved document unreadable, starting from seed:', e);
@@ -127,7 +162,8 @@ function loadSavedDocument() {
 
 // Shared instruments travel in the URL fragment (#doc=..., src/share.js)
 async function copyShareLink() {
-  const url = `${location.origin}${location.pathname}#doc=${await encodeShare(getDocumentText())}`;
+  // The link records the release it was made with (src/release.js)
+  const url = `${location.origin}${location.pathname}#doc=${await encodeShare(stampDocument(getDocumentText()))}`;
   try {
     await navigator.clipboard.writeText(url);
     // A link carries the text; sound files stay in this browser
@@ -224,7 +260,6 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
   if (editorView) editorView.dispatch({ effects: refreshSectionColors.of(null) });
 
   markDefinedKeys();
-  setClassicLook(result.look === 'classic');
   visualizer?.configure(instanceStore);
 
   // With a loop in the document, only a clean parse reaches the engine, so
@@ -235,6 +270,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
     audioEngine.applySnapshot();
   }
   sequencer?.sync(result);
+  syncMIDIOut();
 
   if (rebuildUI) {
     updateFocusedPanel();
@@ -430,7 +466,7 @@ function updateTopbarMeta() {
 
 // The keyboard plays the selected track's instrument. A re-voiced note
 // keeps the instrument it started with, and isn't written into the score
-function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifierScope(), revoice = false, instrument, chord = null } = {}) {
+function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifierScope(), revoice = false, instrument, chord = null, channel = null } = {}) {
   if (!audioEngine) return;
   const chordScopes = [...activeModifierScopes];
   if (!revoice) {
@@ -445,8 +481,10 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   // A chord change under a held note hands the old note to the new one:
   // shared tones and the bass keep sounding, an arpeggio keeps its place
   const from = revoice ? noteHandles.get(inputId) : null;
-  heldNotes.set(inputId, { midiNote, velocity, instrument, chord });
-  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, from }));
+  heldNotes.set(inputId, { midiNote, velocity, instrument, chord, channel });
+  // (no instrument chosen: the engine picks the one the document gives the
+  // note: a held key or pad, its note section, its MIDI channel or range)
+  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, channel, from }));
   if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord: chord });
   updateNoteDisplay();
 }
@@ -466,6 +504,8 @@ function stopAllNotes() {
   sustainedNotes.clear();
   sequencer?.stop();
   if (audioEngine) audioEngine.allOff();
+  // Hardware played through output midi lets go too
+  midiOut?.allOff();
   noteHandles.clear();
   heldNotes.clear();
   updateNoteDisplay();
@@ -552,7 +592,7 @@ const sustainedNotes = new Set(); // inputIds released while the pedal is down
 // CC mappings come from `cc <number>` triggers: the controller sweeps the
 // mapped variable across its [min, max] range, writing back into the text
 // like any panel edit
-function handleMIDIControlChange(ccNumber, ccValue) {
+function handleMIDIControlChange(ccNumber, ccValue, scope = `cc_${ccNumber}`) {
   if (ccNumber === 64) {
     setSustain(ccValue >= 64);
   } else if (ccNumber === 120 || ccNumber === 123) {
@@ -560,7 +600,7 @@ function handleMIDIControlChange(ccNumber, ccValue) {
     return;
   }
 
-  const target = instanceStore.getTriggerAttribute(`cc_${ccNumber}`, 'controls');
+  const target = scope && instanceStore.getTriggerAttribute(scope, 'controls');
   const varName = target && typeof target === 'object' ? target.value : target;
   if (!varName) return;
 
@@ -631,17 +671,19 @@ function padNumber(channel, note, portName) {
     note,
   });
 }
-function padScope(pad) {
-  if (!pad) return null;
-  const scope = `pad_${pad}`;
-  return instanceStore.components.triggers[scope] ? scope : null;
+// The section a device's pad, key or cc reaches (src/midi-devices.js): one
+// written `from` that device, else one with no `from` (any device)
+function deviceScope(base, portName) {
+  return sectionFor(instanceStore.components.triggers, instanceStore.devices, base, portName);
+}
+function padScope(pad, portName = '') {
+  return pad ? deviceScope(`pad_${pad}`, portName) : null;
 }
 
 // A `key c1` section turns that MIDI key into a chord key
-const MIDI_KEY_SCOPE = /^key_[a-g]#?-?\d$/;
-function midiKeyScope(note) {
-  const scope = `key_${midiName(note)}`;
-  return instanceStore.components.triggers[scope] ? scope : null;
+const MIDI_KEY_SCOPE = /^key_[a-g]#?-?\d(?: from \S+)?$/;
+function midiKeyScope(note, portName = '') {
+  return deviceScope(`key_${midiName(note)}`, portName);
 }
 
 // Press or lift a modifier (a chord key, pad or button). Pressing a chord
@@ -681,13 +723,20 @@ function writeVariable(name, value) {
 
 function isChordScope(scope) {
   const chord = instanceStore.getTriggerAttribute(scope, 'chord');
-  return !!((chord && chord !== 'none') || instanceStore.getTriggerAttribute(scope, 'mode'));
+  // (a key or pad that chooses an instrument changes held notes too)
+  return !!((chord && chord !== 'none') || instanceStore.getTriggerAttribute(scope, 'mode')
+    || instanceStore.getTriggerAttribute(scope, 'instrument'));
 }
 
 function handleMIDIMessage(message, portName = '') {
   // The controller drawing lights what moved; while it learns pads it keeps the note
-  if (controllerMIDI(message.data, portName)) return;
   const [status, data1 = 0, data2 = 0] = message.data;
+  // Clock, start, continue and stop: real-time bytes, from one device
+  if (status >= 0xf8) {
+    clockMessage(status, portName, message.timeStamp);
+    return;
+  }
+  if (controllerMIDI(message.data, portName)) return;
   const kind = status & 0xf0;
   const channel = status & 0x0f;
   const noteOn = kind === 0x90 && data2 > 0;
@@ -698,38 +747,39 @@ function handleMIDIMessage(message, portName = '') {
     // A pad's press is a modulation source (`modulation pad3`): its
     // velocity as it goes down, then its pressure, 0 as it lifts
     if (pad && audioEngine) audioEngine.setControl(`pad${pad}`, noteOn ? data2 / 127 : 0);
-    const scope = padScope(pad);
+    const scope = padScope(pad, portName);
     if (scope) {
       holdModifier(scope, noteOn);
       showMIDIActivity(`pad ${pad}`);
       return;
     }
     // A MIDI key with a `key c1` section holds its chord instead of playing
-    const midiKey = midiKeyScope(data1);
+    const midiKey = midiKeyScope(data1, portName);
     if (midiKey) {
       holdModifier(midiKey, noteOn);
       showMIDIActivity(`key ${midiName(data1)}`);
       return;
     }
-    const inputId = `midi-${channel}-${data1}`;
+    // Keyed by device too: two keyboards on one channel don't cut each other off
+    const inputId = `midi-${portName}-${channel}-${data1}`;
     if (noteOn && !audioAllowed()) {
       askForClick();
       return;
     }
     if (noteOn) {
       sustainedNotes.delete(inputId);
-      startNote(inputId, data1, { velocity: data2 });
+      startNote(inputId, data1, { velocity: data2, channel: channel + 1 });
     } else {
       midiNoteOff(inputId);
     }
   } else if (kind === 0xb0) {
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
-    const ccScope = `cc_${data1}`;
-    if (isChordScope(ccScope) || instanceStore.hasTaps(ccScope)) {
+    const ccScope = deviceScope(`cc_${data1}`, portName);
+    if (ccScope && (isChordScope(ccScope) || instanceStore.hasTaps(ccScope))) {
       const down = data2 >= 64;
       if (down !== activeModifierScopes.has(ccScope)) holdModifier(ccScope, down);
     }
-    handleMIDIControlChange(data1, data2);
+    handleMIDIControlChange(data1, data2, ccScope);
     // Any knob is a modulation source too (`modulation cc74`)
     if (audioEngine) audioEngine.setControl(`cc${data1}`, data2 / 127);
     showMIDIActivity(`cc ${data1} · ${data2}`);
@@ -797,7 +847,112 @@ function bindMIDIInputs(midiAccess) {
   if (!names.length) midiActivity = '';
   renderMIDIStatus();
   controllerDevices(names, off);
+  connectedMIDI = names;
+  refreshPreferences();
+  syncMIDIOut();
 }
+
+// ============================================================================
+// MIDI OUT AND CLOCK (CL-63)
+// ============================================================================
+//
+// A device line says what HOT MIX sends it and takes from it:
+//   device fm = fm-1        the device whose port name has "fm-1"
+//     clock out             24 clock ticks a beat and start/stop while a loop plays
+//     sends cc 74 cutoff    cc 74 follows the variable, scaled from its range
+//   device drums = ep-133
+//     clock in              its clock sets master tempo; its start and stop play the loop
+// Notes go out through `output midi` on a track or instrument
+// (src/engine/loop-player.js, engine.js); midiOut is made with the engine.
+
+let midiOut = null;
+const sentCCs = new Map(); // port id|channel|cc -> the value last sent
+let clockOut = null;
+let clockTimer = null;
+
+// The document's devices, as the engine has them (a clean parse)
+const outDevices = () => audioEngine?.store?.devices ?? instanceStore.devices;
+
+// After every parse and when ports come and go: send what changed, and
+// run the clock only while some device takes it
+function syncMIDIOut() {
+  if (!midiOut || !midiAccess) return;
+  const ports = new Set();
+  for (const send of ccSends(outDevices(), audioEngine?.store ?? instanceStore)) {
+    for (const port of midiOut.ports(send.device)) {
+      ports.add(port.id ?? port.name);
+      const key = `${port.id ?? port.name}|${send.channel}|${send.cc}`;
+      if (sentCCs.get(key) === send.value) continue;
+      sentCCs.set(key, send.value);
+      midiOut.send([port], [0xb0 | (send.channel - 1), send.cc, send.value]);
+    }
+  }
+  // A port unplugged and back gets everything again
+  for (const key of [...sentCCs.keys()]) if (!ports.has(key.split('|')[0])) sentCCs.delete(key);
+
+  const clocked = [...outDevices().values()].some(d => d.clock === 'out');
+  if (clocked && !clockTimer) {
+    clockOut = new ClockOut({
+      clock: audioContext,
+      state: () => {
+        const beat = sequencer?.beat;
+        return beat ? { running: true, ...beat } : { running: false };
+      },
+      send: (bytes, when) => {
+        for (const d of outDevices().values()) {
+          if (d.clock === 'out') midiOut.send(midiOut.ports(d.name), bytes, when);
+        }
+      },
+    });
+    clockTimer = setInterval(() => clockOut.tick(), 25);
+  } else if (!clocked && clockTimer) {
+    if (clockOut.running) clockOut.stop();
+    clearInterval(clockTimer);
+    clockTimer = null;
+    clockOut = null;
+  }
+}
+
+// Clock in: only from the device marked `clock in`. Its tempo is written
+// into master tempo (out of undo, like a knob), so the loop, arpeggios,
+// bass lines and synced delays follow it, and the text says what plays
+const clockIn = new ClockIn({
+  onTempo: (bpm) => followTempo(bpm),
+  onStart: () => {
+    if (!sequencer) return;
+    if (sequencer.running) sequencer.stop();
+    sequencer.toggle();
+  },
+  onContinue: () => { if (sequencer && !sequencer.running) sequencer.toggle(); },
+  onStop: () => { if (sequencer?.running) sequencer.stop(); },
+});
+
+function clockMessage(status, portName, timeStamp) {
+  const source = [...instanceStore.devices.values()].find(d => d.clock === 'in');
+  if (!source || !devicesForPort(instanceStore.devices, portName).includes(source.name)) return;
+  clockIn.message(status, timeStamp ?? performance.now());
+  if (status === 0xfa || status === 0xfc) showMIDIActivity(status === 0xfa ? 'clock start' : 'clock stop');
+}
+
+function followTempo(bpm) {
+  const now = tempoOf(instanceStore);
+  if (!Number.isFinite(bpm) || Math.abs(bpm - now) < 0.5) return;
+  const raw = instanceStore.getTriggerAttribute('master', 'tempo');
+  const name = raw && typeof raw === 'object' && raw.type === 'variable_ref' ? raw.value : null;
+  if (name) window.updateTextFromUIChange('variable', name, '', bpm, { history: false });
+  else if (!window.updateTextFromUIChange('master', '', 'tempo', bpm, { history: false }) && editorView
+    && !instanceStore.components.triggers.master) {
+    // No master section yet: one is added for the tempo
+    const end = editorView.state.doc.length;
+    const gap = editorView.state.doc.toString().endsWith('\n') ? '' : '\n';
+    editorView.dispatch({
+      changes: { from: end, insert: `${gap}\nmaster\n  tempo ${bpm}\n` },
+      annotations: [uiEditAnnotation.of(true), Transaction.addToHistory.of(false)],
+    });
+  }
+  showMIDIActivity(`clock ${bpm} bpm`);
+}
+let connectedMIDI = []; // input names connected now, for Preferences
 
 function midiLabel(names, off) {
   const on = names.filter(n => !off.has(n));
@@ -975,8 +1130,8 @@ function isChordKey(key) {
 }
 
 function revoiceHeldNotes() {
-  for (const [inputId, { midiNote, velocity, instrument, chord }] of [...heldNotes]) {
-    startNote(inputId, midiNote, { velocity, instrument, chord, revoice: true });
+  for (const [inputId, { midiNote, velocity, instrument, chord, channel }] of [...heldNotes]) {
+    startNote(inputId, midiNote, { velocity, instrument, chord, channel, revoice: true });
   }
 }
 
@@ -991,7 +1146,7 @@ const keyToNote = {
 // Octave shift for the computer keyboard (and the phone's one octave):
 // - and = (or the ‹ › on the strip) move every key by an octave. Notes
 // already held keep their pitch; their key-up still releases them.
-let octaveShift = 0;
+let octaveShift = stepOctave(Number(getPref('octave')) || 0, 0);
 function noteForKey(key) {
   return shiftedNote(keyToNote[key], octaveShift);
 }
@@ -999,6 +1154,7 @@ function shiftOctave(delta) {
   const next = stepOctave(octaveShift, delta);
   if (next === octaveShift) return false;
   octaveShift = next;
+  setPref('octave', next);
   showOctave();
   markDefinedKeys();
   return true;
@@ -1339,15 +1495,17 @@ function stopRecording(format = 'compressed') {
 // ============================================================================
 // INSTRUMENT LIBRARY (fast save and switch) + STARTERS
 // ============================================================================
-// "Save Instrument" (Mod-s) stores the document under a name; "Open
+// "Save Instrument" stores the document under a name; "Open
 // Instrument: <name>" switches. Switching away saves the current named
 // instrument first, so flipping between instruments never loses edits.
 
-const library = createLibrary();
+const library = createLibrary(undefined, { release: RELEASE });
 let paletteCommands = null; // the palette's live list; instrument entries are refreshed in place
 
 // A file opened from disk shows its name until it is saved under one
 let fileName = null;
+// The text last saved to or opened from a file: no unsaved dot while it's unchanged
+let fileText = null;
 
 function showInstrumentName() {
   const name = library.current() || fileName;
@@ -1363,7 +1521,7 @@ function refreshStatus() {
   const dirty = name && library.has(name)
     ? library.get(name) !== text
     : text.trim() !== '' && !replaceableTexts().includes(text);
-  setInstrumentStatus(name || fileName, dirty);
+  setInstrumentStatus(name || fileName, dirty && text !== fileText);
 }
 
 let statusTimer = null;
@@ -1452,9 +1610,11 @@ function switchTo(view, name, text, { opened = null } = {}) {
     if (result) kept = { ...result, named: false };
   }
 
+  rewind.record(prevText, { name: prevName || fileName, release: RELEASE, reason: 'replaced' });
   library.setCurrent(name);
   fileName = null;
   replaceDocument(view, text);
+  rewind.record(text, { name, release: RELEASE, reason: 'opened' });
   sayMissingSamples(text);
   showInstrumentName();
   refreshInstrumentCommands();
@@ -1539,6 +1699,7 @@ function goBack(view, kept, openedText) {
 async function openShareLink(view) {
   const payload = sharePayload(location.hash);
   if (payload === null) return;
+  const upgrade = shareFlags(location.hash).has('upgrade');
   history.replaceState(null, '', location.pathname + location.search);
   let text = null;
   try {
@@ -1550,7 +1711,117 @@ async function openShareLink(view) {
     showNotice('That share link couldn\'t be read (it may have been cut short). Your work is unchanged.');
     return;
   }
-  switchTo(view, null, text, { opened: 'a shared instrument' });
+  // Over unsaved work, ask: open it in place of yours (yours is kept), or
+  // keep yours open and take pieces from it
+  const current = view.state.doc.toString();
+  const plain = readStamp(text).text;
+  const unsaved = !library.current() && current.trim() && current !== plain && !replaceableTexts().includes(current);
+  if (unsaved) {
+    showNotice('A shared instrument is waiting.', {
+      actions: [
+        { label: 'replace yours', run: () => openPinned(view, text, { what: 'a shared instrument', payload, upgrade }) },
+        { label: 'take pieces', run: () => setRemixSource({ name: 'a shared link', text: plain }) },
+      ],
+    });
+    return;
+  }
+  await openPinned(view, text, { what: 'a shared instrument', payload, upgrade });
+}
+
+/**
+ * A document from outside (a link or a file) opens in the release that
+ * wrote it, if that is an earlier one still kept (src/release.js);
+ * `upgrade` opens it here anyway. Returns once it's open here, or the page
+ * is on its way to the other release.
+ */
+async function openPinned(view, stamped, { what, payload = null, upgrade = false, after = null }) {
+  const { release, text } = readStamp(stamped);
+  const place = upgrade ? { action: 'here' } : placeFor(release, running);
+  if (place.action === 'older' && await releaseIsLive(place.url)) {
+    const carried = payload ?? await encodeShare(stamped);
+    location.assign(`${place.url}#doc=${carried}`);
+    return;
+  }
+  switchTo(view, null, text, { opened: what });
+  after?.();
+  if (place.action === 'older' || place.action === 'missing') {
+    showNotice(`Opened ${what}, written with release ${release}, in release ${RELEASE}; it may sound different.`, {
+      actions: place.action === 'older' ? [{ label: `open in release ${release}`, run: () => openInRelease(place.url, stamped) }] : [],
+    });
+  } else if (place.action === 'newer') {
+    showNotice(`Opened ${what} written with release ${release}, in release ${RELEASE}, an earlier one.`, {
+      actions: [{ label: 'open in the current release', run: () => openInRelease(place.url, stamped, { upgrade: true }) }],
+    });
+  } else if (upgrade && release !== null && release !== RELEASE) {
+    showNotice(`Opened ${what}, written with release ${release}, in release ${RELEASE}.`);
+  } else if (document.getElementById('doc-notice')?.hidden !== false) {
+    // An earlier release's page says what it is, unless the open said more
+    sayArchivedRelease();
+  }
+}
+
+/** Whether an earlier release is served (its page answers) */
+async function releaseIsLive(url) {
+  try {
+    const response = await fetch(`${url}index.html`, { method: 'HEAD', cache: 'no-store' });
+    return response.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Go to another release's page with a document */
+async function openInRelease(url, stamped, { upgrade = false } = {}) {
+  const { release, text } = readStamp(stamped);
+  location.assign(`${url}#doc=${await encodeShare(stampDocument(text, release ?? RELEASE))}${upgrade ? '&upgrade' : ''}`);
+}
+
+/**
+ * Rewind: choose an earlier state of the document (src/rewind.js). The
+ * state now is kept first, and the rewind is one edit, so Cmd/Ctrl-Z
+ * takes it back too.
+ */
+function openRewind(view) {
+  const now = view.state.doc.toString();
+  const states = rewind.list().filter(entry => entry.text !== now);
+  if (!states.length) {
+    flashStatus('nothing to rewind to yet', 3000);
+    return true;
+  }
+  chooseInPalette('Rewind to', states.map(entry => ({
+    name: rewindLabel(entry),
+    description: rewindDescription(entry),
+    run: () => {
+      rewind.record(view.state.doc.toString(), rewindMeta('rewound'));
+      setDocumentText(entry.text);
+      flashStatus(`rewound to ${rewindLabel(entry)}`, 3000);
+    },
+  })));
+  return true;
+}
+
+/** An earlier release kept at v/<n>/ says so, with a way to the current one */
+function sayArchivedRelease() {
+  if (!running.archived) return;
+  showNotice(`This is release ${RELEASE}, kept for instruments written with it.`, {
+    actions: [{
+      label: 'open in the current release',
+      run: () => openInRelease(running.root, stampDocument(getDocumentText()), { upgrade: true }),
+    }],
+  });
+}
+
+/**
+ * A document already in this browser (the working one, or a library
+ * instrument) saved by an earlier release opens here, with a way to the
+ * release that wrote it
+ */
+function offerEarlierRelease(release, what) {
+  const place = placeFor(release, running);
+  if (place.action !== 'older') return;
+  showNotice(`${what} was last saved with release ${release}; this is release ${RELEASE}.`, {
+    actions: [{ label: `open in release ${release}`, run: () => openInRelease(place.url, stampDocument(getDocumentText(), release)) }],
+  });
 }
 
 function refreshInstrumentCommands() {
@@ -1563,7 +1834,10 @@ function refreshInstrumentCommands() {
       instrument: true,
       name: `Open Instrument: ${name}`,
       description: 'Switch to this saved instrument (the current one is saved first)',
-      run: (view) => switchTo(view, name, library.get(name) ?? ''),
+      run: (view) => {
+        switchTo(view, name, library.get(name) ?? '');
+        offerEarlierRelease(library.releaseOf(name), `"${name}"`);
+      },
     });
     paletteCommands.push({
       instrument: true,
@@ -1593,29 +1867,94 @@ function refreshInstrumentCommands() {
 function saveToFile(view) {
   const name = library.current() || fileName;
   const file = fileNameFor(name);
-  downloadBlob(new Blob([view.state.doc.toString()], { type: 'text/plain' }), file);
-  flashStatus(`downloaded ${file}`);
+  // The file's first line records the release it was written with
+  fileText = view.state.doc.toString();
+  downloadBlob(new Blob([stampDocument(fileText)], { type: 'text/plain' }), file);
+  flashStatus(`saved ${file}`);
+  refreshStatus();
   return true;
 }
 
 async function openFile(file) {
   if (!editorView || !file) return;
+  const first = new Uint8Array(await file.slice(0, 1).arrayBuffer())[0];
+  if (isSysexFile(file.name, first)) {
+    openDx7File(file);
+    return;
+  }
   const result = await readInstrumentFile(file);
   if (result.error) {
     flashStatus(result.error, 4000);
     return;
   }
-  switchTo(editorView, null, result.text, { opened: `"${file.name}"` });
-  fileName = nameFromFileName(file.name);
-  showInstrumentName();
+  await openPinned(editorView, result.text, {
+    what: `"${file.name}"`,
+    after: () => {
+      fileName = nameFromFileName(file.name);
+      fileText = readStamp(result.text).text;
+      showInstrumentName();
+    },
+  });
 }
 
-function chooseFile() {
+// Cmd/Ctrl-S saves to a .mix file and Cmd/Ctrl-O opens one, wherever the
+// focus is (the browser's own save and open would take the page)
+function wireFileKeys() {
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key !== 's' && key !== 'o') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (key === 's') { if (editorView) saveToFile(editorView); }
+    else chooseFile();
+  }, true);
+}
+
+// Put the cursor at the start of a line (0-based) and show it
+function goToDocumentLine(index) {
+  if (!editorView) return;
+  const doc = editorView.state.doc;
+  const line = doc.line(Math.min(doc.lines, Math.max(1, index + 1)));
+  editorView.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
+  editorView.focus();
+}
+
+function chooseFile(accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain,.syx`) {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.accept = accept;
+  input.hidden = true;
   input.addEventListener('change', () => openFile(input.files?.[0]));
   input.click();
+}
+
+// A DX7 patch (.syx, src/dx7.js): one voice opens as a document; from a
+// bank of 32, the palette asks which
+async function openDx7File(file) {
+  const read = file.size > 64 * 1024
+    ? { error: 'too big to be a DX7 patch' }
+    : readSysex(new Uint8Array(await file.arrayBuffer()));
+  if (read.error) {
+    flashStatus(`${file.name}: ${read.error}`, 4000);
+    return;
+  }
+  const open = (voice) => {
+    const text = voiceToDocument(voice, { source: file.name });
+    switchTo(editorView, null, text, { opened: `the DX7 voice "${voice.name || file.name}"` });
+    fileName = voice.name || nameFromFileName(file.name);
+    showInstrumentName();
+  };
+  if (read.voices.length === 1) {
+    open(read.voices[0]);
+    return;
+  }
+  chooseInPalette(`Open which voice of ${file.name}?`, read.voices.map((voice, i) => ({
+    name: `${i + 1}. ${voice.name || 'untitled'}`,
+    description: `DX7 algorithm ${voice.algorithm}`,
+    run: () => open(voice),
+  })));
 }
 
 // Drop a file anywhere on the page to open it (capture: the editor would
@@ -1652,11 +1991,140 @@ function wireFileDrop() {
   }, true);
 }
 
+// ============================================================================
+// REMIX (take sections from another instrument; src/remix.js)
+// ============================================================================
+
+// Another instrument open beside this one: { name, text }. Its sections
+// are listed in the component palette and in the commands.
+let remixSource = null;
+
+function setRemixSource(source) {
+  remixSource = source && source.text?.trim() ? source : null;
+  palette?.setSource(remixSource);
+  refreshRemixCommands();
+  if (remixSource) {
+    const count = sectionsOf(remixSource.text).length;
+    flashStatus(`${remixSource.name} is open beside yours: take any of its ${count} sections from the palette`, 5000);
+  }
+}
+
+// One section (and what it names) into the document, as one undo step
+function takePiece(key, where = {}) {
+  if (!editorView || !remixSource) return;
+  const text = editorView.state.doc.toString();
+  const out = takeSection(text, remixSource, key, where.head === undefined && !Number.isFinite(where.at)
+    ? { head: editorView.state.selection.main.head } : where);
+  if (!out) return;
+  if (out.text === text) {
+    flashStatus(`${key} is here already`, 3000);
+    return;
+  }
+  editorView.dispatch({
+    changes: lineChanges(text, out.text),
+    selection: out.caret != null ? { anchor: out.caret } : undefined,
+    scrollIntoView: true,
+    userEvent: 'input.complete',
+  });
+  editorView.focus();
+  const said = [`took ${key}`];
+  if (out.added.length > 1) said.push(`with ${out.added.slice(1).join(', ')}`);
+  if (out.renamed.length) said.push(`(${out.renamed.map(([a, b]) => `${a} is ${b}`).join(', ')})`);
+  if (out.replaced.length) said.push(`replacing your ${out.replaced.join(', ')}`);
+  flashStatus(said.join(' '), 5000);
+}
+
+function refreshRemixCommands() {
+  if (!paletteCommands) return;
+  for (let i = paletteCommands.length - 1; i >= 0; i--) {
+    if (paletteCommands[i].remix) paletteCommands.splice(i, 1);
+  }
+  if (!remixSource) return;
+  for (const section of sectionsOf(remixSource.text)) {
+    paletteCommands.push({
+      remix: true,
+      name: `Take From ${remixSource.name}: ${section.label}`,
+      description: 'Add this section, with what it names, after the block the cursor is in',
+      run: () => takePiece(section.key),
+    });
+  }
+  paletteCommands.push({
+    remix: true,
+    name: `Close ${remixSource.name}`,
+    description: 'Put the instrument you are taking pieces from away',
+    run: () => setRemixSource(null),
+  });
+}
+
+async function takePiecesFromLink(link) {
+  const payload = sharePayload(String(link).replace(/^[^#]*/, '')) ?? (/^z\./.test(link) ? link : null);
+  let text = null;
+  try {
+    if (payload !== null) text = await decodeShare(payload);
+  } catch (e) { /* said below */ }
+  if (!text || !text.trim()) {
+    flashStatus('that isn\'t a HOT MIX share link (or it was cut short)', 4000);
+    return;
+  }
+  setRemixSource({ name: 'a shared link', text });
+}
+
+function chooseRemixFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const result = await readInstrumentFile(file);
+    if (result.error) { flashStatus(result.error, 4000); return; }
+    setRemixSource({ name: sourceNameFromFile(file.name), text: result.text });
+  });
+  input.click();
+}
+
+function remixCommands() {
+  return [
+    {
+      name: 'Take Pieces From a File…',
+      description: 'Open another instrument beside this one and take sections from it',
+      run: () => chooseRemixFile(),
+    },
+    {
+      name: 'Take Pieces From a Link…',
+      description: 'Paste a share link: its sections are listed in the palette to take',
+      run: () => askInPalette({
+        prompt: 'Take pieces from',
+        value: '',
+        placeholder: 'paste a share link',
+        hint: 'Enter opens it beside yours · Esc cancels',
+        onSubmit: (text) => {
+          if (!text.trim()) return 'Paste a link first.';
+          takePiecesFromLink(text.trim());
+        },
+      }),
+    },
+    {
+      name: 'Take Pieces From a Saved Instrument…',
+      description: 'Open one of your saved instruments beside this one',
+      run: () => {
+        const names = library.names();
+        if (!names.length) { flashStatus('no saved instruments yet', 3000); return; }
+        chooseInPalette('Take pieces from', names.map(name => ({
+          name,
+          description: 'Open it beside this one',
+          run: () => setRemixSource({ name, text: library.get(name) ?? '' }),
+        })));
+      },
+    },
+  ];
+}
+
 function libraryCommands() {
   return [
     {
       name: 'Save Instrument',
-      description: 'Save this document to your instrument library (Cmd/Ctrl-S)',
+      description: 'Save this document to your instrument library in this browser',
       run: (view) => saveInstrument(view),
     },
     {
@@ -1665,14 +2133,24 @@ function libraryCommands() {
       run: (view) => saveInstrument(view, { askName: true }),
     },
     {
+      name: 'Rewind…',
+      description: 'Go back to an earlier state of your instrument, from this or an earlier session',
+      run: (view) => openRewind(view),
+    },
+    {
       name: 'Save to File',
-      description: `Download this instrument as a ${MIX_FILE_EXTENSION} file (plain text)`,
+      description: `Download this instrument as a ${MIX_FILE_EXTENSION} file, plain text (Cmd/Ctrl-S)`,
       run: (view) => saveToFile(view),
     },
     {
       name: 'Open File…',
-      description: `Open a ${MIX_FILE_EXTENSION} file (or drop one on the page; drop a sound file to add it as a sample)`,
+      description: `Open a ${MIX_FILE_EXTENSION} or .txt file (Cmd/Ctrl-O; or drop one on the page; drop a sound file to add it as a sample)`,
       run: () => chooseFile(),
+    },
+    {
+      name: 'Open DX7 Patch…',
+      description: 'Open a DX7 voice or bank (.syx, as Dexed and the FM-1 save them) as oscillators driving each other (or drop one on the page)',
+      run: () => chooseFile('.syx'),
     },
     ...PRESETS.map(preset => ({
       name: `Open Starter: ${preset.name}`,
@@ -1683,14 +2161,44 @@ function libraryCommands() {
 }
 
 // ============================================================================
+// PREFERENCES (src/prefs.js holds them; src/ui/preferences.js shows them)
+// ============================================================================
+
+// A choice made in the Preferences dialog, applied where it lives
+function choosePreference(id, value) {
+  if (id === 'night') setNight(value === null ? null : value === 'on');
+  else if (id === 'engine') chooseEngine(value);
+  else if (id === 'topbar') { layout.topbar = value; applyLayout(); }
+  else if (id === 'sheet') { layout.sheet = value; applyLayout(); }
+  else if (id === 'fontSize' && editorView) changeFontSize(editorView, value);
+  else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
+  else if (id === 'octave') shiftOctave(value);
+  else if (id === 'autosave') setAutosave(value);
+  else if (id.startsWith('midi:')) setMIDIInputOn(id.slice(5), value);
+  else if (id.startsWith('pads:')) saveLearnedPads(id.slice(5), []);
+  else if (id.startsWith('learned:')) {
+    updatePref('controllerLearned', (all) => { const next = { ...all }; delete next[id.slice(8)]; return next; });
+    refreshController();
+  }
+}
+
+// Autosave off forgets the document this browser kept; back on keeps it again
+function setAutosave(on) {
+  setPref('autosave', !!on);
+  if (on) autosaveDocument(getDocumentText());
+  else {
+    try { localStorage.removeItem(DOC_STORAGE_KEY); } catch (e) { /* nothing kept */ }
+  }
+}
+
+// ============================================================================
 // LAYOUT PREFERENCES (top bar on/off, open sheet vs ruled panes)
 // ============================================================================
 
-const LAYOUT_KEY = 'hotmix.layout';
 const layout = { topbar: true, sheet: 'open' };
 
 function loadLayout() {
-  try { Object.assign(layout, JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}')); } catch (e) { /* defaults */ }
+  Object.assign(layout, getPref('layout'));
   applyLayout();
 }
 
@@ -1698,7 +2206,7 @@ function applyLayout() {
   const root = document.documentElement;
   root.dataset.topbar = layout.topbar ? 'on' : 'off';
   root.dataset.sheet = layout.sheet === 'ruled' ? 'ruled' : 'open';
-  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) { /* best-effort */ }
+  setPref('layout', { ...layout });
   // Canvas sizes follow their boxes
   window.dispatchEvent(new Event('resize'));
 }
@@ -1745,6 +2253,10 @@ function wireTopBar() {
     help: () => toggleHelp(),
     claude: () => document.getElementById('claude-fab')?.click(),
     night: () => setNight(!nightOn()),
+    prefs: () => togglePreferences(),
+    spread: () => toggleSpread(),
+    open: () => chooseFile(),
+    save: () => editorView && saveToFile(editorView),
   };
   // The button names where it takes you: "night" by day, "day" by night
   const nightButton = document.querySelector('.topbar-links [data-action="night"]');
@@ -1755,7 +2267,6 @@ function wireTopBar() {
     const action = e.target.closest('button')?.dataset.action;
     if (actions[action]) actions[action]();
   });
-  document.getElementById('wordmark')?.addEventListener('click', toggleHelp);
   document.getElementById('logo')?.addEventListener('click', toggleHelp);
 }
 
@@ -1777,6 +2288,16 @@ function createAppEditor(initialDoc) {
       name: 'Night',
       description: 'Switch between day and night (light ink on dark paper)',
       run: () => setNight(!nightOn()),
+    },
+    {
+      name: 'Spread',
+      description: 'The whole document in columns by type, to see what everything is (Cmd/Ctrl-\\; Esc closes)',
+      run: () => toggleSpread(),
+    },
+    {
+      name: 'Preferences',
+      description: 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs, autosave, text size',
+      run: () => togglePreferences(),
     },
     {
       name: 'Help',
@@ -1858,7 +2379,7 @@ function createAppEditor(initialDoc) {
   ];
 
   setSectionColorSource(() => currentSectionColors);
-  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...themeCommands(), ...layoutCommands()]);
+  paletteCommands = buildCommands([...appCommands, ...libraryCommands(), ...remixCommands(), ...layoutCommands()]);
   refreshInstrumentCommands();
   showInstrumentName();
   const paletteKeymap = setupPalette(() => editorView, paletteCommands);
@@ -1872,6 +2393,7 @@ function createAppEditor(initialDoc) {
     extensions: [
       hotmixDiagnostics(() => lastParseResult),
       sectionColorHighlight(() => lastParseResult, () => currentSectionColors),
+      autoNameHints(() => lastParseResult),
       variableLinks,
     ],
     extraKeymap: [
@@ -1880,7 +2402,6 @@ function createAppEditor(initialDoc) {
       { key: 'Mod-k', run: focusVirtualKeyboard },
       { key: 'Shift-Alt-f', run: formatDocumentCommand, preventDefault: true },
       { key: 'F12', run: goToDefinitionCommand },
-      { key: 'Mod-s', run: (view) => saveInstrument(view), preventDefault: true },
       { key: 'Mod-=', run: (view) => { changeFontSize(view, 1); return true; } },
       { key: 'Mod--', run: (view) => { changeFontSize(view, -1); return true; } },
       { key: 'Mod-]', run: (view) => { changeLineHeight(view, 0.1); return true; } },
@@ -1901,7 +2422,6 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     // Saved theme (or ?theme=<id> for this visit); see src/ui/themes.js
     initTheme();
-    mountWordmarks();
     loadLayout();
 
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -1926,6 +2446,14 @@ document.addEventListener('DOMContentLoaded', () => {
       engine: audioEngine, view: editorView, flush: flushSync, updateDisplay: updateNoteDisplay,
     });
     window.hotmixEditor = editorView; // debug/e2e handle
+    // Engines as components (ENGINES.md): try one from the console with
+    // hotmixEngines.register({ name, module: url, notes: { processor } }) and .choose(name)
+    window.hotmixEngines = {
+      register: registerEngine,
+      choose: chooseEngine,
+      list: () => ENGINES.map(engineInfo),
+      chosen: chosenEngine,
+    };
     // e2e handle: feed MIDI bytes and devices as a controller would
     window.hotmixMIDI = { message: (data, port) => handleMIDIMessage({ data }, port), bind: bindMIDIInputs };
     setupController({
@@ -1935,6 +2463,13 @@ document.addEventListener('DOMContentLoaded', () => {
       getColors: () => currentSectionColors,
       setInputOn: setMIDIInputOn,
     });
+    setupPreferences({ choose: choosePreference, devices: () => connectedMIDI });
+    setupSpread({
+      getText: getDocumentText,
+      goToLine: goToDocumentLine,
+      focus: () => editorView?.focus(),
+    });
+    wireFileKeys();
 
     // First parse + panel + audio configuration
     syncUIFromText();
@@ -1962,6 +2497,29 @@ document.addEventListener('DOMContentLoaded', () => {
     showOctave();
 
     initClaudePanel({ getDoc: getDocumentText, setDoc: setDocumentText });
+
+    // Latency, voices and load under "playing"
+    startPerfLine(document.getElementById('perf-line'), {
+      getContext: () => audioContext,
+      getEngine: () => audioEngine,
+    });
+    // Offline and installable; a new release says so quietly
+    registerServiceWorker({
+      onUpdated: () => showNotice('HOT MIX has been updated.', {
+        timeout: 10000,
+        actions: [{ label: 'reload', run: () => location.reload() }],
+      }),
+    });
+    // Released documents: the saved one from an earlier release says so;
+    // an earlier release's page says what it is
+    if (sharePayload(location.hash) === null) {
+      if (savedRelease !== null) offerEarlierRelease(savedRelease, 'Your instrument');
+      sayArchivedRelease();
+    }
+    // Leaving the page keeps a state to rewind to
+    const keepState = () => rewind.record(getDocumentText(), rewindMeta('left'));
+    window.addEventListener('pagehide', keepState);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) keepState(); });
 
     // A link pasted into a tab that already has HOT MIX open
     openShareLink(editorView);

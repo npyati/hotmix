@@ -79,6 +79,19 @@ master
   filter tone
 </pre>
 
+  <h3 id="short-form">The short form</h3>
+  <p>Leave the name out and write the filter under what it applies to: it is made and used in one place. The frequency can go on the same line. Under <code>master</code> it filters everything; under an oscillator, each of its notes (see below).</p>
+
+  <pre class="hotmix">
+oscillator
+  wave sawtooth
+  volume 40
+
+master
+  lowpass 900
+    resonance 6
+</pre>
+
   <p>Move <code>frequency</code> down and the sound gets darker. Raise <code>resonance</code> and it starts to sing at the cutoff.</p>
 
   <h2 id="own-filter">On each note</h2>
@@ -91,6 +104,20 @@ oscillator lead
 
 lowpass tone
   frequency 600
+    modulation sweep
+
+envelope sweep
+  attack 10
+  decay 300
+  sustain 20
+</pre>
+
+  <p>In the short form, the filter goes under the oscillator itself:</p>
+
+  <pre class="hotmix">
+oscillator
+  wave sawtooth
+  lowpass 600
     modulation sweep
 
 envelope sweep

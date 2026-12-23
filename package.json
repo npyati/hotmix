@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/assemble-releases.mjs",
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
-    "build:dsp": "node scripts/build-dsp.mjs"
+    "build:dsp": "node scripts/build-dsp.mjs",
+    "release:cut": "node scripts/cut-release.mjs"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.10.4",
@@ -23,11 +24,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
-    "@fontsource-variable/fredoka": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
-    "@fontsource/jetbrains-mono": "^5.2.8",
-    "@fontsource/pixelify-sans": "^5.3.1",
-    "@fontsource/silkscreen": "^5.3.1"
+    "@fontsource/jetbrains-mono": "^5.2.8"
   }
 }

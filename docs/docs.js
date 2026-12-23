@@ -12,7 +12,6 @@
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/700.css';
 import { initTheme } from '../src/ui/themes.js';
-import { mountWordmarks } from '../src/ui/wordmark.js';
 import { encodeShare } from '../src/share.js';
 import { PAGES, REPO_URL } from './pages.js';
 
@@ -213,5 +212,4 @@ async function generate() {
 
 initTheme();
 buildChrome();
-mountWordmarks();
 generate();

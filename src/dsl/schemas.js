@@ -1,6 +1,7 @@
 import { CHORD_DEFINITIONS } from './chords.js';
 import { SCALE_NAMES, keyRule } from './scales.js';
 import { waveRule } from './wave-shape.js';
+import { outputRule } from './output.js';
 /**
  * ============================================================================
  * COMPONENT AND ATTRIBUTE SCHEMAS
@@ -50,7 +51,9 @@ const ComponentRole = {
   // Modulates other parameters (lfo, envelope)
   MODULATOR: 'modulator',
   // Processes audio signal (filter, compressor)
-  PROCESSOR: 'processor'
+  PROCESSOR: 'processor',
+  // A named point sounds go into (`mix drums`), with processors of its own
+  MIX: 'mix'
 };
 
 /**
@@ -150,9 +153,9 @@ const COMPONENT_SCHEMAS = {
     attributes: {
       wave: {
         type: AttributeType.ENUM,
-        values: ['sine', 'square', 'sawtooth', 'triangle', 'pulse'],
+        values: ['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'noise'],
         default: 'sine',
-        description: 'Waveform: sine, square, sawtooth, triangle, pulse (as wide as duty), harmonics 1 0.5 0.33 (strengths, the fundamental first), or shape <formula of x> (one cycle, x from 0 to 2 pi: shape sin(x) + 0.3 * sin(3 * x))',
+        description: 'Waveform: sine, square, sawtooth, triangle, pulse (as wide as duty), noise (white, no pitch; noise pink is softer), harmonics 1 0.5 0.33 (strengths, the fundamental first), or shape <formula of x> (one cycle, x from 0 to 2 pi: shape sin(x) + 0.3 * sin(3 * x))',
         ui: { control: 'select' },
         allowCustom: true, // harmonics and shape lines
         validate: waveRule
@@ -342,6 +345,14 @@ const COMPONENT_SCHEMAS = {
         default: undefined,
         description: 'A filter of its own: each note gets one, so an envelope on its frequency sweeps every key press'
       },
+      // Hard sync to another oscillator (the synth engine plays it). No
+      // template line, and not shown until written.
+      sync: {
+        type: AttributeType.COMPONENT_REF,
+        acceptsComponents: ['oscillator'],
+        default: undefined,
+        description: 'Hard sync: this oscillator starts its cycle again each time the named oscillator does, so it sounds at that one\'s pitch with its own as a bright formant (sweep its pitch for the classic sync sound)'
+      },
       // Effects of its own, after its filter, in the order they are heard.
       // Inherits nothing: an oscillator without the line has none.
       effect: {
@@ -354,8 +365,32 @@ const COMPONENT_SCHEMAS = {
     }
   },
 
+  // A named point other things feed with `into <name>` (CL-60, Dec 23). It
+  // takes filter, effect and compressor lines as master does, then goes on
+  // to master, or into another mix. Its other lines (into, send, feedback)
+  // are added with the routing words below.
+  mix: {
+    role: ComponentRole.MIX,
+    description: 'A named point sounds go into (into name): heard together through its own filters and effects, then on to master or into another mix',
+    attributes: {
+      volume: {
+        type: AttributeType.PERCENTAGE,
+        min: 0,
+        max: 100,
+        step: 1,
+        default: undefined,
+        unset: 100,
+        description: 'Level of the mix on its way out (100 unless set)',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage'
+      },
+    }
+  },
+
   lfo: {
     role: ComponentRole.MODULATOR,
+    main: 'rate', // the setting a header can carry: `lfo <value>`
     description: 'Low frequency oscillator for modulation',
     attributes: {
       rate: {
@@ -419,6 +454,7 @@ const COMPONENT_SCHEMAS = {
 
   noise: {
     role: ComponentRole.MODULATOR,
+    main: 'rate', // the setting a header can carry: `noise <value>`
     description: 'Random noise modulation for organic drift',
     attributes: {
       rate: {
@@ -531,6 +567,7 @@ const COMPONENT_SCHEMAS = {
 
   delay: {
     role: ComponentRole.PROCESSOR,
+    main: 'time', // the setting a header can carry: `delay <value>`
     description: 'Echo/delay effect',
     // Inside a note or key section it sits after the note's envelope and
     // the note lasts until its echoes have died away
@@ -576,6 +613,7 @@ const COMPONENT_SCHEMAS = {
 
   reverb: {
     role: ComponentRole.PROCESSOR,
+    main: 'decay', // the setting a header can carry: `reverb <value>`
     description: 'Reverberation (generated impulse response)',
     ringsOut: true,
     attributes: {
@@ -607,6 +645,7 @@ const COMPONENT_SCHEMAS = {
 
   distortion: {
     role: ComponentRole.PROCESSOR,
+    main: 'amount', // the setting a header can carry: `distortion <value>`
     description: 'Waveshaping distortion',
     attributes: {
       amount: {
@@ -638,6 +677,7 @@ const COMPONENT_SCHEMAS = {
 
   pan: {
     role: ComponentRole.PROCESSOR,
+    main: 'position', // the setting a header can carry: `pan <value>`
     description: 'Stereo position',
     attributes: {
       position: {
@@ -888,6 +928,7 @@ const COMPONENT_SCHEMAS = {
 
   lowpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `lowpass <value>`
     description: 'Low-pass filter',
     attributes: {
       frequency: {
@@ -918,6 +959,7 @@ const COMPONENT_SCHEMAS = {
 
   highpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `highpass <value>`
     description: 'High-pass filter',
     attributes: {
       frequency: {
@@ -948,6 +990,7 @@ const COMPONENT_SCHEMAS = {
 
   bandpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `bandpass <value>`
     description: 'Band-pass filter',
     attributes: {
       frequency: {
@@ -1016,6 +1059,7 @@ const COMPONENT_SCHEMAS = {
 
   notch: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `notch <value>`
     description: 'Notch filter (band-stop)',
     attributes: {
       frequency: {
@@ -1084,6 +1128,7 @@ const COMPONENT_SCHEMAS = {
 
   compressor: {
     role: ComponentRole.PROCESSOR,
+    main: 'threshold', // the setting a header can carry: `compressor <value>`
     description: 'Dynamic range compressor',
     attributes: {
       threshold: {
@@ -1152,7 +1197,7 @@ const COMPONENT_SCHEMAS = {
 // keys play it faster or slower, so its pitch and length move together, as
 // tape does. Stored with the oscillators, so it sounds wherever they do.
 const SAMPLE_NOTE = /^[a-g][#b]?-?\d$/i;
-const { wave: _wave, ...OSCILLATOR_LINES } = COMPONENT_SCHEMAS.oscillator.attributes;
+const { wave: _wave, sync: _sync, ...OSCILLATOR_LINES } = COMPONENT_SCHEMAS.oscillator.attributes;
 COMPONENT_SCHEMAS.sample = {
   role: ComponentRole.SOURCE,
   description: 'A sound file played as an instrument: drop a file on the page to add one',
@@ -1232,6 +1277,20 @@ const FIRST_ATTRIBUTE = {
   flag: true, // written on its own: `first`
   description: 'Written on its own, first: this section wins over the others that reach the same note. Without it a held key or pad wins, then the exact note (note c4), then the note in any octave (note c), then the document',
   ui: { control: 'select' },
+};
+
+// `from pads` (CL-79): a pad, MIDI key or cc section answers only the
+// device named by a `device pads = launchpad` line. Without it, any device.
+const FROM_ATTRIBUTE = {
+  type: AttributeType.ENUM,
+  values: [], // the document's device names (panel)
+  allowCustom: true,
+  validate: (name) => (IDENTIFIER.test(name) ? null : 'the name of a device, from a line like "device pads = launchpad"'),
+  default: undefined,
+  example: 'pads',
+  exampleNeeds: ['device pads = launchpad', ''],
+  description: 'Only this device plays it: a name from a "device pads = launchpad" line. Without it, any device does',
+  ui: { control: 'select', options: 'devices' },
 };
 
 const TRIGGER_SCHEMAS = {
@@ -1637,6 +1696,7 @@ const TRIGGER_SCHEMAS = {
     canContainComponents: false,
     canOverrideVariables: false,
     attributes: {
+      from: FROM_ATTRIBUTE,
       controls: {
         type: AttributeType.VARIABLE_REF,
         description: "Variable this CC controls (uses the variable's [min, max] range)",
@@ -1661,6 +1721,7 @@ const TRIGGER_SCHEMAS = {
       // `first` on its own line: this section wins over the others that
       // reach the same note (engine.js reachOrder)
       first: FIRST_ATTRIBUTE,
+      from: { ...FROM_ATTRIBUTE, description: 'For a MIDI key: only this device plays it, a name from a "device keys = minilab" line. Without it, any device does' },
       chord: {
         type: AttributeType.ENUM,
         values: ['none'], // Populated from chords.js via initializeChordValues()
@@ -1745,10 +1806,22 @@ TRIGGER_SCHEMAS.instrument = {
   canHaveAttributes: true,
   canContainComponents: true,
   canOverrideVariables: true,
-  attributes: Object.fromEntries(['attack', 'decay', 'sustain', 'release'].map(name => {
-    const attr = TRIGGER_SCHEMAS.master.attributes[name];
-    return [name, { ...attr, description: attr.description.replace('Master', 'Instrument') }];
-  })),
+  attributes: {
+    ...Object.fromEntries(['attack', 'decay', 'sustain', 'release'].map(name => {
+      const attr = TRIGGER_SCHEMAS.master.attributes[name];
+      return [name, { ...attr, description: attr.description.replace('Master', 'Instrument') }];
+    })),
+    // Where its notes go (CL-63): src/dsl/output.js
+    output: {
+      type: AttributeType.ENUM,
+      values: ['synth', 'midi', 'synth midi'],
+      allowCustom: true,
+      validate: outputRule,
+      default: undefined, // unset: the synth
+      description: 'Where its notes go: synth, midi (every MIDI output) or both (synth midi); after midi a device and channel, like "midi fm channel 2"',
+      ui: { control: 'select' },
+    },
+  },
 };
 
 TRIGGER_SCHEMAS.pad = {
@@ -1759,6 +1832,7 @@ TRIGGER_SCHEMAS.pad = {
     .map(([name, attr]) => [name, { ...attr }])),
 };
 TRIGGER_SCHEMAS.pad.attributes.chord.description = 'Chord played while this pad is held';
+TRIGGER_SCHEMAS.pad.attributes.from = FROM_ATTRIBUTE;
 
 // A controller button that sends a CC (127 pressed, 0 let go) can be a
 // chord key too: `cc 20` with `chord minor`
@@ -1787,6 +1861,132 @@ for (const schema of Object.values(COMPONENT_SCHEMAS)) {
     modulationTiming: 'note',
   };
 }
+
+/**
+ * ============================================================================
+ * ROUTING (CL-60, Nick Dec 23): send, into, mix, feedback
+ * ============================================================================
+ *
+ * Unwritten, the path is today's: notes -> master's compressor -> filters ->
+ * effects -> limiter. Three small words change it where written:
+ *  - `send echo 30`: a share of an oscillator, instrument, track or mix also
+ *    goes to an effect (or a mix) by name, whose output joins master's chain
+ *  - `into drums`: instead of straight to master, into the mix of that name
+ *  - `feedback 30` under a mix: its output back into its own input, or
+ *    `feedback pre 30` into a mix upstream of it; kept from running away
+ * The mixes, sends and feedback are built in src/engine/routing.js.
+ */
+const PROCESSOR_TYPES = Object.keys(COMPONENT_SCHEMAS)
+  .filter(type => COMPONENT_SCHEMAS[type].role === ComponentRole.PROCESSOR);
+
+const INTO_ATTRIBUTE = {
+  type: AttributeType.COMPONENT_REF,
+  acceptsComponents: ['mix'],
+  default: undefined,
+  notASlot: true, // not one of the places a mix is named "to sound": it is a destination
+  description: 'Where this goes instead of straight to master: a mix by name (into drums)',
+};
+
+const SEND_ATTRIBUTE = {
+  type: AttributeType.COMPONENT_REF,
+  acceptsComponents: [...PROCESSOR_TYPES, 'mix'],
+  list: true,
+  withAmount: true, // each name takes a share: send echo 30
+  routing: true,    // the panel shows it as written
+  notASlot: true,
+  default: undefined,
+  example: 'room 30',
+  exampleNeeds: ['reverb room\n  mix 100', ''],
+  description: 'A share of this, in percent, that also goes to an effect or a mix by name (send echo 30): one line each, or several pairs on one line. Set the effect\'s own mix to 100 to hear only its return',
+};
+
+const FEEDBACK_ATTRIBUTE = {
+  type: AttributeType.PERCENTAGE,
+  min: 0,
+  max: 95,
+  step: 1,
+  default: undefined,
+  withTarget: true, // feedback 30, or feedback pre 30
+  routing: true,
+  example: '30',
+  noModulation: 'it is read as written; give it a variable to move it with a knob',
+  canReference: [AttributeType.VARIABLE_REF],
+  description: 'Its output back into its own input (feedback 30), or into a mix upstream of it (feedback pre 30), in percent; at most 95, and softly limited so it can never run away',
+};
+
+COMPONENT_SCHEMAS.mix.attributes.compressor = {
+  ...TRIGGER_SCHEMAS.master.attributes.compressor,
+  description: 'A compressor on everything in the mix',
+};
+COMPONENT_SCHEMAS.mix.attributes.filter = {
+  ...TRIGGER_SCHEMAS.master.attributes.filter,
+  description: 'Filters on everything in the mix, in the order they are heard (filter warm thin)',
+};
+COMPONENT_SCHEMAS.mix.attributes.effect = {
+  ...TRIGGER_SCHEMAS.master.attributes.effect,
+  description: 'Effects on everything in the mix, in the order they are heard (effect grit room)',
+};
+COMPONENT_SCHEMAS.mix.attributes.into = { ...INTO_ATTRIBUTE, description: 'Another mix this one goes into, instead of straight to master' };
+COMPONENT_SCHEMAS.mix.attributes.send = { ...SEND_ATTRIBUTE };
+COMPONENT_SCHEMAS.mix.attributes.feedback = { ...FEEDBACK_ATTRIBUTE };
+
+for (const type of ['oscillator', 'sample']) {
+  COMPONENT_SCHEMAS[type].attributes.into = { ...INTO_ATTRIBUTE };
+  COMPONENT_SCHEMAS[type].attributes.send = { ...SEND_ATTRIBUTE };
+}
+
+// A named instrument is playable from anywhere (CL-60): the keyboard (master
+// `instrument lead`), a held key or pad, a note section, a range of keys
+// (`range c1 b2`), a MIDI channel (`channel 2`) or a track. The loose
+// oscillators are the unnamed instrument, played when nothing names one.
+const INSTRUMENT_CHOICE = {
+  type: AttributeType.ENUM,
+  values: [], // the document's instruments (the panel lists them)
+  default: undefined,
+  allowCustom: true,
+  validate: identifierRule,
+  ui: { control: 'select', options: 'instruments' },
+  example: 'felt',
+  exampleNeeds: ['instrument felt\n  oscillator soft\n    wave triangle', ''],
+};
+TRIGGER_SCHEMAS.master.attributes.instrument = {
+  ...INSTRUMENT_CHOICE,
+  description: 'The instrument the keyboard plays, and every track that names none; unset, the oscillators at the left margin',
+};
+for (const type of ['key', 'pad', 'note']) {
+  TRIGGER_SCHEMAS[type].attributes.instrument = {
+    ...INSTRUMENT_CHOICE,
+    description: type === 'note'
+      ? 'The instrument this note plays'
+      : `The instrument the notes play while this ${type} is held`,
+  };
+}
+const NOTE_RANGE = /^(c|c#|d|d#|e|f|f#|g|g#|a|a#|b)(-1|[0-9])$/;
+TRIGGER_SCHEMAS.instrument.attributes.range = {
+  type: AttributeType.ENUM,
+  values: [],
+  default: undefined,
+  allowCustom: true,
+  validate: (value) => {
+    const notes = value.split(/\s+/);
+    return notes.length === 2 && notes.every(n => NOTE_RANGE.test(n)) ? null : 'the lowest and highest note it plays, like c1 b2';
+  },
+  example: 'c1 b2',
+  description: 'The keys that play this instrument, lowest and highest (range c1 b2), on the keyboard or a MIDI controller',
+};
+TRIGGER_SCHEMAS.instrument.attributes.channel = {
+  type: AttributeType.INTEGER,
+  min: 1,
+  max: 16,
+  step: 1,
+  default: undefined,
+  description: 'The MIDI channel that plays this instrument (1 to 16)',
+  ui: { control: 'slider' },
+  noModulation: 'it says which MIDI channel plays the instrument',
+};
+TRIGGER_SCHEMAS.instrument.attributes.into = { ...INTO_ATTRIBUTE, description: 'Where every oscillator of this instrument goes instead of straight to master: a mix by name' };
+TRIGGER_SCHEMAS.instrument.attributes.send = { ...SEND_ATTRIBUTE, description: 'A share of the whole instrument, in percent, that also goes to an effect or a mix by name (send echo 30)' };
+TRIGGER_SCHEMAS.instrument.description = 'A sound of its own: played by a track, the keyboard (master instrument), a held key or pad, a note, a range of keys or a MIDI channel';
 
 // Every section can set its colour (src/ui/section-colors.js): it marks the
 // section's heading, panel card and keys. Unset, one is picked for it.
@@ -1867,6 +2067,21 @@ for (const schema of [...Object.values(COMPONENT_SCHEMAS), ...Object.values(TRIG
     attr.modulationUnit = attr.modulationUnit || 'absolute';
     attr.modulationTiming = attr.modulationTiming || 'live';
   }
+}
+
+/**
+ * Oscillators driving oscillators: an oscillator's pitch (or detune) takes
+ * another oscillator by name, at audio rate, which is FM; its volume takes
+ * one as ring modulation (src/engine/synth-patch.js, dsp/src/synth/audio.rs).
+ * A sample counts as an oscillator here. Only these three numbers take them.
+ */
+const OSCILLATOR_SOURCES = ['oscillator', 'sample'];
+for (const name of ['pitch', 'detune', 'volume']) {
+  const attr = COMPONENT_SCHEMAS.oscillator.attributes[name];
+  attr.acceptsModulation = [...MODULATION_SOURCES, ...OSCILLATOR_SOURCES];
+  attr.modulationNote = name === 'volume'
+    ? 'an oscillator here is ring modulation (amount 1, the default, multiplies the two; less keeps some of this one: AM)'
+    : 'an oscillator here is FM (the amount is the index: 1 mellow, 5 bright; itself is feedback)';
 }
 
 /**
@@ -2022,6 +2237,6 @@ function initializeChordValues() {
 export {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
   SECTION_COLORS, IDENTIFIER, identifierRule,
-  MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
+  MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, OSCILLATOR_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
   EXTERNAL_SOURCES, externalSource, stepValuesOf,
 };

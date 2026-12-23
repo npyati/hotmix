@@ -17,6 +17,10 @@ pub enum Wave {
     Triangle = 3,
     /// High for `duty` of each cycle, low for the rest (0.5: a square)
     Pulse = 4,
+    /// Noise you can hear: white, or pink (softer highs). Not played by
+    /// Oscillator (it has no pitch); the synth's voices draw it (synth/audio.rs)
+    Noise = 5,
+    PinkNoise = 6,
 }
 
 impl Wave {
@@ -26,6 +30,8 @@ impl Wave {
             2 => Wave::Sawtooth,
             3 => Wave::Triangle,
             4 => Wave::Pulse,
+            5 => Wave::Noise,
+            6 => Wave::PinkNoise,
             _ => Wave::Sine,
         }
     }
@@ -96,10 +102,27 @@ impl Oscillator {
         self.duty = duty.clamp(0.01, 0.99);
     }
 
+    /// Where it is in its cycle, 0..1
+    pub fn phase(&self) -> f64 {
+        self.phase
+    }
+
+    /// Move to `phase` (cycles): hard sync starts the cycle again
+    pub fn set_phase(&mut self, phase: f64) {
+        self.phase = wrap(phase);
+    }
+
     /// One sample at `frequency` Hz
     #[inline]
     pub fn tick(&mut self, frequency: f64) -> f64 {
-        let p = self.phase;
+        self.tick_offset(frequency, 0.0)
+    }
+
+    /// One sample at `frequency` Hz, read `offset` cycles ahead of where it
+    /// is (phase modulation: another oscillator's signal moves it)
+    #[inline]
+    pub fn tick_offset(&mut self, frequency: f64, offset: f64) -> f64 {
+        let p = if offset == 0.0 { self.phase } else { wrap(self.phase + offset) };
         // Above Nyquist nothing can be heard but aliases: stay silent there
         let dt = (frequency / self.sample_rate).abs();
         let y = if dt >= 0.5 {
@@ -107,6 +130,7 @@ impl Oscillator {
         } else {
             match self.wave {
                 Wave::Sine => (2.0 * PI * p).sin(),
+                Wave::Noise | Wave::PinkNoise => 0.0,
                 Wave::Sawtooth => {
                     // Rises from 0, falls from +1 to -1 half way through
                     let t = wrap(p + 0.5);
@@ -131,7 +155,7 @@ impl Oscillator {
                 }
             }
         };
-        self.phase = wrap(p + frequency / self.sample_rate);
+        self.phase = wrap(self.phase + frequency / self.sample_rate);
         y
     }
 }
@@ -154,6 +178,7 @@ mod tests {
                 Wave::Sawtooth => 2.0 * (if (k as i64) % 2 == 1 { 1.0 } else { -1.0 }) / (k * PI) * s / GIBBS,
                 Wave::Square | Wave::Pulse => if (k as i64) % 2 == 1 { 4.0 / (k * PI) * s / GIBBS } else { 0.0 },
                 Wave::Triangle => 8.0 * (k * PI / 2.0).sin() / (PI * k).powi(2) * s,
+                Wave::Noise | Wave::PinkNoise => 0.0,
             };
             k += 1.0;
         }

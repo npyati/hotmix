@@ -23,33 +23,24 @@ describe('Seed document (ships with the app)', () => {
     expect(result.success).toBe(true);
   });
 
-  it('produces the expected instrument', () => {
-    expect(Object.keys(store.components.global.oscillators).sort()).toEqual(['bass', 'lead']);
-    expect(Object.keys(store.components.global.lfos)).toEqual(['vibrato']);
-    expect(Object.keys(store.variables.global).sort()).toEqual(
-      ['bass_volume', 'brightness', 'lead_volume', 'vibrato_depth', 'vibrato_rate']
-    );
-    expect(store.getTriggerAttribute('master', 'volume')).toBe(80);
+  it('is the short form, about ten lines', () => {
+    expect(SEED_DOCUMENT.trim().split('\n').length).toBeLessThanOrEqual(12);
+    expect(result.autoNames.map(a => a.type)).toEqual(['oscillator', 'lowpass', 'delay', 'reverb']);
   });
 
   it('shows a newcomer a filter, an effect and a ranged variable', () => {
-    expect(store.getComponent('tone')).toBeTruthy();
-    expect(store.getComponent('room')).toBeTruthy();
-    expect(store.getTriggerAttribute('master', 'filter')).toBeTruthy();
-    expect(store.getTriggerAttribute('master', 'effect')).toBeTruthy();
+    const [osc, filter, delay, reverb] = result.autoNames.map(a => a.name);
+    const oscillator = store.getComponent(osc);
+    expect(oscillator.attributes.filter.value).toMatchObject({ type: 'component_ref', value: filter });
+    expect(store.getComponent(filter).attributes.frequency.value).toMatchObject({ type: 'variable_ref', value: 'brightness' });
+    expect(store.getTriggerAttribute('master', 'effect')).toEqual([
+      { type: 'component_ref', value: delay, componentType: 'delay' },
+      { type: 'component_ref', value: reverb, componentType: 'reverb' },
+    ]);
+    // `delay 1/8` is an eighth of a bar at master tempo
+    expect(store.getComponent(delay).attributes.time.value).toMatchObject({ sync: { bars: 0.125, as: 'ms' } });
     expect(SEED_DOCUMENT).toMatch(/^variable brightness = \d+ \[\d+, \d+\]$/m);
     expect(SEED_DOCUMENT.split('\n')[0]).toMatch(/^# Play notes on the letter keys/);
-  });
-
-  it('keeps the math expressions on the LFO', () => {
-    const lfo = store.getComponent('vibrato');
-    expect(lfo.attributes.rate.value).toMatchObject({ type: 'expression', value: 'vibrato_rate + 2' });
-    expect(lfo.attributes.depth.value).toMatchObject({ type: 'expression', value: 'vibrato_depth * 0.5' });
-  });
-
-  it('routes the vibrato modulation onto lead pitch', () => {
-    const pitch = store.getComponent('lead').attributes.pitch;
-    expect(pitch.modulation).toMatchObject({ type: 'component_ref', value: 'vibrato' });
   });
 });
 
@@ -70,14 +61,43 @@ describe('Starter instruments', () => {
   }
 });
 
-describe('Seed document plays chords', () => {
-  it('has chord keys and a bass part', () => {
-    const store = new InstanceStore();
-    const parser = new Parser(
-      { AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils },
-      store
+describe('The Full tour starter (the seed until Dec 23)', () => {
+  const store = new InstanceStore();
+  const parser = new Parser(
+    { AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils },
+    store
+  );
+  const tour = PRESETS.find(p => p.name === 'Full tour');
+  parser.parse(tour.doc);
+
+  it('produces the expected instrument', () => {
+    expect(Object.keys(store.components.global.oscillators).sort()).toEqual(['bass', 'lead']);
+    expect(Object.keys(store.components.global.lfos)).toEqual(['vibrato']);
+    expect(Object.keys(store.variables.global).sort()).toEqual(
+      ['bass_volume', 'brightness', 'lead_volume', 'vibrato_depth', 'vibrato_rate']
     );
-    parser.parse(SEED_DOCUMENT);
+    expect(store.getTriggerAttribute('master', 'volume')).toBe(80);
+  });
+
+  it('shows the long form of a filter and an effect', () => {
+    expect(store.getComponent('tone')).toBeTruthy();
+    expect(store.getComponent('room')).toBeTruthy();
+    expect(store.getTriggerAttribute('master', 'filter')).toBeTruthy();
+    expect(store.getTriggerAttribute('master', 'effect')).toBeTruthy();
+  });
+
+  it('keeps the math expressions on the LFO', () => {
+    const lfo = store.getComponent('vibrato');
+    expect(lfo.attributes.rate.value).toMatchObject({ type: 'expression', value: 'vibrato_rate + 2' });
+    expect(lfo.attributes.depth.value).toMatchObject({ type: 'expression', value: 'vibrato_depth * 0.5' });
+  });
+
+  it('routes the vibrato modulation onto lead pitch', () => {
+    const pitch = store.getComponent('lead').attributes.pitch;
+    expect(pitch.modulation).toMatchObject({ type: 'component_ref', value: 'vibrato' });
+  });
+
+  it('has chord keys and a bass part', () => {
     expect(store.getTriggerAttribute('key_1', 'chord')).toBe('major');
     expect(store.getTriggerAttribute('key_2', 'chord')).toBe('minor');
     expect(store.getTriggerAttribute('bass', 'mode')).toBe('root');
