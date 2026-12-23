@@ -45,6 +45,7 @@ import { tempoOf } from './engine/resolve.js';
 import { initTheme, themeIsDark, currentTheme, onThemeApplied, nightOn, setNight } from './ui/themes.js';
 import { sectionColors } from './ui/section-colors.js';
 import { sectionColorHighlight, refreshSectionColors } from './editor/section-colors.js';
+import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
 import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
@@ -1945,6 +1946,7 @@ function createAppEditor(initialDoc) {
     extensions: [
       hotmixDiagnostics(() => lastParseResult),
       sectionColorHighlight(() => lastParseResult, () => currentSectionColors),
+      autoNameHints(() => lastParseResult),
       variableLinks,
     ],
     extraKeymap: [

@@ -32,8 +32,8 @@ describe('Shipped documents parse clean', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('all 10 starter instruments have no errors or warnings', () => {
-    expect(PRESETS).toHaveLength(10);
+  it('all 11 starter instruments have no errors or warnings', () => {
+    expect(PRESETS).toHaveLength(11);
     for (const preset of PRESETS) {
       const result = parser.parse(preset.doc);
       expect({ name: preset.name, errors: result.errors, warnings: result.warnings })
@@ -229,7 +229,9 @@ describe('CL-4: mistakes the language now reports', () => {
   });
 
   it('component and variable names follow one identifier rule', () => {
-    const result = parse(['oscillator my lead', 'lfo 5', 'variable 7 = 3']);
+    // (`lfo 5` is the short form since CL-65: an lfo at rate 5; an
+    // oscillator has no main setting, so `oscillator 5` is a bad name)
+    const result = parse(['oscillator my lead', 'oscillator 5', 'variable 7 = 3']);
     expect(lines(result.errors)).toEqual([1, 2, 3]);
   });
 

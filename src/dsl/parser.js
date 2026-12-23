@@ -8,6 +8,13 @@ import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
 import { resolveNumeric } from '../engine/resolve.js';
+import { variable_names } from './name-pool.js';
+
+// The names a component written without one is given, in order (the pool
+// repeats a few words)
+const AUTO_NAMES = [...new Set(variable_names)];
+// A fraction on a header line is a length in bars: `delay 1/8`, `lfo 1/4`
+const HEADER_FRACTION = /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*[dt]?$/;
 /**
  * ============================================================================
  * GENERIC PARSER
@@ -249,6 +256,15 @@ class ParseContext {
     this.usedNames = new Set();
     // Components a section (master) refers to: they sound outside any note
     this.masterUsed = new Set();
+
+    // The short form: a component written without a name gets one from the
+    // name pool (CL-65). Names the document declares itself are never
+    // given out, and variables are known up front so `lowpass brightness`
+    // reads as a setting, not a name.
+    this.declaredNames = new Set();
+    this.declaredVariables = new Set();
+    this.autoNames = []; // { line, name, type }
+    this.autoNameIndex = 0;
   }
 
   getCurrentScope() {
@@ -298,6 +314,7 @@ class Parser {
     let loop = null;
     let song = null;
     let look = null;
+    this._scanDeclaredNames(lines);
 
     // PASS 1: read every line (sections, components, variables, attributes)
     for (let i = 0; i < lines.length; i++) {
@@ -406,7 +423,91 @@ class Parser {
       loop,
       loopTempo,
       look,
+      // Components written without a name, and the name each was given
+      autoNames: this.context.autoNames,
     };
+  }
+
+  /**
+   * Every name the document declares (components, variables), before any
+   * line is read: a name the short form gives out must not be one of them
+   */
+  _scanDeclaredNames(lines) {
+    const ctx = this.context;
+    const types = new Set(this.schemas.SchemaUtils.getAllComponentTypes());
+    for (const raw of lines) {
+      const words = stripComment(raw).trim().split(/\s+/);
+      if (words[0] === 'variable') {
+        const name = /^variable\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(stripComment(raw).trim())?.[1];
+        if (name) {
+          ctx.declaredNames.add(name);
+          ctx.declaredVariables.add(name);
+        }
+      } else if (types.has(words[0]) && words.length === 2 && IDENTIFIER.test(words[1])) {
+        ctx.declaredNames.add(words[1]);
+      }
+    }
+  }
+
+  /** The next name from the pool that nothing else has */
+  _autoName() {
+    const ctx = this.context;
+    const utils = this.schemas.SchemaUtils;
+    const taken = (name) => ctx.declaredNames.has(name) || this.store.isNameRegistered(name) ||
+      utils.getAllComponentTypes().includes(name) || utils.getAllTriggerTypes().includes(name);
+    while (ctx.autoNameIndex < AUTO_NAMES.length) {
+      const name = AUTO_NAMES[ctx.autoNameIndex++];
+      if (!taken(name)) return name;
+    }
+    // (past the pool: numbered)
+    let n = 2;
+    while (taken(`${AUTO_NAMES[0]}${n}`)) n++;
+    return `${AUTO_NAMES[0]}${n}`;
+  }
+
+  /**
+   * What follows a component's type on its header line: its name, or
+   * (the short form) nothing, or its main setting (`lowpass 800`, `delay
+   * 1/8`, `lowpass brightness` where brightness is a variable)
+   */
+  _readHeader(type, rest) {
+    if (!rest) return { auto: true };
+    const main = this.schemas.SchemaUtils.getComponentSchema(type)?.main;
+    if (!main) return { name: rest };
+    if (IDENTIFIER.test(rest) && !this.context.declaredVariables.has(rest)) return { name: rest };
+    return { auto: true, main, value: rest };
+  }
+
+  /**
+   * The setting of `owner` a component of `type` written under it goes
+   * into: the first that takes that type and is a list or not yet set
+   */
+  _slotFor(owner, type) {
+    if (!owner) return null;
+    const utils = this.schemas.SchemaUtils;
+    const schema = owner.kind === 'component' ? utils.getComponentSchema(owner.type) : utils.getTriggerSchema(owner.type);
+    for (const [attribute, attrSchema] of Object.entries(schema?.attributes || {})) {
+      if (!attrSchema.acceptsComponents?.includes(type)) continue;
+      if (attrSchema.list || !this.context.attributeLines.has(`${owner.id}|${attribute}`)) {
+        return { attribute, schema: attrSchema };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Is this line, inside component `c`, a component written in place (the
+   * short form: `lowpass 800` under an oscillator)? Only a word that isn't
+   * one of the component's own settings, with no name of its own, where
+   * the component has a setting to take it.
+   */
+  _isInlineComponent(words) {
+    const c = this.context.currentComponent;
+    const utils = this.schemas.SchemaUtils;
+    const type = words[0];
+    if (!this._isComponentType(type) || utils.getAttributeSchema(c.type, type)) return false;
+    if (!this._readHeader(type, words.slice(1).join(' ')).auto) return false;
+    return !!this._slotFor(this._currentOwner(), type);
   }
 
   /**
@@ -448,12 +549,13 @@ class Parser {
     }
 
     // Dedenting to (or above) an attribute ends its modulation block; to
-    // (or above) a component ends the component's attribute block
+    // (or above) a component ends the component's attribute block (and
+    // returns to the component it was written under, if any)
     if (ctx.currentAttribute && indent <= ctx.currentAttribute.indent) {
       ctx.currentAttribute = null;
     }
-    if (ctx.currentComponent && indent <= ctx.currentComponent.indent) {
-      ctx.currentComponent = null;
+    while (ctx.currentComponent && indent <= ctx.currentComponent.indent) {
+      ctx.currentComponent = ctx.currentComponent.parent || null;
     }
 
     if (first === 'variable') {
@@ -468,7 +570,12 @@ class Parser {
 
     if (ctx.currentComponent) {
       // Inside a component everything is one of its attributes (so an
-      // oscillator's `play sparkle` is its play attribute, not a section)
+      // oscillator's `play sparkle` is its play attribute, not a section),
+      // except a component written in place without a name: `lowpass 800`
+      if (this._isInlineComponent(words)) {
+        this._parseComponent(words, indent, ctx.currentComponent);
+        return;
+      }
       this._parseAttribute(words, indent);
       return;
     }
@@ -776,10 +883,10 @@ class Parser {
    * Parse component declaration
    * Format: [type] [name]
    */
-  _parseComponent(words, indent) {
+  _parseComponent(words, indent, host = null) {
     const ctx = this.context;
     const componentType = words[0];
-    const componentName = words.slice(1).join(' ');
+    const header = this._readHeader(componentType, words.slice(1).join(' '));
 
     const schema = this.schemas.SchemaUtils.getComponentSchema(componentType);
     if (!schema) {
@@ -788,21 +895,22 @@ class Parser {
       return;
     }
 
-    if (!componentName) {
-      ctx.addError(`Component "${componentType}" requires a name`);
+    const badName = header.auto ? null : identifierRule(header.name);
+    if (badName) {
+      ctx.addError(`Invalid component name "${header.name}": ${badName}`);
       ctx.skipIndent = indent;
       return;
     }
 
-    const badName = identifierRule(componentName);
-    if (badName) {
-      ctx.addError(`Invalid component name "${componentName}": ${badName}`);
-      ctx.skipIndent = indent;
-      return;
-    }
+    // The short form (CL-65): with no name, written under what it applies
+    // to (an oscillator, master), it is used there in one go. It becomes an
+    // ordinary component at the margin plus the setting that names it.
+    const user = header.auto ? this._currentOwner() : null;
+    const slot = user ? this._slotFor(user, componentType) : null;
+    const componentName = header.auto ? this._autoName() : header.name;
 
     const currentScope = ctx.getCurrentScope();
-    const isGlobal = currentScope.type === 'global';
+    const isGlobal = currentScope.type === 'global' || !!slot;
 
     if (!isGlobal) {
       const triggerSchema = this.schemas.SchemaUtils.getTriggerSchema(currentScope.type);
@@ -817,7 +925,7 @@ class Parser {
     }
 
     // Long effect tails need a shared bus rather than one per note
-    if (currentScope.type === 'instrument' && ['delay', 'reverb'].includes(componentType)) {
+    if (!slot && currentScope.type === 'instrument' && ['delay', 'reverb'].includes(componentType)) {
       ctx.addError(`Define ${componentType} at the left margin and use "effect ${componentName}" on master.`);
     }
 
@@ -835,6 +943,7 @@ class Parser {
       return;
     }
     ctx.componentLines.set(componentName, ctx.lineNumber);
+    if (slot) this._useInline(user, slot, componentName);
 
     // Set as current component for attribute parsing (indent tracked so a
     // dedent back to this level ends the component's attribute block)
@@ -842,10 +951,49 @@ class Parser {
       type: componentType,
       name: componentName,
       scope: isGlobal ? 'global' : 'trigger',
-      scopeKey: currentScope.key,
-      indent
+      scopeKey: slot ? null : currentScope.key,
+      indent,
+      parent: host,
     };
-    this._recordSource({ kind: 'component', type: componentType, name: componentName, scopeKey: currentScope.key });
+    const node = { kind: 'component', type: componentType, name: componentName, scopeKey: slot ? null : currentScope.key };
+    if (header.auto) {
+      node.auto = true;
+      ctx.autoNames.push({ line: ctx.lineNumber, name: componentName, type: componentType });
+    }
+    if (header.value !== undefined) {
+      // The main setting on the header line is that setting's line (the
+      // panel writes it back there)
+      node.main = header.main;
+      this._headerValue(header, indent);
+    }
+    this._recordSource(node);
+  }
+
+  /** `lowpass 800`: the main setting, read as its own line would be */
+  _headerValue({ main, value }, indent) {
+    const ctx = this.context;
+    const owner = this._currentOwner();
+    const attrSchema = this.schemas.SchemaUtils.getAttributeSchema(owner.type, main);
+    const text = attrSchema.tempoSync && HEADER_FRACTION.test(value) ? `${value} bar` : value;
+    ctx.attributeLines.set(`${owner.id}|${main}`, ctx.lineNumber);
+    const read = this._readValue(text, attrSchema, main, owner);
+    if (read !== undefined) this._setValue(owner, main, read);
+    // A modulation line right under the header moves the main setting
+    ctx.currentAttribute = { name: main, indent, owner, schema: attrSchema, modulationLine: null };
+  }
+
+  /** The setting that uses a component written in place names it */
+  _useInline(owner, { attribute, schema }, name) {
+    const ctx = this.context;
+    if (schema.list) {
+      this._parseListAttribute(owner, attribute, name, schema);
+      return;
+    }
+    ctx.attributeLines.set(`${owner.id}|${attribute}`, ctx.lineNumber);
+    ctx.pending.push({
+      line: ctx.lineNumber, owner, attributeName: attribute, schema, text: name, kind: 'component', name,
+    });
+    this._setValue(owner, attribute, name);
   }
 
   /**

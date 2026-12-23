@@ -33,7 +33,7 @@ export function content() {
 
     <h3>make a sound</h3>
     <p>Click the keyboard strip along the bottom, then play your computer keys. The letter rows are notes,
-    from C3 on <kbd>Z</kbd> upwards. In the starting document, hold a number key from <kbd>1</kbd> to <kbd>8</kbd>
+    from C3 on <kbd>Z</kbd> upwards. In the Full tour starter, hold a number key from <kbd>1</kbd> to <kbd>8</kbd>
     for a chord while you play a letter for its root; hold two for one chord (<kbd>2</kbd>, minor, with <kbd>3</kbd>, dominant7, plays minor7).
     <kbd>-</kbd> and <kbd>=</kbd> move the keys down or up an octave. A MIDI keyboard works too, with velocity, aftertouch and its pitch wheel:
     choose <em>Connect MIDI</em> in the commands; a <code>key c1</code> section makes its low keys chord keys. The <em>Controller</em> command draws it, and a click on a knob, pad or key chooses what it drives. <kbd>Esc</kbd> takes you back to the text.</p>

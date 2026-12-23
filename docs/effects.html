@@ -17,6 +17,20 @@
 
   <p class="lede">Effects work on everything the instrument plays. Write the effect as a component, then name it under <code>master</code> with <code>effect</code>.</p>
 
+  <h2 id="short-form">The short form</h2>
+  <p>An effect written under <code>master</code> without a name is made and used there in one go, in the order written. Its main setting can go on the same line: <code>delay 1/8</code> is a delay of an eighth of a bar, <code>reverb 3s</code> a reverb that rings for three seconds. Its other settings go under it. See <a href="./sections.html#short-form">the short form</a>.</p>
+
+  <pre class="hotmix">
+oscillator
+  wave square
+  volume 35
+
+master
+  delay 1/8
+    feedback 40
+  reverb 3s
+</pre>
+
   <h2 id="delay">Delay</h2>
   <p>Echoes. <code>time</code> is the gap between echoes in milliseconds, <code>feedback</code> how much of each echo comes back, and <code>mix</code> how much of the echo you hear. Write the time as <code>1/8 bar</code> to keep the echoes in time with the tempo; see <a href="./tempo.html#synced">lengths in bars and beats</a>.</p>
 
