@@ -84,7 +84,7 @@
   transform: rotate(var(--turn, -135deg));
 }
 
-.touch-pad { width: calc(var(--size) * 1.4); height: calc(var(--size) * 1.4); }
+.touch-pad { min-width: calc(var(--size) * 1.4); height: calc(var(--size) * 1.4); }
 .touch-key { width: var(--size); height: calc(var(--size) * 1.6); }
 
 /* Play mode: the whole window */
