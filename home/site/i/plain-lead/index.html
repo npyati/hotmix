@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plain Lead: a HOT MIX starter</title>
+  <meta name="description" content="A single expressive voice.">
+  <meta property="og:title" content="Plain Lead: a HOT MIX starter">
+  <meta property="og:description" content="A single expressive voice.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/plain-lead/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.9</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.9</span>
+        <h1 class="starter-title">Plain Lead</h1>
+        <p class="starter-desc">A single expressive voice.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.ZZDBTsNADETv-xUjcYUqDa3gwoEb_4AQcjYOWbFdp7tOQv8eh4pUhZtH9vh5fINnlJA-IoO_hsylhIkxSfC8wYvEFh1U0HBqMQ4gzL3YrErijXMT5UCN6Sk0mVTeWx60xxPqPV6rWzxWb85J8SFG62ZEptYBMxmj0Kwi2pueJI4Hxm5vNamS_8R9ZXVmMxQ2saghqO-xVMBB2tFWBkm_6CtOI-1p5RxHymxKvC76bnsh1pVzsZN1hyFJGfvNcsk5y1WydWdIbE6ZByrl5xnW6TIfR07-hHpXnc8vkih5S-bcgYpyvqAf_oYtY1EKCdvqf_QuRDOfQe6TT-jWf9Q28A0">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># A single expressive voice. Hold f to bend up a whole tone.
+
+variable vibrato_depth = 25 [0, 80]
+
+oscillator lead
+  wave sawtooth
+  volume 45
+  attack 30
+  release 300
+  pitch 0
+    modulation vibrato
+
+oscillator body
+  wave square
+  octave -1
+  volume 20
+
+lfo vibrato
+  rate 5.5
+  depth vibrato_depth
+  wave sine
+
+lowpass tone
+  frequency 2400
+  resonance 4
+
+master
+  volume 75
+  attack 30
+  sustain 100
+  release 300
+  filter tone
+
+key f
+  pitch 200
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

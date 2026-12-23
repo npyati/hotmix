@@ -15,8 +15,8 @@ describe('homepage', () => {
     expect(html).toContain('href="https://github.com/npyati/clarity"');
   });
 
-  it('shows the community as not yet open, with no link', () => {
-    expect(html).toMatch(/<div class="section off">[\s\S]*The community[\s\S]*Not yet open/);
+  it('links the community to the catalogue of starters', () => {
+    expect(html).toMatch(/<a class="section" href="\/i\/">[\s\S]*?The community[\s\S]*?hotmix\.studio\/i</);
   });
 
   it('carries the tagline', () => {

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Full tour: a HOT MIX starter</title>
+  <meta name="description" content="Play notes on the letter keys.">
+  <meta property="og:title" content="Full tour: a HOT MIX starter">
+  <meta property="og:description" content="Play notes on the letter keys.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/full-tour/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.11</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.11</span>
+        <h1 class="starter-title">Full tour</h1>
+        <p class="starter-desc">Play notes on the letter keys.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.bVLLcuMgELzzFVOVS54uJMuJc8glpz3ufSuVQjCy2CBwACnrv8-AZEuq7EUlmp7umR6u4LcRJ7AuYgBnIbYIBmNEDx94Chv45YwCAbbv6hGD6-JhfwON8wTL1nm1YWwQXovaIAy69iK6d4XH2MILlBz-8Ht45G8_OfRBouwyoyTGTDEo1PvgTN9lxihS8KVKLUKYKdVuprArePX60EaLIUDnBhotzdVok-a6js7iPdRo3NfNQm8ueYFtyclzy0nymWdNF6Q2htr2uTkG8CUGhEjV9mCQzk7GhHD6ndpaTEHgUfg4BpYOOso2c4E6VD0pa4p_imZllwY92wVt_2-1SONsleuYadxFFSBHvsr_DkrCx3Wtl3cLfLNbGTNK7EiqkBKkm8bjZ49WnhbhJRMMzgorkaSZxwF9Dd65jq46_Q-KKhtKenZFxTljnQi0l3mWfZpLxCjkBy2U_kMfotA2bTfLU64B6VWk07TUqSNsGpTx7Jby1_ZA7zqXHXTyAVkxNmVKyWMixznTh4Kx9MoLgvKyoBN_nc9YOWPaTtj2gilHqLDxKePVun4Ed2uBEXy8gDRnlaGnWVQTU4cWVb7YXy6EUs_sGw">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Play notes on the letter keys. Hold a number key (1-8) for a chord.
+
+variable vibrato_depth = 20 [0, 60]
+variable vibrato_rate = 5 [0, 20]
+
+variable lead_volume = 50 [0, 100]
+variable bass_volume = 45 [0, 100]
+
+# Brightness moves the filter (tone, below)
+variable brightness = 3200 [300, 9000]
+
+oscillator lead
+  wave triangle
+  octave 0
+  volume lead_volume
+  part chord
+  pitch 0
+    modulation vibrato
+
+oscillator bass
+  wave sine
+  octave 0
+  volume bass_volume
+  part bass
+
+lfo vibrato
+  rate vibrato_rate + 2
+  depth vibrato_depth * 0.5
+  wave sine
+
+lowpass tone
+  frequency brightness
+  resonance 2
+
+reverb room
+  mix 14
+  decay 1400
+
+master
+  volume 80
+  attack 10
+  sustain 100
+  release 500
+  filter tone
+  effect room
+  leading on
+  register c4
+
+bass
+  mode root
+  octave -1
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord dominant7
+key 4
+  chord major7
+key 5
+  chord minor7
+key 6
+  chord sus4
+key 7
+  chord diminished
+key 8
+  chord add9
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

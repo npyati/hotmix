@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI Controller: a HOT MIX starter</title>
+  <meta name="description" content="Hold a pad for a chord (top row) or a way of playing it (bottom row), then play roots on the keys.">
+  <meta property="og:title" content="MIDI Controller: a HOT MIX starter">
+  <meta property="og:description" content="Hold a pad for a chord (top row) or a way of playing it (bottom row), then play roots on the keys.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/midi-controller/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.4</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.4</span>
+        <h1 class="starter-title">MIDI Controller</h1>
+        <p class="starter-desc">Hold a pad for a chord (top row) or a way of playing it (bottom row), then play roots on the keys.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fVQ9b9swEN35Kw7OkgCOqzj-SAp0SodmKNAhW1AUFHmyWFM8laTs-t_3SKm25ALdju_evfsieQNfyGqQ0EoNFXm2VE1ew22kFjwd7yCDR3kCqqC18mTcDkyE25JipCZz5uIGYo0u-xmhGIBcgmCPp7CAN7ZaE1UNIXrTQolOh3kmNKQHUGodWOhgSi8jzUG6VFjoQpSGpVFLCzVXG8BRxLBg7lvnHXP2jspMT4IepaYuQuc0epgNJc8g1HQMXHkApcB1TYn-I0uoWrod5kjGrXEYuDxLR4gEjUw1n6jzoMhFT9aiz4kpAQ5VZMV5mhkFhNnLgH19_fw6g8rzfLIwNQ2XF-D2pdEfXqK399_uFkIcpDeytAilN7s6cuoAn2C5Kgp4XxbFHJ6Kovg-opmITHiEd_Ytx55haD80trFmSpEpmzEltFLl6N73kJQFBWWs5UgPJemTAN70gbnyGHmLNZ8PZLsGYVWw3Uof-_vBBxmjVHsug22PFiUPYFNkWt50siCtt2N9w9dhqHGSNHTlOSeP_pJvfc5XyhCEsBWdBTif5EGsF2s2-44n_U8UBa-yZQleZ9avPP7q0KnTaOi5g0BOOtUPWQiPB_RlussNexvzu5-fEI0MEf2l0O36v7OojGX63-RYVel6DKrM0-k1kcthO5OUQa34lB4ILIXIzecpYn5XbJOKqbn7ByH4wm4Te7ibYdxS8j1MfKkvRifgdG4pZjN2Dz2nzyGH5a-hkT_JZ2x5wYwbsMczpolR6eI246tpfA-upwI9uDmD_PZXGdpeRA0zTahRZ8fT2cG_x3OGnq8KHabHf0zX9J0UV2X_y7hudmBI3_b-68ZH_j8">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Hold a pad for a chord (top row) or a way of playing it (bottom row),
+# then play roots on the keys. The pitch strip bends, the mod strip adds
+# vibrato, and a sustain pedal holds notes.
+# Turn a knob and the readout under &quot;playing&quot; shows its cc number:
+# change the cc lines below to match your controller.
+# To connect it, choose &quot;Connect MIDI&quot; from the commands (Cmd/Ctrl-P).
+
+variable brightness = 2400 [200, 8000]
+variable bite = 3 [0, 20]
+variable vibrato_depth = 0 [0, 60]
+variable space = 30 [0, 100]
+
+oscillator body
+  wave sawtooth
+  volume 40
+  part chord
+  attack 20
+  release 600
+  pitch 0
+    modulation vibrato
+
+oscillator sub
+  wave sine
+  volume 50
+  part bass
+
+lfo vibrato
+  rate 5.5
+  depth vibrato_depth
+  wave sine
+
+lowpass tone
+  frequency brightness
+  resonance bite
+
+reverb room
+  mix space
+
+master
+  volume 75
+  attack 20
+  release 600
+  filter tone
+  effect room
+  leading on
+  register c4
+  bend 2
+
+bass
+  mode root
+  octave -1
+
+cc 74
+  controls brightness
+cc 71
+  controls bite
+cc 1
+  controls vibrato_depth
+cc 76
+  controls space
+
+pad 1
+  chord major
+pad 2
+  chord minor
+pad 3
+  chord dominant7
+pad 4
+  chord major7
+pad 5
+  chord minor7
+pad 6
+  chord sus4
+pad 7
+  chord diminished
+pad 8
+  chord add9
+pad 9
+  chord major
+  mode strum
+pad 10
+  chord minor
+  mode strum
+pad 11
+  chord major
+  mode arp
+pad 12
+  chord minor
+  mode arp
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

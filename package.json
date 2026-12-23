@@ -11,7 +11,8 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "build:dsp": "node scripts/build-dsp.mjs",
-    "release:cut": "node scripts/cut-release.mjs"
+    "release:cut": "node scripts/cut-release.mjs",
+    "build:catalogue": "node home/build-catalogue.mjs"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.10.4",

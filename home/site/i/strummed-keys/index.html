@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Strummed Keys: a HOT MIX starter</title>
+  <meta name="description" content="Every chord is strummed.">
+  <meta property="og:title" content="Strummed Keys: a HOT MIX starter">
+  <meta property="og:description" content="Every chord is strummed.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/strummed-keys/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.6</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.6</span>
+        <h1 class="starter-title">Strummed Keys</h1>
+        <p class="starter-desc">Every chord is strummed.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.XZBbbsQgDEX_WYWl_o9oJ5nHAip1GxZ4MnR4REASZfc1ZJQ0-cI-vr42_oDvkeIM6hmiBpMg5Tg4R_oEP8FqmOARIiA44_mtqpMQISljLWZGrDe-EwATjgScoO8scT4GOziCtuUYc0b1ghKmIWU0Hs6Sk0iWMBHcpRTCYcoUt86b3HdqUjjDRcp_Ls3RBd4_cfgbFi-jeD9IfSTUDFiqCwi-dnamDAXVCNFbnJm5oGm5QplTXmjqeBNJZRM8DL0QL5ph2qaV6yzw87BCYV8HYWHnlenAFH2-Vt7s-xfY7g0WeFkhX6Op6LqZGlaa9CRdC7e1gFrfxR8">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Every chord is strummed. Hold w for a minor chord.
+
+oscillator string
+  wave triangle
+  volume 55
+  attack 5
+  sustain 30
+  release 900
+
+master
+  volume 80
+  attack 5
+  decay 600
+  sustain 40
+  release 900
+  chord major
+  voicing spread
+  leading on
+  register c4
+
+play
+  mode strum
+  strum 45
+  direction up
+
+key w
+  chord minor
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord dominant7
+key 4
+  chord major7
+key 5
+  chord minor7
+key 6
+  chord sus4
+key 7
+  chord diminished
+key 8
+  chord add9
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drift: a HOT MIX starter</title>
+  <meta name="description" content="Long swells.">
+  <meta property="og:title" content="Drift: a HOT MIX starter">
+  <meta property="og:description" content="Long swells.">
+  <meta property="og:image" content="https://play.hotmix.studio/og.png">
+  <meta property="og:url" content="https://hotmix.studio/i/drift/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <div class="page">
+    <header class="running rule-heavy">
+      <a class="strong" href="/">HOT MIX</a>
+      <span class="muted">Section 2, The community</span>
+      <span class="mono">2.10</span>
+    </header>
+
+    <section class="starter">
+      <div class="starter-head">
+        <span class="no">2.10</span>
+        <h1 class="starter-title">Drift</h1>
+        <p class="starter-desc">Long swells.</p>
+      </div>
+      <div class="actions">
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fZFNUsMwDIX3OYVmWNNJ2qSF4QosuYBqK7XBsYOtNJTTozj9nQKrWJ-ipyfpAV6D30Eaybm0gDdD0FrHFGEbCdlQguDBsnxG_wImOA3KhKgToNcwouVFUYSkrHPIIYKjlguQxJ4g4cghsJFYEw-e4LFaSrAPbugIVqW8kRnVB1RNOUWRHGGaUhJey0a7M__o_iW7LH-RdW04TjelkAnKRdVksZ4N1M2pD0eLfudISsLYY0pg8Jsk20b6HMirA1R1bgDQBT2IVSvbumhTCh69IlgXRaQ9xS2kHhXlXgoPsJ79dfYLGnHWYZLVX0bZ3G8oDYnReqjuB4PT6Y4uqW1J8bljPttUP-_KKjsdvhezWoDo6AkEn2V3dnICqi6KD5Ixz_UdvoeY2fLCrD-y1ZnpIBQ9bzKvb-tn2NwKzHB97bTOaHMRtfKnTYZ0TjydE6j1c_ED">Play</a>
+        <button class="copy" type="button">Copy text</button>
+        <a class="back mono" href="/i/">All starters</a>
+      </div>
+    </section>
+
+    <section class="text rule">
+      <pre id="text"># Long swells. The filter breathes on its own; hold chords and wait.
+
+oscillator left
+  wave sawtooth
+  detune -12
+  volume 30
+  attack 1500
+  release 3000
+
+oscillator right
+  wave sawtooth
+  detune 12
+  volume 30
+  attack 2000
+  release 3000
+
+lfo breath
+  rate 0.15
+  depth 45
+  wave triangle
+
+lowpass haze
+  frequency 1400
+    modulation breath
+  resonance 6
+
+reverb space
+  decay 6000
+  mix 50
+
+master
+  volume 70
+  attack 1500
+  sustain 100
+  release 3000
+  filter haze
+  effect space
+  chord sus2
+  voicing spread
+  leading on
+  register c4
+
+key 1
+  chord major
+key 2
+  chord minor
+key 3
+  chord dominant7
+key 4
+  chord major7
+key 5
+  chord minor7
+key 6
+  chord sus4
+key 7
+  chord diminished
+key 8
+  chord add9
+</pre>
+    </section>
+    <script>
+      document.querySelector('.copy').addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
+        catch { e.target.textContent = 'Select the text to copy'; }
+        setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
+      });
+    </script>
+
+    <footer class="running rule-heavy foot">
+      <a class="mono" href="/i/">hotmix.studio/i</a>
+      <span class="mono">December 2026</span>
+    </footer>
+  </div>
+</body>
+</html>
