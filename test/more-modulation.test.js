@@ -16,6 +16,8 @@ import { envelopeAt, scheduleEnvelope, EnvelopeTracker, bend } from '../src/engi
 import { lfoCoefficients } from '../src/engine/lfo-wave.js';
 import { slewFrequency } from '../src/engine/component-factory.js';
 import { buildPatch } from '../src/engine/synth-patch.js';
+import { encodePatch, controlIndex } from '../src/engine/dsp/patch-format.js';
+import { Synth } from '../src/engine/dsp/kernel.js';
 import { HELD_BASE_RATE } from '../src/engine/noise.js';
 import { _setChosen } from '../src/engine/dsp/next.js';
 import { fakeContext, fakeParam, manualTransport } from './helpers/fake-audio.js';
@@ -235,14 +237,55 @@ describe('the nodes', () => {
 });
 
 describe('the synth engine', () => {
-  it('leaves what it can\'t play yet to the browser nodes', () => {
+  const patchOf = (doc) => {
+    const { store } = parse(doc);
+    const components = { oscillators: store.components.global.oscillators };
+    return buildPatch({ store, components, scopeKey: null, env: { velocity: 100, midi: 69 } });
+  };
+  /** Render a patch's note a second in the Rust synth; the left channel */
+  const play = (built, { before = (s) => {} } = {}) => {
+    const synth = new Synth(48000, 7);
+    synth.setEncodedPatch(encodePatch(built.patch), 0);
+    before(synth);
+    synth.noteOn(1, 440, { velocity: 100, midi: 69 });
+    const l = new Float32Array(48000);
+    const r = new Float32Array(48000);
+    synth.render(l, r);
+    synth.free();
+    return l;
+  };
+  const finite = (x) => x.every(Number.isFinite);
+
+  it('plays every new modulator itself, with no NaN', () => {
     for (const mod of [
-      ['random r', '  rate 2'], ['steps r', '  values 0 100'], ['lfo r', '  wave down'],
-      ['lfo r', '  phase 90'], ['envelope r', '  repeat on'], ['noise r', '  slew 50'],
+      ['random r', '  rate 2', '  depth 50'], ['steps r', '  values 0 100 50', '  rate 1/8'],
+      ['lfo r', '  wave down'], ['lfo r', '  wave random', '  rate 3'], ['lfo r', '  phase 90', '  retrigger off'],
+      ['envelope r', '  delay 50', '  hold 50', '  curve 50', '  repeat on'], ['noise r', '  slew 50'],
     ]) {
-      const { store } = parse(lines('oscillator a', '  detune 0', '    modulation r', ...mod));
-      const components = { oscillators: store.components.global.oscillators };
-      expect(buildPatch({ store, components, scopeKey: null, env: { velocity: 100, midi: 60 } })).toBe(null);
+      const built = patchOf(lines('oscillator a', '  detune 0', '    modulation r', ...mod));
+      expect(built).not.toBe(null);
+      expect(finite(play(built))).toBe(true);
     }
+  });
+
+  it('a steps row reaches the synth in order', () => {
+    const built = patchOf(lines('master', '  tempo 120', 'oscillator a', '  detune 0', '    modulation s',
+      'steps s', '  values 0 1200', '  rate 1/4'));
+    expect(built.patch.modulators[0]).toMatchObject({ kind: 'steps', rate: 2, values: [0, 1200] });
+    const data = encodePatch(built.patch);
+    expect(data[6]).toBe(1); // the extension follows
+    expect([...data.slice(-2)]).toEqual([0, 1200]);
+  });
+
+  it('a knob read directly reaches the synth', () => {
+    const built = patchOf(lines('oscillator a', '  detune 0', '    modulation cc74 * 12'));
+    expect(built.patch.modulators[0]).toEqual({ kind: 'control', source: 'cc74' });
+    expect(controlIndex('cc74')).toBe(74);
+    expect(controlIndex('pad1')).toBe(128);
+    const up = play(built, { before: (s) => s.setControl(74, 1) });
+    const still = play(built);
+    // An octave up (12 x 100 cents): twice the zero crossings
+    const crossings = (x) => x.reduce((n, v, i) => n + (i && x[i - 1] <= 0 && v > 0 ? 1 : 0), 0);
+    expect(crossings(up) / crossings(still)).toBeCloseTo(2, 1);
   });
 });

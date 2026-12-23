@@ -201,6 +201,7 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
         case 'bend': s.setBend(c[1]); break;
         case 'pressure': s.setPressure(c[1]); break;
         case 'notePressure': s.setNotePressure(c[1], c[2]); break;
+        case 'control': s.setControl(c[1], c[2]); break;
         case 'dispose': s.free(); this.synth = null; break;
         default: break;
       }

@@ -6,7 +6,7 @@ pub mod modulator;
 pub mod patch;
 pub mod voice;
 
-use patch::{Patch, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
+use patch::{Patch, CONTROLS, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
 use voice::{Globals, Voice};
 
 /// Notes at once: the engine's 64, plus room for the ones it steals to
@@ -179,6 +179,7 @@ pub struct Synth {
     ended: Vec<u32>,
     bend: f64,
     pressure: f64,
+    controls: [f64; CONTROLS],
 }
 
 impl Synth {
@@ -202,6 +203,15 @@ impl Synth {
             ended: Vec::with_capacity(MAX_VOICES * 4),
             bend: 0.0,
             pressure: 0.0,
+            controls: [0.0; CONTROLS],
+        }
+    }
+
+    /// A knob or pad, 0..1, for modulators that read it directly: cc 0..127
+    /// at its number, pad n at 127 + n
+    pub fn set_control(&mut self, index: usize, value: f64) {
+        if index < CONTROLS && value.is_finite() {
+            self.controls[index] = value.clamp(0.0, 1.0);
         }
     }
 
@@ -380,7 +390,7 @@ impl Synth {
         for live in self.lives.iter_mut() {
             live.step(k);
         }
-        let globals = Globals { sample_rate: self.sample_rate, bend: self.bend, pressure: self.pressure };
+        let globals = Globals { sample_rate: self.sample_rate, bend: self.bend, pressure: self.pressure, controls: self.controls };
         let mut pos = 0;
         while pos < n {
             // Events due now

@@ -440,6 +440,8 @@ export class Synth extends Native {
   setBend(value) { kernel().synth_set_bend(this.ptr, value); }
   setPressure(value) { kernel().synth_set_pressure(this.ptr, value); }
   setNotePressure(id, value) { kernel().synth_set_note_pressure(this.ptr, id, value); }
+  /** A knob or pad, 0..1, by its index (patch-format.js controlIndex) */
+  setControl(index, value) { kernel().synth_set_control(this.ptr, index, value); }
 
   /** Ids of notes that have finished since the last call */
   takeEnded() {

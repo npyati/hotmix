@@ -449,6 +449,13 @@ pub unsafe extern "C" fn synth_set_pressure(s: *mut Synth, value: f64) {
     (*s).set_pressure(value);
 }
 
+/// A knob or pad, 0..1, read directly by modulators: cc 0..127 at its
+/// number, pad n at 127 + n
+#[no_mangle]
+pub unsafe extern "C" fn synth_set_control(s: *mut Synth, index: u32, value: f64) {
+    (*s).set_control(index as usize, value);
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn synth_set_note_pressure(s: *mut Synth, id: u32, value: f64) {
     (*s).set_note_pressure(id, value);

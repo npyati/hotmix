@@ -9,7 +9,7 @@
  * glide to it), batches commands into one message per task, and reaps a
  * note when the synth reports it has ended.
  */
-import { encodePatch, encodeOverrides, SYNTH_MAX_PATCHES, SYNTH_MAX_SAMPLES } from './dsp/patch-format.js';
+import { encodePatch, encodeOverrides, controlIndex, SYNTH_MAX_PATCHES, SYNTH_MAX_SAMPLES } from './dsp/patch-format.js';
 import { findSample, sliceOf } from './samples.js';
 import { buildPatch } from './synth-patch.js';
 import { SynthVoice } from './synth-voice.js';
@@ -204,6 +204,12 @@ export class SynthHost {
   /** Channel aftertouch, 0..1 */
   setPressure(value) {
     this.send(['pressure', value]);
+  }
+
+  /** A knob or pad read directly by modulators (`cc74`, `pad3`), 0..1 */
+  setControl(name, value) {
+    const index = controlIndex(name);
+    if (index !== null) this.send(['control', index, value]);
   }
 
   /** One note's own aftertouch, 0..1 */

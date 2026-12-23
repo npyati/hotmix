@@ -1,8 +1,10 @@
 //! One note: its oscillators (with unison copies), their filters and
 //! envelopes, and its own modulators, rendered a control step at a time.
 
-use super::modulator::{lfo_shape, Envelope, Rng, SmoothNoise};
-use super::patch::{delta_for, ModKind, ModParam, OscParam, Patch, SampleSource, Target, MAX_MODS, MAX_OSCS, MAX_UNISON, SAMPLE_ROOT_HZ};
+use super::modulator::{hash01, lfo_shape, Envelope, Rng, SmoothNoise};
+use super::patch::{
+    delta_for, ModKind, ModParam, OscParam, Patch, SampleSource, Target, CONTROLS, MAX_MODS, MAX_OSCS, MAX_UNISON, SAMPLE_ROOT_HZ,
+};
 use super::{Live, Overrides, SampleBuf};
 use crate::filter::{Mode, SvFilter};
 use crate::oscillator::{Oscillator, Wave};
@@ -40,6 +42,10 @@ pub struct ModState {
     pub envelope: Envelope,
     /// Its value now: shape x depth (the source value modulation.js calls v)
     pub value: f64,
+    /// Where its held random values come from (random, an lfo's random wave)
+    seed: f64,
+    /// The value its slew is gliding from
+    smoothed: f64,
 }
 
 pub struct Voice {
@@ -103,7 +109,7 @@ impl Voice {
             osc_count: 0,
             oscs,
             mod_count: 0,
-            mods: [ModState { phase: 0.0, noise, envelope: Envelope::idle(), value: 0.0 }; MAX_MODS],
+            mods: [ModState { phase: 0.0, noise, envelope: Envelope::idle(), value: 0.0, seed: 0.0, smoothed: 0.0 }; MAX_MODS],
             control_left: 0,
             rng,
         }
@@ -166,12 +172,18 @@ impl Voice {
         }
         self.mod_count = patch.mods.len();
         for (m, p) in self.mods.iter_mut().zip(patch.mods.iter()) {
-            m.phase = 0.0;
+            let x = p.ext;
+            // An lfo starts at its phase; free-running, where its cycle has
+            // got to since the synth's clock started
+            m.phase = x.phase + if x.free { p.rate.max(0.0) * frame as f64 / sample_rate } else { 0.0 };
             m.noise = SmoothNoise::new(&mut self.rng);
             m.value = 0.0;
+            m.smoothed = 0.0;
+            // A free-running random lfo is the same for every note
+            m.seed = if x.free { 0.0 } else { (self.rng.next() * 1000.0).floor() };
             if p.kind == ModKind::Envelope {
                 let e = p.envelope;
-                m.envelope.start(sample_rate, e.attack, e.decay, e.sustain, e.release);
+                m.envelope.start_shaped(sample_rate, e.attack, e.decay, e.sustain, e.release, x.delay, x.hold, x.curve, x.repeat);
             } else {
                 m.envelope = Envelope::idle();
             }
@@ -256,7 +268,29 @@ impl Voice {
                 }
             }
             let state = &mut self.mods[m];
-            state.value = match p.kind {
+            let value = match p.kind {
+                ModKind::Lfo if p.wave == 5 => {
+                    // random: a new value each cycle, held
+                    let v = (hash01(state.phase.floor() + state.seed * 1000.0) * 2.0 - 1.0) * depth;
+                    state.phase += rate.max(0.01) * step;
+                    v
+                }
+                ModKind::Random => {
+                    let v = (hash01(state.phase.floor() + state.seed * 1000.0) * 2.0 - 1.0) * depth;
+                    state.phase += rate.max(0.01) * step;
+                    v
+                }
+                ModKind::Steps => {
+                    let x = p.ext;
+                    let at = if x.steps_len > 0 { x.steps_from + (state.phase.floor() as usize) % x.steps_len } else { usize::MAX };
+                    let v = patch.steps.get(at).copied().unwrap_or(0.0) / 100.0 * depth;
+                    state.phase += rate.max(0.0) * step;
+                    if state.phase > 1e9 {
+                        state.phase -= state.phase.floor();
+                    }
+                    v
+                }
+                ModKind::Control => globals.controls[(p.wave as usize).min(CONTROLS - 1)].clamp(0.0, 1.0) * 100.0,
                 ModKind::Lfo => {
                     let v = lfo_shape(p.wave, state.phase) * depth;
                     state.phase += rate.max(0.01) * step;
@@ -275,6 +309,14 @@ impl Voice {
                 ModKind::Key => (self.midi - 60.0) / 12.0 * 100.0,
                 ModKind::Bend => globals.bend * 100.0,
                 ModKind::Pressure => (globals.pressure + self.pressure).clamp(0.0, 1.0) * 100.0,
+            };
+            // slew: glide to each new value, reaching it in about the slew time
+            state.value = if p.ext.slew > 0.0 {
+                let a = 1.0 - (-step * 3.0 / p.ext.slew).exp();
+                state.smoothed += (value - state.smoothed) * a;
+                state.smoothed
+            } else {
+                value
             };
         }
 
@@ -447,4 +489,6 @@ pub struct Globals {
     pub sample_rate: f64,
     pub bend: f64,     // -1..1
     pub pressure: f64, // 0..1, the channel's
+    /// Knobs and pads, 0..1 (cc 0..127, then pad n at 127 + n)
+    pub controls: [f64; CONTROLS],
 }

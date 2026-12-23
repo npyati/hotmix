@@ -19,7 +19,9 @@
 import { resolveAttr, resolveNumeric } from './resolve.js';
 import { bandOf, bandRoutes } from './band.js';
 import { COMPONENT_SCHEMAS, ComponentRole, textRange } from '../dsl/schemas.js';
-import { modulationRefs, amountOf, controlValue, isBuiltInSource } from './modulation.js';
+import {
+  modulationRefs, amountOf, controlValue, isBuiltInSource, isExternalSource, stepSeconds, stepValues,
+} from './modulation.js';
 import {
   currentComponent, liveModulationsOf, noteInfo, noteValue, roleOf, schemaDefault,
 } from './component-factory.js';
@@ -29,28 +31,7 @@ import { readWave } from '../dsl/wave-shape.js';
 /** What the synth holds (dsp/src/synth/patch.rs) */
 export const LIMITS = { oscillators: 8, unison: 8, modulators: 16, routes: 32 };
 const FILTER_TYPES = new Set(['lowpass', 'highpass', 'bandpass', 'notch']);
-const MODULATOR_TYPES = new Set(['lfo', 'noise', 'envelope']);
-/**
- * A modulator the synth doesn't play yet, so the note is played by browser
- * nodes: random and steps, a slew, an lfo falling, random, at a phase or
- * free-running, and an envelope with a delay, hold, curve or repeat
- */
-function NODE_ONLY_MODULATOR(store, component, scopeKey) {
-  if (component.type === 'random' || component.type === 'steps') return true;
-  const attrs = currentComponent(store, component).attributes;
-  if (attrs.slew !== undefined) return true;
-  if (component.type === 'lfo') {
-    const wave = resolveAttr(store, attrs.wave, scopeKey).value;
-    return wave === 'down' || wave === 'random' || attrs.phase !== undefined
-      || resolveAttr(store, attrs.retrigger, scopeKey).value === 'off';
-  }
-  if (component.type === 'envelope') {
-    return ['delay', 'hold', 'curve'].some(a => attrs[a] !== undefined)
-      || resolveAttr(store, attrs.repeat, scopeKey).value === 'on';
-  }
-  return false;
-}
-
+const MODULATOR_TYPES = new Set(['lfo', 'noise', 'envelope', 'random', 'steps']);
 /** The new engine's oscillator drift (voice.js DRIFT_CENTS) */
 export const DRIFT_CENTS = 3;
 
@@ -105,27 +86,34 @@ export function buildPatch(note) {
     let entry;
     let component = null;
     if (isBuiltInSource(name)) {
-      if (!['velocity', 'key', 'bend', 'pressure'].includes(name)) {
-        unsupported = true; // a knob or pad (cc74, pad3): browser nodes
-        return null;
-      }
-      entry = { kind: name };
+      // (a controller's knob or pad, cc74 or pad3, is read directly)
+      entry = isExternalSource(name) ? { kind: 'control', source: name } : { kind: name };
     } else {
       component = store.getComponent(name);
-      if (component && NODE_ONLY_MODULATOR(store, component, scopeKey)) {
-        unsupported = true;
-        return null;
-      }
       if (!component || !MODULATOR_TYPES.has(component.type)) return null;
+      // Read as the note starts, with their modulations
+      const at = (attr) => noteValue(store, component, attr, scopeKey, info) || 0;
+      const word = (attr) => resolveAttr(store, currentComponent(store, component).attributes[attr], scopeKey).value;
+      const slew = at('slew') / 1000;
       if (component.type === 'lfo') {
-        const wave = resolveAttr(store, currentComponent(store, component).attributes.wave, scopeKey).value
-          || schemaDefault('lfo', 'wave');
-        entry = { kind: 'lfo', wave, rate: Math.max(0.01, num(component, 'rate')), depth: num(component, 'depth') };
-      } else if (component.type === 'noise') {
-        entry = { kind: 'noise', rate: Math.max(0.01, num(component, 'rate')), depth: num(component, 'depth') };
+        const wave = word('wave') || schemaDefault('lfo', 'wave');
+        entry = {
+          kind: 'lfo', wave, rate: Math.max(0.01, num(component, 'rate')), depth: num(component, 'depth'),
+          phase: at('phase') / 360, free: word('retrigger') === 'off', slew,
+        };
+      } else if (component.type === 'noise' || component.type === 'random') {
+        entry = { kind: component.type, rate: Math.max(0.01, num(component, 'rate')), depth: num(component, 'depth'), slew };
+      } else if (component.type === 'steps') {
+        const now = currentComponent(store, component);
+        entry = {
+          kind: 'steps',
+          // (the synth counts steps a second, at master tempo now)
+          rate: 1 / stepSeconds(store, now, scopeKey, at('rate')),
+          depth: num(component, 'depth'),
+          values: stepValues(store, now, scopeKey),
+          slew,
+        };
       } else {
-        // Its times are read as the note starts, with their modulations
-        const at = (attr) => noteValue(store, component, attr, scopeKey, info);
         entry = {
           kind: 'envelope',
           attack: at('attack') / 1000,
@@ -133,6 +121,11 @@ export function buildPatch(note) {
           sustain: at('sustain') / 100,
           release: at('release') / 1000,
           depth: num(component, 'depth'),
+          delay: at('delay') / 1000,
+          hold: at('hold') / 1000,
+          curve: at('curve'),
+          repeat: word('repeat') === 'on',
+          slew,
         };
       }
     }

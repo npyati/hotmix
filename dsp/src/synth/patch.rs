@@ -20,6 +20,13 @@ pub const HEADER: usize = 8;
 pub const OSC_FIELDS: usize = 16;
 pub const MOD_FIELDS: usize = 8;
 pub const ROUTE_FIELDS: usize = 8;
+/// The modulator extension (header field 6 = 1): after the routes, this
+/// many fields for each modulator, then each steps modulator's values
+pub const MOD_EXT_FIELDS: usize = 8;
+/// Values a steps modulator holds at most
+pub const MAX_STEPS: usize = 64;
+/// Controls a synth reads directly: cc 0..127, then pads 1..64
+pub const CONTROLS: usize = 192;
 
 /// How a source value moves a control (modulation.js `deltaFor`)
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -100,15 +107,44 @@ pub enum ModKind {
     Key,
     Bend,
     Pressure,
+    /// A new random value each step of its rate, held
+    Random,
+    /// A row of values, one each step (its rate in steps a second)
+    Steps,
+    /// A controller's knob or pad, read directly (its index in `wave`)
+    Control,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct ModPatch {
     pub kind: ModKind,
-    pub wave: u32, // lfo: 0 sine, 1 square, 2 sawtooth, 3 triangle
-    pub rate: f64, // Hz (lfo, noise)
+    /// lfo: 0 sine, 1 square, 2 sawtooth, 3 triangle, 4 down, 5 random;
+    /// control: which (cc 0..127, pad n at 127 + n)
+    pub wave: u32,
+    pub rate: f64, // Hz (lfo, noise, random); steps a second (steps)
     pub depth: f64,
     pub envelope: Adsr, // envelope
+    pub ext: ModExt,
+}
+
+/// What the modulator extension adds (all zero when it isn't sent)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ModExt {
+    /// Seconds to reach a new value
+    pub slew: f64,
+    /// An lfo's starting phase, in cycles
+    pub phase: f64,
+    /// An lfo that runs freely: each note joins its cycle where it is
+    pub free: bool,
+    /// An envelope's wait before the attack and hold at the top (seconds),
+    /// its curve (-100..100) and whether it goes round while held
+    pub delay: f64,
+    pub hold: f64,
+    pub curve: f64,
+    pub repeat: bool,
+    /// A steps modulator's values: where they start in `Patch::steps`, how many
+    pub steps_from: usize,
+    pub steps_len: usize,
 }
 
 /// What a route moves
@@ -153,6 +189,8 @@ pub struct Patch {
     pub drift: f64,
     /// Cents the bend wheel moves every oscillator at full throw
     pub bend_range: f64,
+    /// Every steps modulator's values, one after another
+    pub steps: Vec<f64>,
 }
 
 fn adsr(f: &[f32]) -> Adsr {
@@ -221,9 +259,19 @@ impl Patch {
                 4 => ModKind::Key,
                 5 => ModKind::Bend,
                 6 => ModKind::Pressure,
+                7 => ModKind::Random,
+                8 => ModKind::Steps,
+                9 if (f[1] as usize) < CONTROLS => ModKind::Control,
                 _ => return None,
             };
-            mods.push(ModPatch { kind, wave: f[1] as u32, rate: f[2] as f64, depth: f[3] as f64, envelope: adsr(&f[4..8]) });
+            mods.push(ModPatch {
+                kind,
+                wave: f[1] as u32,
+                rate: f[2] as f64,
+                depth: f[3] as f64,
+                envelope: adsr(&f[4..8]),
+                ext: ModExt::default(),
+            });
         }
         let mut routes = Vec::with_capacity(n_route);
         for _ in 0..n_route {
@@ -250,7 +298,59 @@ impl Patch {
             }
             routes.push(Route { source, target, unit: Unit::from_f32(f[4]), amount: f[5] as f64 });
         }
-        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64 })
+        let mut steps = Vec::new();
+        if data[6] == 1.0 {
+            Self::decode_mod_ext(data, at, &mut mods, &mut steps)?;
+        } else if mods.iter().any(|m| m.kind == ModKind::Steps) {
+            return None; // a steps modulator needs its values
+        }
+        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64, steps })
+    }
+
+    /// The modulator extension, from `at` (just after the routes): each
+    /// modulator's [slew, phase, retrigger (0 free-running), delay, hold,
+    /// curve, repeat, steps], then the steps modulators' values in order
+    fn decode_mod_ext(data: &[f32], mut at: usize, mods: &mut [ModPatch], steps: &mut Vec<f64>) -> Option<()> {
+        if data.len() < at + mods.len() * MOD_EXT_FIELDS {
+            return None;
+        }
+        let mut lens = [0usize; MAX_MODS];
+        for (i, m) in mods.iter_mut().enumerate() {
+            let f = &data[at..at + MOD_EXT_FIELDS];
+            at += MOD_EXT_FIELDS;
+            let n = if m.kind == ModKind::Steps { f[7] as usize } else { 0 };
+            if m.kind == ModKind::Steps && !(1..=MAX_STEPS).contains(&n) {
+                return None;
+            }
+            lens[i] = n;
+            let finite = |v: f32| if v.is_finite() { v as f64 } else { 0.0 };
+            m.ext = ModExt {
+                slew: finite(f[0]).max(0.0),
+                phase: finite(f[1]),
+                free: f[2] == 0.0,
+                delay: finite(f[3]).max(0.0),
+                hold: finite(f[4]).max(0.0),
+                curve: finite(f[5]).clamp(-100.0, 100.0),
+                repeat: f[6] == 1.0,
+                steps_from: 0,
+                steps_len: 0,
+            };
+        }
+        let total: usize = lens.iter().sum();
+        if data.len() < at + total {
+            return None;
+        }
+        steps.reserve_exact(total);
+        for (i, m) in mods.iter_mut().enumerate() {
+            if lens[i] == 0 {
+                continue;
+            }
+            m.ext.steps_from = steps.len();
+            m.ext.steps_len = lens[i];
+            steps.extend(data[at..at + lens[i]].iter().map(|v| if v.is_finite() { *v as f64 } else { 0.0 }));
+            at += lens[i];
+        }
+        Some(())
     }
 
     /// Whether `other` has the same parts, so a change between them can
