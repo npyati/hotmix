@@ -67,6 +67,10 @@ class InstanceStore {
     // pattern`): 'owner|attribute' -> variable. The attribute holds the
     // word itself; the panel changes the variable instead.
     this.wordLinks = new Map();
+
+    // Effects something sends a share to (`send echo 30`): the parser
+    // lists them (tracks' sends too), the engine builds one return each
+    this.sendTargets = new Set();
   }
 
   setWordLink(ownerKey, attribute, variable) {
@@ -165,6 +169,11 @@ class InstanceStore {
         }
       }
 
+      // A held key or pad that chooses an instrument plays no note itself
+      else if (attrName === 'instrument') {
+        if (normalized.value) actions.push({ type: 'set_instrument', value: normalized.value });
+      }
+
       // Future: Add support for other attributes as needed
     }
 
@@ -184,7 +193,8 @@ class InstanceStore {
       highpass: 'filters',
       bandpass: 'filters',
       notch: 'filters',
-      compressor: 'compressors'
+      compressor: 'compressors',
+      mix: 'mixes'
     };
     return plurals[componentType] || componentType + 's';
   }

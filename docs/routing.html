@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="ruled">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sends, mixes and feedback · HOT MIX docs</title>
+  <meta name="description" content="Send a share of a sound to an effect, group sounds into a mix with its own filters and effects, and feed a mix back into itself.">
+  <meta name="theme-color" content="#f5f3ee">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./docs.css">
+  <script type="module" src="./docs.js"></script>
+</head>
+<body class="docs">
+<main class="docs-main">
+  <h1>Sends, mixes and feedback</h1>
+
+  <p class="lede">Until you write otherwise, everything goes the same way: <strong>notes → compressor → filters → effects → limiter</strong>, as <a href="./effects.html#chain">master's chain</a> sets it. Three words change the path where you want it changed.</p>
+
+  <h2 id="send">send</h2>
+  <p><code>send echo 30</code> sends 30 percent of a sound to an effect as well. The sound itself still goes on to master as before. Write it under an oscillator, an instrument, a mix or a loop track. Name several on one line (<code>send echo 30 room 10</code>) or give each its own line. The share can be a variable, so a knob can turn it.</p>
+  <p>The effect's output joins master's chain, so master still finishes the sound. Set the effect's own <code>mix</code> to 100 to hear only what comes back from it.</p>
+
+  <pre class="hotmix">
+oscillator pluck
+  wave square
+  volume 35
+  send echo 30
+
+oscillator pad
+  wave triangle
+  volume 25
+  send hall 40
+
+delay echo
+  time 1/8d bar
+  feedback 45
+  mix 100
+
+reverb hall
+  decay 3000
+  mix 100
+
+master
+  decay 300
+  sustain 30
+</pre>
+
+  <h2 id="mix">mix and into</h2>
+  <p>A <code>mix</code> is a named point that sounds go into. Write <code>into drums</code> under an oscillator, an instrument, a track or another mix, and it goes into the mix called <code>drums</code> instead of straight to master. A mix takes <code>compressor</code>, <code>filter</code> and <code>effect</code> lines, as master does, and a <code>volume</code>. Then it goes on to master, or <code>into</code> another mix.</p>
+  <p>An oscillator's own <code>filter</code> gives each note a filter. A mix filters everything in it together, so two oscillators into one mix share one filter. Two mixes side by side give parallel processing.</p>
+
+  <pre class="hotmix">
+oscillator body
+  wave sawtooth
+  volume 35
+  into dark
+
+oscillator edge
+  wave square
+  volume 20
+  into dark
+  send fuzz 50
+
+mix dark
+  filter shade
+  volume 80
+
+lowpass shade
+  frequency 900
+  resonance 4
+
+distortion fuzz
+  amount 70
+  mix 100
+</pre>
+
+  <h2 id="feedback">feedback</h2>
+  <p>Under a mix, <code>feedback 30</code> sends 30 percent of its output back into its own input. <code>feedback pre 30</code> sends it back into <code>pre</code>, a mix upstream of it that goes into it. Feedback stops at 95, and runs through a soft limit, so it saturates rather than growing without end. The loop is one short block of audio long, a few milliseconds, which colours the sound like a comb filter.</p>
+
+  <pre class="hotmix">
+oscillator drone
+  wave sawtooth
+  volume 30
+  into pre
+
+mix pre
+  filter band
+  into post
+
+mix post
+  effect grit
+  feedback pre 40
+
+bandpass band
+  frequency 700
+  width 1
+
+distortion grit
+  amount 40
+</pre>
+
+  <h2 id="instruments">An instrument from anywhere</h2>
+  <p>A named <code>instrument</code> can be played from anywhere, not only by a track. The oscillators at the left margin are the unnamed instrument, played when nothing names another.</p>
+  <ul>
+    <li>Under <code>master</code>, <code>instrument lead</code> makes the keyboard play <code>lead</code>, and every track that names no instrument.</li>
+    <li>Under the instrument, <code>range c1 b2</code> gives it those keys, and <code>channel 2</code> gives it that MIDI channel.</li>
+    <li>Under a <code>key</code> or <code>pad</code>, <code>instrument lead</code> plays <code>lead</code> while it's held. Under a <code>note</code> section, that note plays it.</li>
+  </ul>
+  <p>A held key or pad comes first, then the note's section, then the channel, then the range, then master's. Inside an instrument, <code>send</code>, <code>into</code> and a <code>mix</code> of its own work as they do at the left margin.</p>
+
+  <pre class="hotmix">
+instrument lead
+  send room 25
+  oscillator saw
+    wave sawtooth
+    volume 30
+
+instrument bass
+  range c1 b2
+  oscillator sub
+    wave sine
+    volume 50
+
+oscillator loose
+  wave triangle
+  volume 30
+
+reverb room
+  decay 2200
+  mix 100
+
+master
+  instrument lead
+</pre>
+</main>
+</body>
+</html>

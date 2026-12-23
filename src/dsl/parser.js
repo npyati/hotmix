@@ -375,6 +375,7 @@ class Parser {
     this._resolvePending();
     this._checkModulations();
     this._checkPlayReferences();
+    this._checkRouting(loop);
     this._checkUnusedComponents();
     this._checkPairedAttributes();
     this._checkFeedback();
@@ -924,6 +925,14 @@ class Parser {
       }
     }
 
+    // A mix is a point in the instrument's routing: at the margin, or
+    // inside a named instrument (CL-60)
+    if (componentType === 'mix' && !isGlobal && currentScope.type !== 'instrument') {
+      ctx.addError(`Declare "mix ${componentName}" at the left margin or inside an instrument`);
+      ctx.skipIndent = indent;
+      return;
+    }
+
     // Long effect tails need a shared bus rather than one per note
     if (!slot && currentScope.type === 'instrument' && ['delay', 'reverb'].includes(componentType)) {
       ctx.addError(`Define ${componentType} at the left margin and use "effect ${componentName}" on master.`);
@@ -1077,6 +1086,13 @@ class Parser {
       return;
     }
 
+    // `send echo 30`: names with a share each, added to the list in order
+    if (attrSchema?.withAmount) {
+      this._parseSendAttribute(owner, attributeName, valueStr, attrSchema);
+      ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
+      return;
+    }
+
     // A setting that takes several names (master's effects) adds each
     // line's names to the list, in order, rather than replacing it
     if (attrSchema?.list) {
@@ -1092,7 +1108,15 @@ class Parser {
     ctx.attributeLines.set(attrKey, ctx.lineNumber);
 
     if (!attrSchema && owner.kind === 'trigger' && owner.type === 'instrument') {
-      ctx.addError(`Unknown instrument setting "${attributeName}". Set attack, decay, sustain or release here. Indent oscillator settings under their oscillator.`);
+      ctx.addError(`Unknown instrument setting "${attributeName}". Set attack, decay, sustain, release, range, channel, into or send here. Indent oscillator settings under their oscillator.`);
+      return;
+    }
+
+    // A mix's `feedback 30`, or `feedback pre 30` into a mix upstream
+    if (attrSchema?.withTarget) {
+      const value = this._readFeedback(owner, attributeName, valueStr, attrSchema);
+      if (value !== undefined) this._setValue(owner, attributeName, value);
+      ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
       return;
     }
 
@@ -1119,6 +1143,69 @@ class Parser {
 
     // Set as current attribute for potential modulation
     ctx.currentAttribute = { name: attributeName, indent, owner, schema: attrSchema, modulationLine: null };
+  }
+
+  /**
+   * `send echo 30`, `send echo 30 room 10`, or one `send` line each: each
+   * name with its share (a number from 0 to 100, or a variable), in order.
+   * Pass 2 makes each a reference carrying its amount.
+   */
+  _parseSendAttribute(owner, attributeName, valueStr, attrSchema) {
+    const ctx = this.context;
+    const key = `${owner.id}|${attributeName}`;
+    let list = ctx.lists.get(key);
+    if (!list) ctx.lists.set(key, list = { names: [], refs: [] });
+    const words = valueStr.split(/[\s,]+/).filter(Boolean);
+    for (let i = 0; i < words.length; i += 2) {
+      const name = words[i];
+      if (!IDENTIFIER.test(name)) {
+        ctx.addError(`"${attributeName}" takes an effect or a mix by name and how much goes there: ${attributeName} echo 30`);
+        break;
+      }
+      if (words[i + 1] === undefined) {
+        ctx.addError(`Say how much goes to "${name}", in percent: ${attributeName} ${name} 30`);
+        break;
+      }
+      let amount = this._readAmount(words[i + 1].replace(/%$/, ''), 'Send amount');
+      if (amount === undefined) break;
+      if (typeof amount === 'number' && (amount < 0 || amount > 100)) {
+        const clamped = Math.max(0, Math.min(100, amount));
+        ctx.addWarning(`A send is a share from 0 to 100; playing ${clamped}`);
+        amount = clamped;
+      }
+      ctx.pending.push({
+        line: ctx.lineNumber, owner, attributeName, schema: attrSchema, text: name,
+        kind: 'component', name, list, index: list.names.length, amount,
+      });
+      list.names.push(name);
+    }
+    this._setValue(owner, attributeName, listValue(list.names));
+  }
+
+  /**
+   * `feedback 30` (back into its own input) or `feedback pre 30` (into the
+   * mix pre, upstream of it). The amount stops at the schema's max, so the
+   * loop can't grow; the engine also limits it softly.
+   */
+  _readFeedback(owner, attributeName, valueStr, attrSchema) {
+    const ctx = this.context;
+    const words = valueStr.split(/\s+/);
+    if (words.length > 2 || (words.length === 2 && !IDENTIFIER.test(words[0]))) {
+      ctx.addError(`Write "${attributeName} 30" (back into this mix) or "${attributeName} <mix> 30" (into a mix that feeds this one)`);
+      return undefined;
+    }
+    const to = words.length === 2 ? words[0] : null;
+    let amount = this._readAmount(words.at(-1).replace(/%$/, ''), 'Feedback amount');
+    if (amount === undefined) return undefined;
+    if (typeof amount === 'number') {
+      const clamped = Math.max(attrSchema.min, Math.min(attrSchema.max, amount));
+      if (clamped !== amount) {
+        ctx.addWarning(`Feedback goes from ${attrSchema.min} to ${attrSchema.max}, so it can never run away; playing ${clamped}`);
+        amount = clamped;
+      }
+    }
+    if (to) ctx.pending.push({ kind: 'feedbackTarget', line: ctx.lineNumber, owner, attributeName, name: to });
+    return { type: 'feedback', to, amount };
   }
 
   /**
@@ -1376,20 +1463,20 @@ class Parser {
    * A modulation amount: a number, or a variable or expression read live.
    * undefined when it is wrong (the error says why).
    */
-  _readAmount(text) {
+  _readAmount(text, label = 'Modulation amount') {
     const ctx = this.context;
     if (text === undefined) return 1;
     const t = text.trim();
     if (NUMBER.test(t)) return parseFloat(t);
     const check = ExpressionEvaluator.check(t);
     if (!check.ok) {
-      ctx.addError(`Modulation amount "${t}" is not a number, a variable or an expression of them`);
+      ctx.addError(`${label} "${t}" is not a number, a variable or an expression of them`);
       return undefined;
     }
     if (check.variables.length === 0) {
       const n = ExpressionEvaluator.evaluate(t, () => null);
       if (n === null) {
-        ctx.addError(`Modulation amount "${t}" is not a number`);
+        ctx.addError(`${label} "${t}" is not a number`);
         return undefined;
       }
       return n;
@@ -1409,7 +1496,7 @@ class Parser {
       const err = (message) => ctx.addError(message, p.line);
       switch (p.kind) {
         case 'component': {
-          if (p.owner.kind === 'trigger') ctx.masterUsed.add(p.name);
+          if (p.owner.kind === 'trigger' && p.owner.type === 'master') ctx.masterUsed.add(p.name);
           const accepts = p.schema.acceptsComponents || [];
           const wants = orList(accepts.map(article));
           let ref;
@@ -1419,6 +1506,8 @@ class Parser {
             err(`"${p.name}" is ${article(info.type)}; "${p.attributeName}" needs ${wants}`);
           } else {
             ref = { type: 'component_ref', value: p.name, componentType: info.type };
+            // (a send's share goes with its name)
+            if (p.amount !== undefined) ref.amount = p.amount;
             ctx.usedNames.add(p.name);
           }
           if (p.list) {
@@ -1726,6 +1815,120 @@ class Parser {
         error(track.instrumentLine, `Unknown instrument "${track.instrument}". Define "instrument ${track.instrument}" at the left margin or remove this line to use the main sound.`);
       }
     }
+    // A section that chooses an instrument (master, a key, pad or note)
+    for (const [line, node] of this.context.sourceMap) {
+      if (node.kind !== 'attribute' || node.attribute !== 'instrument' || node.owner?.kind !== 'trigger') continue;
+      const chosen = this.store.getTriggerAttribute(node.owner.scopeKey, 'instrument');
+      if (typeof chosen === 'string' && !names.has(chosen)) {
+        error(line, `Unknown instrument "${chosen}". Define "instrument ${chosen}" at the left margin with an oscillator in it.`);
+      }
+    }
+  }
+
+  /**
+   * Routing (CL-60): what goes into a mix must not come back round to it
+   * (only feedback may, through its limit), feedback goes to a mix upstream,
+   * and a track's into and send name what is there. Collects every effect
+   * something sends to into the store, for the engine to build.
+   */
+  _checkRouting(loop) {
+    const ctx = this.context;
+    const store = this.store;
+    const nameOf = (v) => {
+      const raw = v && typeof v === 'object' && !v.type && 'value' in v ? v.value : v;
+      return raw && typeof raw === 'object' ? raw.value : raw;
+    };
+    const sendsOf = (raw) => {
+      const v = raw && typeof raw === 'object' && !Array.isArray(raw) && !raw.type && 'value' in raw ? raw.value : raw;
+      return (Array.isArray(v) ? v : v ? [v] : []).filter(r => r && typeof r === 'object' && r.type === 'component_ref');
+    };
+    const mixes = new Map();
+    const sendTargets = new Set();
+    const fed = new Set();
+    const noteSends = (raw) => {
+      for (const ref of sendsOf(raw)) {
+        if (ref.componentType === 'mix') fed.add(ref.value);
+        else sendTargets.add(ref.value);
+      }
+    };
+    for (const [name, info] of store.nameRegistry) {
+      const component = info.type === 'variable' ? null : store.getComponent(name);
+      if (!component) continue;
+      if (component.type === 'mix') mixes.set(name, component);
+      const into = nameOf(component.attributes?.into);
+      if (typeof into === 'string') fed.add(into);
+      noteSends(component.attributes?.send);
+    }
+    for (const [key, trigger] of Object.entries(store.components.triggers)) {
+      if (!key.startsWith('instrument_')) continue;
+      const into = nameOf(trigger.attributes?.into);
+      if (typeof into === 'string') fed.add(into);
+      noteSends(trigger.attributes?.send);
+    }
+
+    // A track's into and send: the score is read apart from the store
+    for (const track of loop?.tracks ?? []) {
+      if (track.into) {
+        const info = store.getNameInfo(track.into);
+        if (info?.type !== 'mix') ctx.addError(`Nothing is a mix named "${track.into}": write "mix ${track.into}" at the left margin`, track.intoLine);
+        else fed.add(track.into);
+      }
+      for (const send of track.sends ?? []) {
+        const component = store.getComponent(send.name);
+        if (!component || !this.schemas.COMPONENT_SCHEMAS.mix.attributes.send.acceptsComponents.includes(component.type)) {
+          ctx.addError(`"send" needs an effect or a mix by name; nothing like that is named "${send.name}"`, send.line);
+        } else {
+          ctx.usedNames.add(send.name);
+          if (component.type === 'mix') fed.add(send.name);
+          else sendTargets.add(send.name);
+        }
+      }
+    }
+
+    // Where each mix goes: into one mix, and sends to others
+    const next = (name) => {
+      const mix = mixes.get(name);
+      if (!mix) return [];
+      const into = nameOf(mix.attributes?.into);
+      const out = typeof into === 'string' && mixes.has(into) ? [into] : [];
+      for (const ref of sendsOf(mix.attributes?.send)) if (ref.componentType === 'mix') out.push(ref.value);
+      return out;
+    };
+    const reaches = (from, target, seen = new Set()) => next(from).some(n =>
+      n === target || (!seen.has(n) && (seen.add(n), reaches(n, target, seen))));
+    for (const name of mixes.keys()) {
+      if (!reaches(name, name)) continue;
+      const line = ctx.attributeLines.get(`c:${name}|into`) ?? ctx.componentLines.get(name) ?? null;
+      ctx.addError(`"${name}" comes back round into itself: only feedback can do that (feedback 30 under ${name})`, line);
+      // (the engine never builds a loop without the limit)
+      store.updateComponentAttribute(name, 'into', undefined);
+      store.updateComponentAttribute(name, 'send', undefined);
+    }
+
+    // Feedback goes to the mix itself or one that feeds it
+    for (const p of ctx.pending) {
+      if (p.kind !== 'feedbackTarget') continue;
+      const info = store.getNameInfo(p.name);
+      const owner = p.owner.name;
+      let why = null;
+      if (!info) why = `nothing is named "${p.name}"`;
+      else if (info.type !== 'mix') why = `"${p.name}" is ${article(info.type)}, and feedback goes to a mix`;
+      else if (p.name !== owner && !reaches(p.name, owner)) why = `"${p.name}" doesn't go into "${owner}", so this wouldn't be feedback`;
+      if (why) {
+        ctx.addError(`Feedback goes back into this mix (feedback 30) or into a mix that feeds it: ${why}`, p.line);
+        store.updateComponentAttribute(owner, 'feedback', undefined);
+      } else {
+        fed.add(p.name);
+      }
+    }
+
+    // A mix nothing goes into is silent
+    for (const name of mixes.keys()) {
+      if (fed.has(name)) continue;
+      ctx.addWarning(`mix "${name}" has nothing going into it: write "into ${name}" under an oscillator, instrument, track or mix`,
+        ctx.componentLines.get(name) ?? null);
+    }
+    store.sendTargets = sendTargets;
   }
 
   /**
@@ -1778,6 +1981,7 @@ class Parser {
     const usedBy = new Map(); // component type -> [{ section, attribute }]
     for (const [section, schema] of Object.entries(triggers)) {
       for (const [attribute, attrSchema] of Object.entries(schema.attributes || {})) {
+        if (attrSchema.notASlot) continue; // into and send name a destination
         for (const type of attrSchema.acceptsComponents || []) {
           if (!usedBy.has(type)) usedBy.set(type, []);
           usedBy.get(type).push({ section, attribute });
