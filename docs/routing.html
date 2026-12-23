@@ -76,7 +76,7 @@ distortion fuzz
 </pre>
 
   <h2 id="feedback">feedback</h2>
-  <p>Under a mix, <code>feedback 30</code> sends 30 percent of its output back into its own input. <code>feedback pre 30</code> sends it back into <code>pre</code>, a mix upstream of it that goes into it. Feedback stops at 95, and runs through a soft limit, so it saturates rather than growing without end. The loop is one short block of audio long, a few milliseconds, which colours the sound like a comb filter.</p>
+  <p>Under a mix, <code>feedback 30</code> sends 30 percent of its output back into its own input. <code>feedback pre 30</code> sends it back into <code>pre</code>, a mix upstream of it that goes into it. Feedback stops at 95, and runs through a soft limit, so it saturates rather than growing without end. It follows what goes into the mix it returns to: once the sound stops, the loop dies away, even with a distortion inside it. The loop is one short block of audio long, a few milliseconds, which colours the sound like a comb filter.</p>
 
   <pre class="hotmix">
 oscillator drone
