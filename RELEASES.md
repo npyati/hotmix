@@ -13,7 +13,7 @@ and earlier releases stay live at their own address.
 | `src/release.js` | `RELEASE`, the stamp (`# HOT MIX release <n>` as the first line of a file or a link's document), where a page runs (`/` or `/v/<n>/`), and where a document belongs (`placeFor`). |
 | `src/app.js` | Stamps **Save to File** and **Copy Share Link**; reads the stamp when a link or file opens and, if an earlier release still kept wrote it, goes there. |
 | `scripts/cut-release.mjs` | `npm run release:cut`: tags `main` as `release-<n>` and starts release `n+1` in `releases.json`. Pushes nothing. |
-| `.github/workflows/release.yml` | On a `release-*` tag: tests, `vite build`, and attaches the built site to a GitHub release as `hotmix-release-<n>.tar.gz`. |
+| `scripts/workflows/release.yml` | Waiting to be moved to `.github/workflows/release.yml` by Nick (Claude's GitHub access can't add workflows). Then, on a `release-*` tag: tests, `vite build`, and attaches the built site to a GitHub release as `hotmix-release-<n>.tar.gz`. |
 | `scripts/assemble-releases.mjs` | Runs after `vite build` in `npm run build` (so in every Cloudflare build): downloads each archived release's site into `dist/v/<n>/` and writes `dist/releases.json` with the ones that made it. |
 
 ## How a document finds its release
