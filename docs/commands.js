@@ -32,6 +32,7 @@ export const APP_COMMANDS = [
   ['playing', [
     ['Connect MIDI', 'Play from a MIDI keyboard or controller. The browser asks first.'],
     ['Controller', 'Draw your MIDI controller. Click a knob, pad or key to map it.'],
+    ['Play Mode', 'The whole window for playing: the controller drawing and the document\'s knobs, pads and keys, with the text hidden. Esc leaves.'],
   ]],
   ['the editor', [
     ['Format Document', 'Tidy indents, spacing and blank lines. Shift + Alt + F.'],

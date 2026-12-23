@@ -39,6 +39,7 @@ let bank = null;
 let dialog = null;
 let release = null;
 let picker = null;          // { controlId, note } of the open picker
+let playHost = null;        // play mode's drawing (src/ui/play-mode.js), when it's open
 let status = '';
 const lit = new Map();      // 'id' or 'keys:60' -> timeout | true (held)
 const seen = { ccs: new Set(), pads: new Set() };
@@ -224,8 +225,52 @@ function render() {
   dialog.querySelector('.ctl-status').textContent = status;
 }
 
+// ---------------------------------------------------------------------------
+// Play mode's drawing: the connected controller's (or the one chosen in the
+// dialog), with what each part does; play mode plays it
+
+/** The drawing play mode shows, or null: none is connected or chosen */
+export function playController() {
+  const connected = devicesOn().some(n => matchController(n));
+  if (!connected && (!chosenId || chosenId === GENERIC_ID)) return null;
+  const c = currentController();
+  return c.id === GENERIC_ID ? null : c;
+}
+
+function renderPlay() {
+  if (!playHost) return;
+  const c = playController();
+  if (c && bank && !c.banks?.some(b => b.id === bank)) bank = null;
+  const banks = (c?.banks || []).map(b => `<button type="button" data-bank="${esc(b.id)}" aria-pressed="${(bank || c.banks[0].id) === b.id}">${esc(b.label)}</button>`).join('');
+  playHost.innerHTML = c
+    ? `<p class="play-drawing-name">${esc(`${c.maker} ${c.name}`)}${banks ? ` <span class="ctl-banks">${banks}</span>` : ''}</p>${drawingSVG(c)}`
+    : '';
+  playHost.hidden = !c;
+  paintLit();
+}
+
+/** Show the drawing in `el` (null: stop); a bank button there switches the bank */
+export function showDrawingIn(el) {
+  if (playHost === el) return;
+  playHost = el;
+  if (!el) return;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bank]');
+    if (!b) return;
+    bank = b.dataset.bank;
+    renderPlay();
+  });
+  renderPlay();
+}
+
+/** A part of the drawing play mode shows, by id */
+export function drawingControl(id) {
+  return playController()?.controls.find(k => k.id === id) || null;
+}
+
 /** Re-draw after the document changed (called by the app after each parse) */
 export function refreshController() {
+  renderPlay();
   if (!dialog) return;
   render();
   if (picker) renderPicker();
@@ -539,8 +584,8 @@ function light(id, held) {
 
 // Only the classes change, so a knob sweep doesn't redraw everything
 function paintLit() {
-  if (!dialog) return;
-  for (const g of dialog.querySelectorAll('.ctl')) {
+  const parts = [dialog, playHost].filter(Boolean).flatMap(root => [...root.querySelectorAll('.ctl')]);
+  for (const g of parts) {
     const id = g.dataset.note !== undefined ? `keys:${g.dataset.note}` : g.dataset.id;
     g.classList.toggle('lit', lit.has(id));
   }
@@ -572,7 +617,7 @@ export function controllerMIDI(data, portName = '') {
   const isNew = (m.type === 'cc' && !seen.ccs.has(m.number)) || (isPad && !seen.pads.has(m.number));
   if (m.type === 'cc') seen.ccs.add(m.number);
   if (isPad) seen.pads.add(m.number);
-  if (!dialog) return false;
+  if (!dialog && !playHost) return false;
   // The generic drawing grows a knob or pad for each new one moved
   if (isNew && currentController().id === GENERIC_ID) render();
   const fresh = currentController();
@@ -582,7 +627,7 @@ export function controllerMIDI(data, portName = '') {
     if (open && open.cc !== undefined && open.kind !== 'keys') { learn(open, m.number); return; }
     if (m.number !== 120 && m.number !== 123) {
       status = `cc ${m.number} isn't on this drawing: click the part that sent it, then move it again.`;
-      const el = dialog.querySelector('.ctl-status');
+      const el = dialog?.querySelector('.ctl-status');
       if (el) el.textContent = status;
     }
     return false;
@@ -591,6 +636,7 @@ export function controllerMIDI(data, portName = '') {
     if (k.bank && k.bank !== (bank || fresh.banks?.[0]?.id)) {
       bank = k.bank;
       render();
+      renderPlay();
     }
     if (k.kind === 'keys') light(`keys:${m.number}`, m.type === 'note');
     else if (m.type === 'note' || m.type === 'noteoff') light(k.id, m.type === 'note');
@@ -619,6 +665,7 @@ export function controllerDevices(names, off = new Set()) {
   const open = document.getElementById('controller-open');
   if (open) open.hidden = !devices.length;
   if (dialog) render();
+  renderPlay();
 }
 
 /** Wire the drawing to the app: where the editor, store, source map and colours are */
