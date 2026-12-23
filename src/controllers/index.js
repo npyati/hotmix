@@ -6,12 +6,46 @@ import arturiaMiniLabMk2 from './arturia-minilab-mk2.js';
 import arturiaMicroFreak from './arturia-microfreak.js';
 import mAudioKeystation61es from './m-audio-keystation-61es.js';
 import teenageEngineeringEp133 from './teenage-engineering-ep-133.js';
+import akaiLpd8Mk2 from './akai-lpd8-mk2.js';
+import akaiMpd218 from './akai-mpd218.js';
+import akaiMpkMiniMk3 from './akai-mpk-mini-mk3.js';
+import arturiaKeylabEssential49Mk3 from './arturia-keylab-essential-49-mk3.js';
+import arturiaKeystep37 from './arturia-keystep-37.js';
+import arturiaMinilab3 from './arturia-minilab-3.js';
+import behringerXTouchMini from './behringer-x-touch-mini.js';
+import korgMicrokey25 from './korg-microkey-25.js';
+import korgNanokey2 from './korg-nanokey2.js';
+import mVaveFm1 from './m-vave-fm-1.js';
+import mVaveSmk37Pro from './m-vave-smk-37-pro.js';
+import nativeInstrumentsKompleteKontrolM32 from './native-instruments-komplete-kontrol-m32.js';
+import nektarImpactLx25Plus from './nektar-impact-lx25-plus.js';
+import novationLaunchkeyMini25Mk4 from './novation-launchkey-mini-25-mk4.js';
+import novationLaunchkeyMiniMk3 from './novation-launchkey-mini-mk3.js';
+import novationLaunchpadMiniMk3 from './novation-launchpad-mini-mk3.js';
+import novationLaunchpadX from './novation-launchpad-x.js';
 
 export const CONTROLLERS = [
   arturiaMiniLabMk2,
   mAudioKeystation61es,
   arturiaMicroFreak,
   teenageEngineeringEp133,
+  akaiLpd8Mk2,
+  akaiMpd218,
+  akaiMpkMiniMk3,
+  arturiaKeylabEssential49Mk3,
+  arturiaKeystep37,
+  arturiaMinilab3,
+  behringerXTouchMini,
+  korgMicrokey25,
+  korgNanokey2,
+  mVaveFm1,
+  mVaveSmk37Pro,
+  nativeInstrumentsKompleteKontrolM32,
+  nektarImpactLx25Plus,
+  novationLaunchkeyMini25Mk4,
+  novationLaunchkeyMiniMk3,
+  novationLaunchpadMiniMk3,
+  novationLaunchpadX,
 ];
 
 /** The drawing for a MIDI port name, or null when none matches */
