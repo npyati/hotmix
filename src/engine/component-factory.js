@@ -21,14 +21,17 @@
 import { COMPONENT_SCHEMAS } from '../dsl/schemas.js';
 import {
   modulationRefs, amountOf, amountKey, deltaFor, isRelativeUnit, controlValue,
-  isBuiltInSource, BUILT_IN_DEPTH,
+  isBuiltInSource, isExternalSource, BUILT_IN_DEPTH, stepSeconds, stepValues,
 } from './modulation.js';
 import { resolveAttr, resolveNumeric } from './resolve.js';
-import { EnvelopeTracker, scheduleADS } from './envelopes.js';
-import { getSharedNoiseBuffer, NOISE_BASE_RATE } from './noise.js';
+import { EnvelopeTracker, scheduleEnvelope, releaseCurved } from './envelopes.js';
+import {
+  getSharedNoiseBuffer, NOISE_BASE_RATE, getHeldRandomBuffer, getStepsBuffer, HELD_BASE_RATE, HELD_VALUES,
+} from './noise.js';
+import { lfoWave } from './lfo-wave.js';
 import { smoothSet } from './param.js';
 import { BAND_TYPES, bandOf, bandRoutes } from './band.js';
-import { usesNewEngine } from './dsp/next.js';
+import { usesNewEngine, workletLoaded } from './dsp/next.js';
 
 const SWAP_FADE = 0.04; // crossfade when a reverb or distortion is regenerated
 
@@ -85,12 +88,13 @@ export function liveModulationsOf(store, component) {
  */
 function connectTo(ctx, node, target, extras) {
   if (target && Array.isArray(target.fanout)) {
-    for (const [param, sign] of target.fanout) {
-      if (sign >= 0) {
+    for (const [param, scale] of target.fanout) {
+      if (scale === 1) {
         node.connect(param);
       } else {
+        // (-1 for a dry gain against its wet one; other scales for a pair)
         const invert = ctx.createGain();
-        invert.gain.value = -1;
+        invert.gain.value = scale;
         node.connect(invert);
         invert.connect(param);
         extras.push(invert);
@@ -231,20 +235,78 @@ function assembleModulator(ctx, store, component, scopeKey, env, seen, core) {
   };
 }
 
-function buildLfo(ctx, store, component, scopeKey) {
+/** A word setting of a component, as written now (or its schema's unset) */
+function wordOf(store, component, attr, scopeKey) {
+  const now = currentComponent(store, component);
+  const value = resolveAttr(store, now.attributes[attr], scopeKey).value;
+  return value ?? COMPONENT_SCHEMAS[component.type]?.attributes?.[attr]?.unset;
+}
+
+/**
+ * A held random value per step, from the shared buffer: `stepsPerSecond`
+ * steps a second, starting `offsetSteps` steps in
+ */
+function heldSource(ctx, buffer, stepsPerSecond, offsetSteps) {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.playbackRate.value = Math.max(1e-4, stepsPerSecond) / HELD_BASE_RATE;
+  const length = buffer.length / (buffer.sampleRate || ctx.sampleRate);
+  const offset = (Math.max(0, offsetSteps) / HELD_BASE_RATE) % (length || 1);
+  return { source, offset };
+}
+
+function buildLfo(ctx, store, component, scopeKey, env) {
   const num = reader(store, component, scopeKey);
   const rateOf = () => Math.max(0.01, num('rate'));
   const wave = resolveAttr(store, component.attributes.wave, scopeKey).value || schemaDefault('lfo', 'wave');
+  const free = wordOf(store, component, 'retrigger', scopeKey) === 'off';
+  // Its phase as a note starts (a modulation on phase is read then)
+  const phaseAt = (when) => {
+    const deg = noteValue(store, component, 'phase', scopeKey, noteInfo(env, when)) || 0;
+    // Free-running: where it has got to since the context started
+    return deg / 360 + (free ? rateOf() * when : 0);
+  };
+
+  // random: a new value each cycle, held (from the shared held buffer)
+  if (wave === 'random') {
+    const held = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf(), 0);
+    const source = held.source;
+    return {
+      output: source,
+      depthOf: () => num('depth'),
+      params: { rate: source.playbackRate },
+      paramScale: { rate: 1 / HELD_BASE_RATE },
+      start(when) {
+        // Each note its own values, unless it runs freely
+        const steps = phaseAt(when) + (free ? 0 : Math.floor(Math.random() * HELD_VALUES));
+        source.start(when, (steps / HELD_BASE_RATE) % (HELD_VALUES / HELD_BASE_RATE));
+      },
+      refresh() {
+        const playback = rateOf() / HELD_BASE_RATE;
+        if (Math.abs(playback - source.playbackRate.value) > 1e-6) smoothSet(ctx, source.playbackRate, playback);
+      },
+      stop(at) {
+        try { source.stop(at); } catch (e) { /* already stopped */ }
+      },
+    };
+  }
 
   const lfo = ctx.createOscillator();
-  lfo.type = wave;
+  // A plain wave from its start is the browser's own; a falling ramp, a
+  // phase or a free-running lfo is drawn as a PeriodicWave at its phase
+  const plain = wave !== 'down' && !free && component.attributes.phase === undefined;
+  if (plain) lfo.type = wave;
   lfo.frequency.value = rateOf();
 
   return {
     output: lfo,
     depthOf: () => num('depth'),
     params: { rate: lfo.frequency },
-    start(when) { lfo.start(when); },
+    start(when) {
+      if (!plain) lfo.setPeriodicWave(lfoWave(ctx, wave, phaseAt(when)));
+      lfo.start(when);
+    },
     // Live update while the note sounds (a knob moved a variable)
     refresh() {
       const rate = rateOf();
@@ -286,6 +348,100 @@ function buildNoise(ctx, store, component, scopeKey) {
   };
 }
 
+/** A new random value each step of its rate, held */
+function buildRandom(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const rateOf = () => Math.max(0.01, num('rate'));
+  const { source } = heldSource(ctx, getHeldRandomBuffer(ctx), rateOf(), 0);
+  return {
+    output: source,
+    depthOf: () => num('depth'),
+    params: { rate: source.playbackRate },
+    paramScale: { rate: 1 / HELD_BASE_RATE },
+    // Each note starts on a value of its own, at the start of a step
+    start(when) {
+      const step = Math.floor(Math.random() * HELD_VALUES);
+      source.start(when, step / HELD_BASE_RATE);
+    },
+    refresh() {
+      const playback = rateOf() / HELD_BASE_RATE;
+      if (Math.abs(playback - source.playbackRate.value) > 1e-6) smoothSet(ctx, source.playbackRate, playback);
+    },
+    stop(at) {
+      try { source.stop(at); } catch (e) { /* already stopped */ }
+    },
+  };
+}
+
+/**
+ * A row of values in order, one each step, from the note's start. The
+ * row's buffer is swapped in place when the values change; the step
+ * length follows master tempo (and its rate) as the document changes.
+ */
+function buildSteps(ctx, store, component, scopeKey, env) {
+  const num = reader(store, component, scopeKey);
+  const out = ctx.createGain();
+  out.gain.value = 1;
+  const valuesNow = () => stepValues(store, currentComponent(store, component), scopeKey);
+  const stepsPerSecond = (when) => {
+    const rate = noteValue(store, component, 'rate', scopeKey, noteInfo(env, when));
+    return 1 / stepSeconds(store, currentComponent(store, component), scopeKey, rate);
+  };
+  let values = valuesNow();
+  let key = values.join(' ');
+  let rate = stepsPerSecond(ctx.currentTime);
+  let source = null;
+  let startedAt = null;
+  let stepAtStart = 0;
+  const make = (offsetSteps, when) => {
+    const node = ctx.createBufferSource();
+    node.buffer = getStepsBuffer(ctx, values);
+    node.loop = true;
+    node.playbackRate.value = rate / HELD_BASE_RATE;
+    node.connect(out);
+    node.start(when, (offsetSteps % values.length) / HELD_BASE_RATE);
+    return node;
+  };
+  const position = (t) => stepAtStart + Math.max(0, t - startedAt) * rate;
+  return {
+    output: out,
+    depthOf: () => num('depth'),
+    start(when) {
+      rate = stepsPerSecond(when);
+      startedAt = when;
+      source = make(0, when);
+    },
+    refresh() {
+      if (startedAt === null) return;
+      const t = ctx.currentTime;
+      const nextValues = valuesNow();
+      const nextRate = stepsPerSecond(t);
+      const nextKey = nextValues.join(' ');
+      if (nextKey === key && Math.abs(nextRate - rate) < 1e-9) return;
+      // Carry on from the step it has reached, at the new rate or row
+      const at = position(Math.max(t, startedAt));
+      stepAtStart = at;
+      startedAt = Math.max(t, startedAt);
+      rate = nextRate;
+      if (nextKey !== key) {
+        values = nextValues;
+        key = nextKey;
+        const old = source;
+        source = make(at, startedAt);
+        try { old.stop(startedAt); } catch (e) { /* fine */ }
+      } else {
+        smoothSet(ctx, source.playbackRate, rate / HELD_BASE_RATE, 0.005);
+      }
+    },
+    stop(at) {
+      try { source?.stop(at); } catch (e) { /* already stopped */ }
+    },
+    dispose() {
+      try { out.disconnect(); } catch (e) { /* fine */ }
+    },
+  };
+}
+
 function buildEnvelopeModulator(ctx, store, component, scopeKey, env) {
   const num = reader(store, component, scopeKey);
 
@@ -297,11 +453,17 @@ function buildEnvelopeModulator(ctx, store, component, scopeKey, env) {
   shape.offset.value = 0;
   const tracker = new EnvelopeTracker(shape.offset);
   let releaseTime = num('release') / 1000;
+  let curve = 0;
   const times = (when) => {
     const info = noteInfo(env, when);
-    const at = (attr) => noteValue(store, component, attr, scopeKey, info);
+    const at = (attr) => noteValue(store, component, attr, scopeKey, info) || 0;
     releaseTime = at('release') / 1000;
-    return { attack: at('attack') / 1000, decay: at('decay') / 1000, sustain: at('sustain') / 100 };
+    curve = at('curve');
+    return {
+      attack: at('attack') / 1000, decay: at('decay') / 1000, sustain: at('sustain') / 100,
+      delay: at('delay') / 1000, hold: at('hold') / 1000, curve,
+      repeat: wordOf(store, component, 'repeat', scopeKey) === 'on',
+    };
   };
 
   return {
@@ -314,20 +476,18 @@ function buildEnvelopeModulator(ctx, store, component, scopeKey, env) {
         tracker.setValueAt(0, when);
         return;
       }
-      scheduleADS(tracker, times(when), when);
+      scheduleEnvelope(tracker, times(when), when);
     },
     tracker,
     // Master's envelopes start again at a note played after silence,
     // from wherever they are (no jump, so no click)
     retrigger(when) {
-      const { attack, decay, sustain } = times(when);
-      tracker.holdAt(when);
-      const attackEnd = when + Math.max(0.003, attack);
-      tracker.rampTo(1, attackEnd);
-      tracker.rampTo(sustain, attackEnd + Math.max(0.003, decay));
+      const shape = times(when);
+      const from = tracker.holdAt(when);
+      scheduleEnvelope(tracker, shape, when, { from, fresh: false });
     },
     release(when) {
-      return tracker.release(when, releaseTime);
+      return releaseCurved(tracker, when, releaseTime, curve);
     },
     stop(at) {
       try { shape.stop(at); } catch (e) { /* already stopped */ }
@@ -361,6 +521,12 @@ function buildBuiltIn(ctx, name, env) {
       },
     };
   }
+  if (isExternalSource(name)) {
+    // A controller's knob or pad, shared by every note, as the wheel is
+    const node = typeof env.controlNode === 'function' ? env.controlNode(name) : null;
+    if (!node) return null;
+    return { output: node, depthOf: () => BUILT_IN_DEPTH, start() {}, shared: true };
+  }
   const value = name === 'velocity'
     ? (env.velocity == null ? null : env.velocity / 127)
     : (env.midi == null ? null : (env.midi - 60) / 12);
@@ -386,6 +552,7 @@ export function noteInfo(env = {}, when = 0) {
     midi: env.midi,
     bend: env.bend ? env.bend() : 0,
     pressure: env.pressure ? env.pressure() : 0,
+    control: env.control,
     seed: env.seed || 0,
   };
 }
@@ -394,7 +561,43 @@ const MODULATOR_BUILDERS = {
   lfo: buildLfo,
   noise: buildNoise,
   envelope: buildEnvelopeModulator,
+  random: buildRandom,
+  steps: buildSteps,
 };
+
+/** Hz of the smoothing filter that reaches a new value in about `ms` */
+export function slewFrequency(ms, sampleRate = 48000) {
+  if (!(ms > 0)) return sampleRate / 2;
+  return Math.min(sampleRate / 2, 0.675 / (ms / 1000));
+}
+
+/**
+ * `slew`: the modulator's shape through a gentle lowpass, so each new
+ * value is reached in about the slew time instead of at once
+ */
+function withSlew(ctx, store, component, scopeKey, env, core) {
+  if (currentComponent(store, component).attributes.slew === undefined) return core;
+  const num = reader(store, component, scopeKey);
+  const smooth = ctx.createBiquadFilter();
+  smooth.type = 'lowpass';
+  smooth.Q.value = -3; // no peak (Web Audio reads lowpass Q in dB)
+  const msAt = (when) => noteValue(store, component, 'slew', scopeKey, noteInfo(env, when)) || 0;
+  smooth.frequency.value = slewFrequency(msAt(env.origin ?? ctx.currentTime), ctx.sampleRate);
+  core.output.connect(smooth);
+  return {
+    ...core,
+    output: smooth,
+    refresh() {
+      if (core.refresh) core.refresh();
+      const hz = slewFrequency(num('slew', 0), ctx.sampleRate);
+      if (Math.abs(hz - smooth.frequency.value) > 1e-6) smoothSet(ctx, smooth.frequency, hz);
+    },
+    dispose() {
+      if (core.dispose) core.dispose();
+      try { core.output.disconnect(smooth); } catch (e) { /* fine */ }
+    },
+  };
+}
 
 /**
  * A modulator by source name: an lfo, envelope or noise component, or a
@@ -670,7 +873,19 @@ function buildDelay(ctx, store, component, scopeKey) {
     feedbackGain.gain.value = feedback;
   }
 
-  shell.input.connect(delay);
+  // `freeze on`: nothing new goes in and the echoes go round as they are
+  // (a loop of their own, past the feedback and its darkening)
+  const frozenNow = () => wordOf(store, component, 'freeze', scopeKey) === 'on';
+  let frozen = frozenNow();
+  const inGain = ctx.createGain();
+  const thaw = ctx.createGain();
+  const hold = ctx.createGain();
+  inGain.gain.value = frozen ? 0 : 1;
+  thaw.gain.value = frozen ? 0 : 1;
+  hold.gain.value = frozen ? 1 : 0;
+  nodes.push(inGain, thaw, hold);
+  shell.input.connect(inGain);
+  inGain.connect(delay);
   if (usesNewEngine(ctx)) {
     // Each repeat a little darker than the last, as a tape or analog delay
     // does, instead of identical digital copies
@@ -684,7 +899,10 @@ function buildDelay(ctx, store, component, scopeKey) {
   } else {
     delay.connect(feedbackGain);
   }
-  feedbackGain.connect(delay);
+  feedbackGain.connect(thaw);
+  thaw.connect(delay);
+  delay.connect(hold);
+  hold.connect(delay);
   delay.connect(shell.wet);
 
   return {
@@ -703,8 +921,17 @@ function buildDelay(ctx, store, component, scopeKey) {
     },
     // Live param refresh needs unit conversion
     paramScale: { time: 1 / 1000, feedback: 1 / 100, mix: 1 / 100 },
+    update() {
+      const next = frozenNow();
+      if (next === frozen) return;
+      frozen = next;
+      smoothSet(ctx, inGain.gain, frozen ? 0 : 1, 0.01);
+      smoothSet(ctx, thaw.gain, frozen ? 0 : 1, 0.01);
+      smoothSet(ctx, hold.gain, frozen ? 1 : 0, 0.01);
+    },
     // Until the echoes fall below -60 dB
     tail() {
+      if (frozen) return 10;
       const time = Math.min(MAX_DELAY, Math.max(0.001, num('time') / 1000));
       const feedback = Math.min(0.95, Math.max(0, num('feedback') / 100));
       const repeats = feedback > 0.001 ? Math.ceil(Math.log(0.001) / Math.log(feedback)) : 1;
@@ -733,9 +960,10 @@ function buildRoom(ctx, store, component, scopeKey) {
   const num = reader(store, component, scopeKey);
   const decayOf = () => Math.max(0.05, num('decay') / 1000);
   const shell = wetDryShell(ctx, num('mix'));
+  const freezeOf = () => (wordOf(store, component, 'freeze', scopeKey) === 'on' ? 1 : 0);
   const room = workletNode(ctx, 'hotmix-reverb', {
     outputChannelCount: [2],
-    parameterData: { decay: decayOf() },
+    parameterData: { decay: decayOf(), freeze: freezeOf() },
   });
   const level = ctx.createGain();
   level.gain.value = NEW_REVERB_LEVEL;
@@ -743,6 +971,7 @@ function buildRoom(ctx, store, component, scopeKey) {
   room.connect(level);
   level.connect(shell.wet);
   const decayParam = room.parameters.get('decay');
+  const freezeParam = room.parameters.get('freeze');
   return {
     input: shell.input,
     output: shell.output,
@@ -753,8 +982,11 @@ function buildRoom(ctx, store, component, scopeKey) {
     update() {
       const next = decayOf();
       if (Math.abs(next - decayParam.value) > 1e-6) smoothSet(ctx, decayParam, next);
+      // `freeze on` glides in: the room holds what it has and takes nothing new
+      const freeze = freezeOf();
+      if (freezeParam && Math.abs(freeze - freezeParam.value) > 1e-6) smoothSet(ctx, freezeParam, freeze, 0.03);
     },
-    tail: () => decayOf(),
+    tail: () => (freezeOf() ? 10 : decayOf()),
     dispose: () => room.stopProcessing(),
   };
 }
@@ -868,6 +1100,363 @@ function buildPan(ctx, store, component, scopeKey) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// More effects: chorus, flanger, phaser, eq and tape from the browser's own
+// nodes (their every number an AudioParam, so all of them modulate), crush
+// and shift from HOT MIX's own processors (./dsp/worklet.js)
+// ---------------------------------------------------------------------------
+
+/**
+ * One "param" that drives several at once, each scaled: a stereo pair (the
+ * left swing up while the right goes down) or a tilt (highs up, lows down).
+ * The subset of the AudioParam interface that smoothSet uses; a modulation
+ * fans out to each (connectTo).
+ */
+function linkedParam(entries) {
+  const [first, firstScale] = entries[0];
+  return {
+    fanout: entries,
+    get value() { return first.value / firstScale; },
+    setValueAtTime(v, t) { for (const [p, k] of entries) p.setValueAtTime(v * k, t); },
+    setTargetAtTime(v, t, tc) { for (const [p, k] of entries) p.setTargetAtTime(v * k, t, tc); },
+    cancelScheduledValues(t) { for (const [p] of entries) p.cancelScheduledValues(t); },
+  };
+}
+
+/** An effect's own sweep: a sine lfo at `rate` Hz, started at once */
+function sweepLfo(ctx, rate) {
+  const lfo = ctx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.value = Math.max(0.001, rate);
+  lfo.start(ctx.currentTime);
+  return lfo;
+}
+
+/**
+ * Chorus and flanger: the sound through two short delays, one heard on
+ * each side, their times swept in opposite directions by one lfo.
+ * `base` and `swing` are seconds (swing at depth 100); a flanger feeds
+ * each delay back into itself.
+ */
+function buildSweptDelay(ctx, store, component, scopeKey, { base, swing, feedback = 0, spread = 0.7 }) {
+  const num = reader(store, component, scopeKey);
+  const shell = wetDryShell(ctx, num('mix'));
+  const lfo = sweepLfo(ctx, num('rate'));
+  const nodes = [...shell.nodes, lfo];
+  const swings = [];
+  for (const side of [-1, 1]) {
+    const delay = ctx.createDelay(0.05);
+    delay.delayTime.value = base;
+    const amount = ctx.createGain();
+    amount.gain.value = side * swing * (num('depth') / 100);
+    lfo.connect(amount);
+    amount.connect(delay.delayTime);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = side * spread;
+    shell.input.connect(delay);
+    delay.connect(pan);
+    pan.connect(shell.wet);
+    nodes.push(delay, amount, pan);
+    if (feedback) {
+      const back = ctx.createGain();
+      back.gain.value = feedback;
+      delay.connect(back);
+      back.connect(delay);
+      nodes.push(back);
+    }
+    swings.push([amount.gain, side]);
+  }
+  return {
+    input: shell.input,
+    output: shell.output,
+    nodes,
+    params: { rate: lfo.frequency, depth: linkedParam(swings), mix: mixParam(shell.wet, shell.dry) },
+    paramScale: { depth: swing / 100, mix: 1 / 100 },
+    dispose() {
+      try { lfo.stop(); } catch (e) { /* fine */ }
+    },
+  };
+}
+
+function buildChorus(ctx, store, component, scopeKey) {
+  return buildSweptDelay(ctx, store, component, scopeKey, { base: 0.014, swing: 0.008 });
+}
+
+function buildFlanger(ctx, store, component, scopeKey) {
+  return buildSweptDelay(ctx, store, component, scopeKey, { base: 0.003, swing: 0.0027, feedback: 0.55, spread: 0.4 });
+}
+
+/** Cents the phaser's notches sweep either way at depth 100 */
+const PHASER_SWING = 2400;
+
+/** Phaser: four allpass stages whose centre an lfo sweeps, mixed with the dry sound */
+function buildPhaser(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const shell = wetDryShell(ctx, num('mix'));
+  const lfo = sweepLfo(ctx, num('rate'));
+  const amount = ctx.createGain();
+  amount.gain.value = PHASER_SWING * (num('depth') / 100);
+  lfo.connect(amount);
+  const nodes = [...shell.nodes, lfo, amount];
+  let tail = shell.input;
+  for (const hz of [500, 700, 900, 1100]) {
+    const stage = ctx.createBiquadFilter();
+    stage.type = 'allpass';
+    stage.frequency.value = hz;
+    stage.Q.value = 0.6;
+    amount.connect(stage.detune);
+    tail.connect(stage);
+    tail = stage;
+    nodes.push(stage);
+  }
+  tail.connect(shell.wet);
+  return {
+    input: shell.input,
+    output: shell.output,
+    nodes,
+    params: { rate: lfo.frequency, depth: amount.gain, mix: mixParam(shell.wet, shell.dry) },
+    paramScale: { depth: PHASER_SWING / 100, mix: 1 / 100 },
+    dispose() {
+      try { lfo.stop(); } catch (e) { /* fine */ }
+    },
+  };
+}
+
+/** Three bands and a tilt, in dB: shelves at 200 Hz and 4 kHz, a bell at 1 kHz */
+function buildEq(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const band = (type, hz, gain, q = 0.7) => {
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = hz;
+    f.Q.value = q;
+    f.gain.value = gain;
+    return f;
+  };
+  const tilt = num('tilt', 0);
+  const low = band('lowshelf', 200, num('low'));
+  const mid = band('peaking', 1000, num('mid'));
+  const high = band('highshelf', 4000, num('high'));
+  const tiltLow = band('lowshelf', 1000, -tilt / 2);
+  const tiltHigh = band('highshelf', 1000, tilt / 2);
+  const chain = [low, mid, high, tiltLow, tiltHigh];
+  for (let i = 1; i < chain.length; i++) chain[i - 1].connect(chain[i]);
+  return {
+    input: low,
+    output: tiltHigh,
+    nodes: chain,
+    params: {
+      low: low.gain,
+      mid: mid.gain,
+      high: high.gain,
+      tilt: linkedParam([[tiltHigh.gain, 0.5], [tiltLow.gain, -0.5]]),
+    },
+  };
+}
+
+/** White noise, two seconds, looped: tape hiss */
+const whiteBuffers = new WeakMap();
+function whiteNoise(ctx) {
+  let buffer = whiteBuffers.get(ctx);
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    whiteBuffers.set(ctx, buffer);
+  }
+  return buffer;
+}
+
+/** A soft saturation curve: tanh, level at small signals */
+function tapeCurve(samples = 2049) {
+  const curve = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = ((i * 2) / (samples - 1) - 1) * 4;
+    curve[i] = Math.tanh(x);
+  }
+  return curve;
+}
+
+// What 100 of each tape setting is worth
+const TAPE = {
+  wobble: 0.003 / 100, // seconds of delay swing at 0.6 Hz: about 20 cents
+  flutter: 0.00012 / 100, // at 6.5 Hz: about 8 cents
+  hiss: 0.05 / 100, // noise level
+  drive: 0.05, // extra drive per point of saturation
+};
+
+/**
+ * Tape: driven into a soft curve (saturation), through a short delay whose
+ * time two lfos move (a slow wobble and a fast flutter), with hiss under it
+ */
+function buildTape(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  // Drive: 1, plus the saturation (a number moved by its modulations)
+  // through its scale, so the written value reads as itself
+  const drive = ctx.createGain();
+  drive.gain.value = 1;
+  const saturation = ctx.createConstantSource();
+  saturation.offset.value = num('saturation');
+  const driveScale = ctx.createGain();
+  driveScale.gain.value = TAPE.drive;
+  saturation.connect(driveScale);
+  driveScale.connect(drive.gain);
+  saturation.start(ctx.currentTime);
+  const shaper = ctx.createWaveShaper();
+  // (the curve's input runs -4..4, so it is read a quarter as hard)
+  const pre = ctx.createGain();
+  pre.gain.value = 0.25;
+  shaper.curve = tapeCurve();
+  shaper.oversample = '2x';
+  // Level back where it was, for the written saturation
+  const level = ctx.createGain();
+  const levelFor = (sat) => 4 / (1 + TAPE.drive * Math.max(0, sat));
+  level.gain.value = levelFor(num('saturation'));
+  const delay = ctx.createDelay(0.05);
+  delay.delayTime.value = 0.008;
+  const wobble = sweepLfo(ctx, 0.6);
+  const flutter = sweepLfo(ctx, 6.5);
+  const wobbleAmount = ctx.createGain();
+  wobbleAmount.gain.value = num('wobble') * TAPE.wobble;
+  const flutterAmount = ctx.createGain();
+  flutterAmount.gain.value = num('flutter') * TAPE.flutter;
+  wobble.connect(wobbleAmount);
+  wobbleAmount.connect(delay.delayTime);
+  flutter.connect(flutterAmount);
+  flutterAmount.connect(delay.delayTime);
+  const noise = ctx.createBufferSource();
+  noise.buffer = whiteNoise(ctx);
+  noise.loop = true;
+  const hissTone = ctx.createBiquadFilter();
+  hissTone.type = 'highpass';
+  hissTone.frequency.value = 1500;
+  const hiss = ctx.createGain();
+  hiss.gain.value = num('hiss') * TAPE.hiss;
+  noise.connect(hissTone);
+  hissTone.connect(hiss);
+  hiss.connect(output);
+  noise.start(ctx.currentTime);
+
+  input.connect(drive);
+  drive.connect(pre);
+  pre.connect(shaper);
+  shaper.connect(level);
+  level.connect(delay);
+  delay.connect(output);
+  const sources = [saturation, wobble, flutter, noise];
+  return {
+    input,
+    output,
+    nodes: [input, output, drive, driveScale, pre, shaper, level, delay, wobbleAmount, flutterAmount, hissTone, hiss, ...sources],
+    params: {
+      wobble: wobbleAmount.gain,
+      flutter: flutterAmount.gain,
+      hiss: hiss.gain,
+      saturation: saturation.offset,
+    },
+    paramScale: { wobble: TAPE.wobble, flutter: TAPE.flutter, hiss: TAPE.hiss },
+    update() {
+      const target = levelFor(num('saturation'));
+      if (Math.abs(target - level.gain.value) > 1e-6) smoothSet(ctx, level.gain, target);
+    },
+    dispose() {
+      for (const source of sources) {
+        try { source.stop(); } catch (e) { /* fine */ }
+      }
+    },
+  };
+}
+
+/** A curve that rounds a signal to `bits` (the crusher where the worklet isn't) */
+function crushCurve(bits, samples = 4096) {
+  const curve = new Float32Array(samples);
+  const steps = Math.pow(2, Math.max(1, bits) - 1);
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / (samples - 1) - 1;
+    curve[i] = Math.round(x * steps) / steps;
+  }
+  return curve;
+}
+
+/**
+ * Crush: each sample held for as long as `rate` says and rounded to
+ * `bits`, in HOT MIX's own processor. Where the worklet isn't loaded, the
+ * bits alone, by a waveshaper.
+ */
+function buildCrush(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const shell = wetDryShell(ctx, num('mix'));
+  if (workletLoaded(ctx)) {
+    const crusher = workletNode(ctx, 'hotmix-crush', {
+      parameterData: { bits: num('bits'), rate: num('rate') },
+    });
+    shell.input.connect(crusher);
+    crusher.connect(shell.wet);
+    return {
+      input: shell.input,
+      output: shell.output,
+      nodes: [...shell.nodes, crusher],
+      params: {
+        bits: crusher.parameters.get('bits'),
+        rate: crusher.parameters.get('rate'),
+        mix: mixParam(shell.wet, shell.dry),
+      },
+      paramScale: { mix: 1 / 100 },
+      dispose: () => crusher.stopProcessing(),
+    };
+  }
+  let bits = num('bits');
+  const shaper = swappable(ctx, shell.input, shell.wet, () => {
+    const node = ctx.createWaveShaper();
+    node.curve = crushCurve(bits);
+    return node;
+  });
+  return {
+    input: shell.input,
+    output: shell.output,
+    nodes: shell.nodes,
+    params: { mix: mixParam(shell.wet, shell.dry) },
+    paramScale: { mix: 1 / 100 },
+    update() {
+      const next = num('bits');
+      if (next === bits) return;
+      bits = next;
+      shaper.swap();
+    },
+    dispose: () => shaper.dispose(),
+  };
+}
+
+/**
+ * Shift: the pitch moved by `pitch` cents in HOT MIX's own processor (two
+ * crossfaded read heads on a short delay line). Where the worklet isn't
+ * loaded, only the dry sound is heard.
+ */
+function buildShift(ctx, store, component, scopeKey) {
+  const num = reader(store, component, scopeKey);
+  const shell = wetDryShell(ctx, num('mix'));
+  if (!workletLoaded(ctx)) {
+    return { input: shell.input, output: shell.output, nodes: shell.nodes,
+      params: { mix: mixParam(shell.wet, shell.dry) }, paramScale: { mix: 1 / 100 } };
+  }
+  const shifter = workletNode(ctx, 'hotmix-shift', { parameterData: { pitch: num('pitch') } });
+  shell.input.connect(shifter);
+  shifter.connect(shell.wet);
+  return {
+    input: shell.input,
+    output: shell.output,
+    nodes: [...shell.nodes, shifter],
+    params: { pitch: shifter.parameters.get('pitch'), mix: mixParam(shell.wet, shell.dry) },
+    paramScale: { mix: 1 / 100 },
+    dispose: () => shifter.stopProcessing(),
+  };
+}
+
+/** Effects that are HOT MIX's own processors whatever the engine (no browser node does them) */
+const WORKLET_EFFECTS = new Set(['crush', 'shift']);
+
 const PROCESSOR_BUILDERS = {
   lowpass: buildFilter,
   highpass: buildFilter,
@@ -878,6 +1467,13 @@ const PROCESSOR_BUILDERS = {
   reverb: buildReverb,
   distortion: buildDistortion,
   pan: buildPan,
+  chorus: buildChorus,
+  flanger: buildFlanger,
+  phaser: buildPhaser,
+  eq: buildEq,
+  tape: buildTape,
+  crush: buildCrush,
+  shift: buildShift,
 };
 
 export function createModulator(ctx, store, component, scopeKey, env = {}, seen = new Set()) {
@@ -886,7 +1482,7 @@ export function createModulator(ctx, store, component, scopeKey, env = {}, seen 
     console.warn(`No modulator builder for component type "${component.type}"`);
     return null;
   }
-  const core = build(ctx, store, component, scopeKey, env);
+  const core = withSlew(ctx, store, component, scopeKey, env, build(ctx, store, component, scopeKey, env));
   return assembleModulator(ctx, store, component, scopeKey, env, seen, core);
 }
 
@@ -896,7 +1492,9 @@ export function createModulator(ctx, store, component, scopeKey, env = {}, seen 
  */
 export function processorSignature(component, store = null, ctx = null) {
   if (!component) return '';
-  const engine = ctx && usesNewEngine(ctx) ? 'new' : 'classic';
+  let engine = ctx && usesNewEngine(ctx) ? 'new' : 'classic';
+  // (built again once the worklet is in, whichever engine is chosen)
+  if (ctx && WORKLET_EFFECTS.has(component.type) && workletLoaded(ctx)) engine += '+own';
   const mods = store
     ? liveModulationsOf(store, component).map(({ attr, ref }) => `${attr}<${ref.value}*${amountKey(ref)}`)
     : [];

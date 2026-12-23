@@ -110,3 +110,8 @@ export function _markLoaded(ctx) {
 export function _setChosen(name) {
   state.chosen = name;
 }
+
+/** Whether the worklet is in this context, whichever engine is chosen */
+export function workletLoaded(ctx) {
+  return !!ctx && state.loaded.has(ctx);
+}

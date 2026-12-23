@@ -30,6 +30,27 @@ import { readWave } from '../dsl/wave-shape.js';
 export const LIMITS = { oscillators: 8, unison: 8, modulators: 16, routes: 32 };
 const FILTER_TYPES = new Set(['lowpass', 'highpass', 'bandpass', 'notch']);
 const MODULATOR_TYPES = new Set(['lfo', 'noise', 'envelope']);
+/**
+ * A modulator the synth doesn't play yet, so the note is played by browser
+ * nodes: random and steps, a slew, an lfo falling, random, at a phase or
+ * free-running, and an envelope with a delay, hold, curve or repeat
+ */
+function NODE_ONLY_MODULATOR(store, component, scopeKey) {
+  if (component.type === 'random' || component.type === 'steps') return true;
+  const attrs = currentComponent(store, component).attributes;
+  if (attrs.slew !== undefined) return true;
+  if (component.type === 'lfo') {
+    const wave = resolveAttr(store, attrs.wave, scopeKey).value;
+    return wave === 'down' || wave === 'random' || attrs.phase !== undefined
+      || resolveAttr(store, attrs.retrigger, scopeKey).value === 'off';
+  }
+  if (component.type === 'envelope') {
+    return ['delay', 'hold', 'curve'].some(a => attrs[a] !== undefined)
+      || resolveAttr(store, attrs.repeat, scopeKey).value === 'on';
+  }
+  return false;
+}
+
 /** The new engine's oscillator drift (voice.js DRIFT_CENTS) */
 export const DRIFT_CENTS = 3;
 
@@ -84,10 +105,17 @@ export function buildPatch(note) {
     let entry;
     let component = null;
     if (isBuiltInSource(name)) {
-      if (!['velocity', 'key', 'bend', 'pressure'].includes(name)) return null;
+      if (!['velocity', 'key', 'bend', 'pressure'].includes(name)) {
+        unsupported = true; // a knob or pad (cc74, pad3): browser nodes
+        return null;
+      }
       entry = { kind: name };
     } else {
       component = store.getComponent(name);
+      if (component && NODE_ONLY_MODULATOR(store, component, scopeKey)) {
+        unsupported = true;
+        return null;
+      }
       if (!component || !MODULATOR_TYPES.has(component.type)) return null;
       if (component.type === 'lfo') {
         const wave = resolveAttr(store, currentComponent(store, component).attributes.wave, scopeKey).value

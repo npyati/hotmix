@@ -6,10 +6,12 @@
 //! are plain `f32` arrays: in WebAssembly, the caller allocates them inside
 //! the module's memory with `hotmix_alloc`. A null input is silence.
 
+use crate::crush::Crush;
 use crate::drive::{drive_curve, Drive};
 use crate::filter::{resonance_to_q, soft_clip, Mode, SvFilter};
 use crate::oscillator::{Oscillator, Wave};
 use crate::reverb::FdnReverb;
+use crate::shift::Shift;
 use crate::synth::patch::Patch;
 use crate::synth::patch::MAX_OSCS;
 use crate::synth::{Overrides, Synth, MAX_PATCHES, OVERRIDE_FIELDS};
@@ -144,6 +146,12 @@ pub unsafe extern "C" fn reverb_set_decay(r: *mut FdnReverb, seconds: f64) {
     (*r).set_decay(seconds);
 }
 
+/// Freeze, 0..1: the room rings on as it is and takes nothing new
+#[no_mangle]
+pub unsafe extern "C" fn reverb_set_freeze(r: *mut FdnReverb, amount: f64) {
+    (*r).set_freeze(amount);
+}
+
 static mut REVERB_TICK_R: f64 = 0.0;
 
 /// One stereo sample; returns the left output, `reverb_tick_right` the right
@@ -199,6 +207,70 @@ pub unsafe extern "C" fn drive_process(d: *mut Drive, inp: *const f32, out: *mut
     let Some(out) = output(out, n) else { return };
     match input(inp, n) {
         Some(x) => (*d).process(x, out, amount),
+        None => out.fill(0.0),
+    }
+}
+
+// --- Crush ------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn crush_new(sample_rate: f32) -> *mut Crush {
+    Box::into_raw(Box::new(Crush::new(sample_rate as f64)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn crush_free(c: *mut Crush) {
+    if !c.is_null() {
+        drop(Box::from_raw(c));
+    }
+}
+
+/// `n` samples; `bits` and `rate` hold `n` values each, or one (`n_params` 1)
+#[no_mangle]
+pub unsafe extern "C" fn crush_process(
+    c: *mut Crush,
+    inp: *const f32,
+    out: *mut f32,
+    n: u32,
+    bits: *const f32,
+    rate: *const f32,
+    n_params: u32,
+) {
+    let Some(out) = output(out, n) else { return };
+    let (Some(bits), Some(rate)) = (input(bits, n_params.max(1)), input(rate, n_params.max(1))) else {
+        out.fill(0.0);
+        return;
+    };
+    match input(inp, n) {
+        Some(x) => (*c).process(x, out, bits, rate),
+        None => out.fill(0.0),
+    }
+}
+
+// --- Shift ------------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn shift_new(sample_rate: f32) -> *mut Shift {
+    Box::into_raw(Box::new(Shift::new(sample_rate as f64)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn shift_free(s: *mut Shift) {
+    if !s.is_null() {
+        drop(Box::from_raw(s));
+    }
+}
+
+/// `n` samples shifted by `cents` (`n_params` values: 1, or one a sample)
+#[no_mangle]
+pub unsafe extern "C" fn shift_process(s: *mut Shift, inp: *const f32, out: *mut f32, n: u32, cents: *const f32, n_params: u32) {
+    let Some(out) = output(out, n) else { return };
+    let Some(cents) = input(cents, n_params.max(1)) else {
+        out.fill(0.0);
+        return;
+    };
+    match input(inp, n) {
+        Some(x) => (*s).process(x, out, cents),
         None => out.fill(0.0),
     }
 }

@@ -695,6 +695,9 @@ function handleMIDIMessage(message, portName = '') {
 
   if (noteOn || noteOff) {
     const pad = padNumber(channel, data1, portName);
+    // A pad's press is a modulation source (`modulation pad3`): its
+    // velocity as it goes down, then its pressure, 0 as it lifts
+    if (pad && audioEngine) audioEngine.setControl(`pad${pad}`, noteOn ? data2 / 127 : 0);
     const scope = padScope(pad);
     if (scope) {
       holdModifier(scope, noteOn);
@@ -727,12 +730,16 @@ function handleMIDIMessage(message, portName = '') {
       if (down !== activeModifierScopes.has(ccScope)) holdModifier(ccScope, down);
     }
     handleMIDIControlChange(data1, data2);
+    // Any knob is a modulation source too (`modulation cc74`)
+    if (audioEngine) audioEngine.setControl(`cc${data1}`, data2 / 127);
     showMIDIActivity(`cc ${data1} · ${data2}`);
   } else if (kind === 0xd0 || kind === 0xa0) {
     // Aftertouch: channel pressure moves every note, poly pressure one key's
     // (`modulation pressure`)
     const poly = kind === 0xa0;
     const value = poly ? data2 : data1;
+    const pad = poly ? padNumber(channel, data1, portName) : null;
+    if (pad && audioEngine) audioEngine.setControl(`pad${pad}`, value / 127);
     if (audioEngine) audioEngine.setPressure(value / 127, poly ? data1 : null);
     showMIDIActivity(`pressure ${value}`);
   } else if (kind === 0xe0) {

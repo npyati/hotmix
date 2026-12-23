@@ -108,6 +108,8 @@ export class AudioEngine {
     // feeds every note; a key's own (poly) pressure feeds its notes only
     this.pressureNode = null;
     this._pressure = 0;
+    // Knobs and pads read directly (`modulation cc74`): name -> { value, node }
+    this._controls = new Map();
     if (typeof audioContext.createConstantSource === 'function') {
       this.pressureNode = audioContext.createConstantSource();
       this.pressureNode.offset.value = 0;
@@ -145,6 +147,40 @@ export class AudioEngine {
         }
       }
     }
+  }
+
+  /**
+   * A controller's knob or pad as a modulation source (`modulation cc74`,
+   * `modulation pad3`), 0..1. Every note reads the same one, live.
+   */
+  setControl(name, amount) {
+    const value = Math.max(0, Math.min(1, Number(amount) || 0));
+    let control = this._controls.get(name);
+    if (!control) this._controls.set(name, control = { value, node: null });
+    control.value = value;
+    if (control.node) {
+      const t = this.audioContext.currentTime;
+      control.node.offset.cancelScheduledValues(t);
+      control.node.offset.setTargetAtTime(value, t, 0.01);
+    }
+    this._synthHost?.setControl?.(name, value);
+  }
+
+  /** A control's value now (0 until it has moved) */
+  controlValue(name) {
+    return this._controls.get(name)?.value ?? 0;
+  }
+
+  /** A control's node, made when a modulation first needs it */
+  _controlNode(name) {
+    let control = this._controls.get(name);
+    if (!control) this._controls.set(name, control = { value: 0, node: null });
+    if (!control.node && typeof this.audioContext.createConstantSource === 'function') {
+      control.node = this.audioContext.createConstantSource();
+      control.node.offset.value = control.value;
+      control.node.start();
+    }
+    return control.node;
   }
 
   /** A key's own aftertouch, made when a `pressure` modulation first needs it */
@@ -194,6 +230,8 @@ export class AudioEngine {
       bendNode: this.bendPosition,
       bend: () => this._bend,
       pressureNodes: () => (this.pressureNode ? [this.pressureNode] : []),
+      controlNode: (name) => this._controlNode(name),
+      control: (name) => this.controlValue(name),
       // An envelope on master waits for a note when none is held
       idle: (t) => !this._heldAt(t),
     };
@@ -1117,6 +1155,8 @@ export class AudioEngine {
         bend: () => this._bend,
         pressureNodes: () => [this.pressureNode, handle && this._polyPressureNode(handle)].filter(Boolean),
         pressure: () => this._pressure + (handle?.pressure || 0),
+        controlNode: (name) => this._controlNode(name),
+        control: (name) => this.controlValue(name),
         origin: origin ?? t,
         seed,
       },

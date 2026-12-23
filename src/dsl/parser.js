@@ -1,6 +1,6 @@
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, IDENTIFIER, identifierRule,
-  BUILT_IN_SOURCES, MODULATOR_TYPES, VARIABLE_MODULATION, textRange,
+  BUILT_IN_SOURCES, MODULATOR_TYPES, VARIABLE_MODULATION, textRange, externalSource,
 } from './schemas.js';
 import { instanceStore } from './instance-store.js';
 import { ExpressionEvaluator } from './expression.js';
@@ -1379,12 +1379,20 @@ class Parser {
           if (Object.hasOwn(BUILT_IN_SOURCES, p.name)) {
             p.ref.componentType = p.name;
             p.ref.builtIn = true;
+          } else if (!info && externalSource(p.name)) {
+            // A controller's knob (cc74) or pad pressure (pad3), read directly
+            p.ref.componentType = p.name;
+            p.ref.builtIn = true;
+          } else if (!info && /^(cc|pad)\d+$/.test(p.name)) {
+            err(p.name.startsWith('cc')
+              ? `"${p.name}": a CC number runs from 0 to 127`
+              : `"${p.name}": pads are numbered from 1 to 64`);
           } else if (info && info.type === 'variable') {
             err(`"${p.name}" is a variable, and a variable can't modulate; to scale a modulation by it, write "modulation <lfo> * ${p.name}"`);
           } else if (!info) {
             err(`Modulator "${p.name}" not found or is not a component`);
           } else if (!accepts.includes(info.type)) {
-            err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key or bend`);
+            err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key, bend, pressure, a cc (cc74) or a pad (pad3)`);
           } else {
             p.ref.componentType = info.type;
           }

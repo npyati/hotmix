@@ -82,6 +82,63 @@ const chordRule = (value) => (value === 'none' || CUSTOM_CHORD.test(value) ||
 const registerRule = (value) => (value === 'none' || /^[a-g][#b]?-?\d$/i.test(value)
   ? null
   : 'a note such as c4, or none');
+// A steps modulator's row: numbers, one per step
+const STEP_VALUE = /^-?(\d+(\.\d+)?|\.\d+)$/;
+const stepValuesRule = (value) => {
+  const words = String(value).trim().split(/[\s,]+/).filter(Boolean);
+  if (!words.length || !words.every(w => STEP_VALUE.test(w))) return 'numbers in order, like 0 50 100 25';
+  return words.length > 64 ? 'up to 64 values' : null;
+};
+/** A steps modulator's values as numbers (a row of up to 64) */
+function stepValuesOf(value) {
+  const words = String(value ?? '').trim().split(/[\s,]+/).filter(w => STEP_VALUE.test(w));
+  return words.slice(0, 64).map(Number);
+}
+
+// The attributes the effects share
+const FREEZE = (what) => ({
+  type: AttributeType.ENUM,
+  values: ['off', 'on'],
+  default: undefined,
+  unset: 'off',
+  description: `on: ${what}; off lets it fade (off unless set)`,
+  ui: { control: 'select' }
+});
+const fxPercent = (value, description) => ({
+  type: AttributeType.PERCENTAGE,
+  min: 0,
+  max: 100,
+  step: 1,
+  default: value,
+  description,
+  ui: { control: 'slider' },
+  canReference: [AttributeType.VARIABLE_REF]
+});
+const fxRate = (value, description) => ({
+  hardMax: 100,
+  type: AttributeType.NUMBER,
+  min: 0.01,
+  max: 10,
+  step: 0.01,
+  default: value,
+  unit: 'Hz',
+  description: `${description}, in Hz, or one sweep per length in bars or beats (1 bar, 1/2 bar)`,
+  tempoSync: 'hz',
+  ui: { control: 'slider' },
+  canReference: [AttributeType.VARIABLE_REF],
+  modulationUnit: 'percentage'
+});
+const eqGain = (description) => ({
+  type: AttributeType.NUMBER,
+  min: -24,
+  max: 24,
+  step: 0.5,
+  default: 0,
+  unit: 'dB',
+  description,
+  ui: { control: 'slider' },
+  canReference: [AttributeType.VARIABLE_REF]
+});
 
 /**
  * Define all component type schemas
@@ -289,7 +346,7 @@ const COMPONENT_SCHEMAS = {
       // Inherits nothing: an oscillator without the line has none.
       effect: {
         type: AttributeType.COMPONENT_REF,
-        acceptsComponents: ['distortion', 'pan', 'lowpass', 'highpass', 'bandpass', 'notch', 'compressor', 'delay', 'reverb'],
+        acceptsComponents: ['distortion', 'pan', 'lowpass', 'highpass', 'bandpass', 'notch', 'compressor', 'delay', 'reverb', 'chorus', 'flanger', 'phaser', 'crush', 'eq', 'tape', 'shift'],
         list: true,
         default: undefined,
         description: 'Effects on this oscillator alone, after its filter, in the order they are heard: several names on one line (effect grit wide), or one effect line each. Each note gets its own; a delay or reverb is shared by every note of the oscillator'
@@ -330,9 +387,31 @@ const COMPONENT_SCHEMAS = {
       },
       wave: {
         type: AttributeType.ENUM,
-        values: ['sine', 'triangle', 'square', 'sawtooth'],
+        values: ['sine', 'triangle', 'square', 'sawtooth', 'down', 'random'],
         default: 'sine',
-        description: 'LFO waveform',
+        description: 'LFO waveform: sine, triangle, square, sawtooth (rising), down (a falling ramp), random (a new value each cycle, held)',
+        ui: { control: 'select' }
+      },
+      // Where in its cycle it starts; no template line
+      phase: {
+        type: AttributeType.NUMBER,
+        min: 0,
+        max: 360,
+        step: 1,
+        default: undefined,
+        unset: 0,
+        unit: 'degrees',
+        description: 'Where in its cycle it starts, in degrees: 90 starts a sine at its top (0 unless set)',
+        ui: { control: 'slider', hideUnset: true },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationTiming: 'note'
+      },
+      retrigger: {
+        type: AttributeType.ENUM,
+        values: ['on', 'off'],
+        default: undefined,
+        unset: 'on',
+        description: 'on: each note starts the lfo at its phase; off: it runs freely and every note joins it where it is, so a chord moves together (on unless set)',
         ui: { control: 'select' }
       }
     }
@@ -365,6 +444,85 @@ const COMPONENT_SCHEMAS = {
         default: 2,
         unit: 'cents',
         description: 'Maximum deviation, read in the unit of what it modulates (cents for pitch, % of the value for volume and filters; each attribute says)',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF]
+      }
+    }
+  },
+
+  // A new random value at each step of its rate, held until the next (a
+  // sample and hold): `rate 1 beat` for a new value each beat
+  random: {
+    role: ComponentRole.MODULATOR,
+    description: 'A new random value at each step of its rate, held until the next',
+    attributes: {
+      rate: {
+        hardMax: 1000,
+        type: AttributeType.NUMBER,
+        min: 0.01,
+        max: 20,
+        step: 0.01,
+        default: 4,
+        unit: 'Hz',
+        description: 'New values a second, or one per length in bars or beats to follow master tempo (1 beat, 1/8 bar)',
+        tempoSync: 'hz',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage'
+      },
+      depth: {
+        hardMin: -100000,
+        hardMax: 100000,
+        type: AttributeType.NUMBER,
+        min: 0,
+        max: 100,
+        step: 1,
+        default: 10,
+        unit: 'cents',
+        description: 'Furthest a value goes either way, read in the unit of what it modulates (cents for pitch, % of the value for volume and filters; each attribute says)',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF]
+      }
+    }
+  },
+
+  // A row of values played in order, one per step, round and round
+  steps: {
+    role: ComponentRole.MODULATOR,
+    description: 'A row of values played in order, one each step, round and round',
+    attributes: {
+      values: {
+        type: AttributeType.ENUM,
+        values: ['0 50 100 50', '0 100', '100 75 50 25'],
+        default: '0 50 100 50',
+        description: 'The values in order (up to 64), in the unit of what it modulates at depth 100: values 0 700 1200 on a pitch plays a root, a fifth and an octave',
+        ui: { control: 'select' },
+        allowCustom: true,
+        validate: stepValuesRule
+      },
+      rate: {
+        hardMin: 0.001,
+        hardMax: 16,
+        type: AttributeType.NUMBER,
+        min: 0.03125,
+        max: 1,
+        step: 0.03125,
+        default: 0.125,
+        description: 'How long each value lasts, as a fraction of a bar at master tempo (1/16, 1/8, 1/4...)',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage',
+        modulationTiming: 'note'
+      },
+      depth: {
+        hardMin: -100000,
+        hardMax: 100000,
+        type: AttributeType.NUMBER,
+        min: 0,
+        max: 400,
+        step: 1,
+        default: 100,
+        description: 'How much of each value is heard: at 100 the values are read as written, in the unit of what it modulates',
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF]
       }
@@ -411,7 +569,8 @@ const COMPONENT_SCHEMAS = {
         description: 'Wet/dry balance',
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF]
-      }
+      },
+      freeze: FREEZE('the echoes repeat as they are, forever, and nothing new goes in')
     }
   },
 
@@ -441,7 +600,8 @@ const COMPONENT_SCHEMAS = {
         description: 'Wet/dry balance',
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF]
-      }
+      },
+      freeze: FREEZE('the room rings on as it is, forever, and nothing new goes in')
     }
   },
 
@@ -490,6 +650,120 @@ const COMPONENT_SCHEMAS = {
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF]
       }
+    }
+  },
+
+  // Movement effects: a short delay or a row of allpass filters, swept by
+  // an lfo of their own
+  chorus: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Chorus: copies of the sound, slightly delayed and swaying, left and right',
+    attributes: {
+      rate: fxRate(0.8, 'How fast the copies sway'),
+      depth: fxPercent(30, 'How far the copies sway in pitch'),
+      mix: fxPercent(50, 'Wet/dry balance'),
+    }
+  },
+
+  flanger: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Flanger: a very short delay swept up and down, the jet-plane whoosh',
+    attributes: {
+      rate: fxRate(0.25, 'How fast the sweep goes up and down'),
+      depth: fxPercent(60, 'How far the sweep goes'),
+      mix: fxPercent(50, 'Wet/dry balance'),
+    }
+  },
+
+  phaser: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Phaser: notches swept up and down the spectrum',
+    attributes: {
+      rate: fxRate(0.4, 'How fast the notches sweep'),
+      depth: fxPercent(60, 'How far the notches sweep'),
+      mix: fxPercent(50, 'Wet/dry balance (50 makes the deepest notches)'),
+    }
+  },
+
+  crush: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Bit crusher: fewer bits and a lower sample rate, for a gritty, lo-fi sound',
+    attributes: {
+      bits: {
+        type: AttributeType.NUMBER,
+        min: 1,
+        max: 16,
+        step: 0.1,
+        default: 8,
+        unit: 'bits',
+        description: 'How finely each sample is measured: 16 is clean, 4 is harsh, 1 is a buzz',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF]
+      },
+      rate: {
+        type: AttributeType.FREQUENCY,
+        min: 200,
+        max: 48000,
+        step: 10,
+        default: 12000,
+        unit: 'Hz',
+        description: 'The sample rate it holds each sample to: lower is grainier',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'frequency'
+      },
+      mix: fxPercent(100, 'Wet/dry balance'),
+    }
+  },
+
+  eq: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Three-band equaliser: turn the lows, mids and highs up or down, or tilt the whole sound',
+    attributes: {
+      low: eqGain('Lows (below about 200 Hz), up or down'),
+      mid: eqGain('Mids (around 1 kHz), up or down'),
+      high: eqGain('Highs (above about 4 kHz), up or down'),
+      tilt: {
+        ...eqGain('Tilts the whole sound around 1 kHz: above 0 brighter (highs up, lows down), below 0 darker (0 unless set)'),
+        min: -12,
+        max: 12,
+        default: undefined,
+        unset: 0,
+        ui: { control: 'slider', hideUnset: true },
+      },
+    }
+  },
+
+  tape: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Tape: the slow pitch wobble, fast flutter, hiss and warm saturation of a tape machine',
+    attributes: {
+      wobble: fxPercent(20, 'Slow drift of pitch, as a stretched tape'),
+      flutter: fxPercent(10, 'Fast shimmer of pitch'),
+      hiss: fxPercent(5, 'Tape noise underneath'),
+      saturation: fxPercent(30, 'How hard the sound is driven into the tape: warmth, then grit'),
+    }
+  },
+
+  shift: {
+    role: ComponentRole.PROCESSOR,
+    description: 'Pitch shift: the sound moved up or down without changing its speed',
+    attributes: {
+      pitch: {
+        hardMin: -4800,
+        hardMax: 4800,
+        type: AttributeType.NUMBER,
+        min: -2400,
+        max: 2400,
+        step: 1,
+        default: 1200,
+        unit: 'cents',
+        description: 'How far it moves, in cents: 1200 an octave up, -700 a fifth down',
+        ui: { control: 'slider' },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'cents'
+      },
+      mix: fxPercent(50, 'Wet/dry balance: 50 plays the shifted sound with the original'),
     }
   },
 
@@ -558,6 +832,56 @@ const COMPONENT_SCHEMAS = {
         description: 'Modulation depth at the envelope\'s peak, read in the unit of what it modulates (each attribute says); negative moves the other way, such as a pitch drop',
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF]
+      },
+      // Shape beyond ADSR: none has a template line, all are unset until written
+      delay: {
+        type: AttributeType.TIME_MS,
+        min: 0,
+        max: 2000,
+        openAbove: true,
+        step: 10,
+        default: undefined,
+        unset: 0,
+        description: 'Time it waits after the key goes down before the attack starts (0 unless set)',
+        ui: { control: 'slider', label: 'delay time', hideUnset: true },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage',
+        modulationTiming: 'note'
+      },
+      hold: {
+        type: AttributeType.TIME_MS,
+        min: 0,
+        max: 2000,
+        openAbove: true,
+        step: 10,
+        default: undefined,
+        unset: 0,
+        description: 'Time it stays at the top after the attack, before the decay (0 unless set)',
+        ui: { control: 'slider', label: 'hold time', hideUnset: true },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationUnit: 'percentage',
+        modulationTiming: 'note'
+      },
+      curve: {
+        type: AttributeType.NUMBER,
+        min: -100,
+        max: 100,
+        step: 1,
+        default: undefined,
+        unset: 0,
+        description: 'The bend of each stage: 0 is a straight line; above 0 moves fast at first and settles slowly (as analog envelopes do); below 0 starts slowly and speeds up (0 unless set)',
+        ui: { control: 'slider', hideUnset: true },
+        canReference: [AttributeType.VARIABLE_REF],
+        modulationTiming: 'note'
+      },
+      // (not `loop`: a line starting `loop` begins a loop)
+      repeat: {
+        type: AttributeType.ENUM,
+        values: ['off', 'on'],
+        default: undefined,
+        unset: 'off',
+        description: 'on: while the key is held the attack, hold and decay go round again, from the sustain level up to the top (off unless set)',
+        ui: { control: 'select' }
       }
     }
   },
@@ -992,7 +1316,7 @@ const TRIGGER_SCHEMAS = {
       },
       effect: {
         type: AttributeType.COMPONENT_REF,
-        acceptsComponents: ['delay', 'reverb', 'distortion', 'pan'],
+        acceptsComponents: ['delay', 'reverb', 'distortion', 'pan', 'chorus', 'flanger', 'phaser', 'crush', 'eq', 'tape', 'shift'],
         list: true,
         description: 'Master effects, in the order they are heard: several names on one line (effect echo room), or one effect line each'
       },
@@ -1445,6 +1769,25 @@ TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord played while this butto
 TRIGGER_SCHEMAS.cc.attributes.mode.description = 'Play mode while this button is held';
 TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button holds a chord (chord, mode)';
 
+// Every modulator can glide to each new value instead of jumping (`slew`)
+for (const schema of Object.values(COMPONENT_SCHEMAS)) {
+  if (schema.role !== ComponentRole.MODULATOR) continue;
+  schema.attributes.slew = {
+    type: AttributeType.TIME_MS,
+    min: 0,
+    max: 2000,
+    openAbove: true,
+    step: 10,
+    default: undefined,
+    unset: 0,
+    description: 'Time it takes to reach each new value, smoothing steps and sharp edges (0 unless set)',
+    ui: { control: 'slider', label: 'slew time', hideUnset: true },
+    canReference: [AttributeType.VARIABLE_REF],
+    modulationUnit: 'percentage',
+    modulationTiming: 'note',
+  };
+}
+
 // Every section can set its colour (src/ui/section-colors.js): it marks the
 // section's heading, panel card and keys. Unset, one is picked for it.
 for (const schema of [...Object.values(COMPONENT_SCHEMAS), ...Object.values(TRIGGER_SCHEMAS)]) {
@@ -1484,7 +1827,7 @@ for (const schema of [...Object.values(COMPONENT_SCHEMAS), ...Object.values(TRIG
  *  - bend      the controller's pitch wheel or strip, -1 to 1
  *  - pressure  aftertouch, 0 to 1: channel pressure plus the key's own
  */
-const MODULATOR_TYPES = ['lfo', 'envelope', 'noise'];
+const MODULATOR_TYPES = ['lfo', 'envelope', 'noise', 'random', 'steps'];
 const BUILT_IN_SOURCES = {
   velocity: 'how hard the key was struck, 0 to 1',
   key: 'which note it is: octaves from middle C (c4 is 0, c5 is 1)',
@@ -1492,6 +1835,26 @@ const BUILT_IN_SOURCES = {
   pressure: 'aftertouch: how hard a held key is pressed down, 0 to 1 (the channel\'s, plus the key\'s own)',
 };
 const MODULATION_SOURCES = [...MODULATOR_TYPES, ...Object.keys(BUILT_IN_SOURCES)];
+
+/**
+ * Outside sources, read straight from a controller: `cc74` (a knob or
+ * slider's position, 0 to 1) and `pad3` (how hard pad 3 is pressed, 0 to
+ * 1). Like the built-in sources they count as depth 100. null for any
+ * other name.
+ */
+const EXTERNAL_SOURCES = {
+  cc: { pattern: /^cc(\d{1,3})$/, max: 127, min: 0, says: 'a controller knob or slider (CC) by its number, 0 to 1: cc74' },
+  pad: { pattern: /^pad(\d{1,2})$/, max: 64, min: 1, says: 'how hard a controller pad is pressed, 0 to 1: pad3' },
+};
+function externalSource(name) {
+  for (const [kind, { pattern, min, max }] of Object.entries(EXTERNAL_SOURCES)) {
+    const m = pattern.exec(String(name));
+    if (!m) continue;
+    const number = parseInt(m[1], 10);
+    return number >= min && number <= max ? { kind, number } : null;
+  }
+  return null;
+}
 const NUMERIC_TYPES = new Set([
   AttributeType.NUMBER, AttributeType.INTEGER, AttributeType.PERCENTAGE,
   AttributeType.TIME_MS, AttributeType.TIME_SEC, AttributeType.FREQUENCY,
@@ -1660,4 +2023,5 @@ export {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
   SECTION_COLORS, IDENTIFIER, identifierRule,
   MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
+  EXTERNAL_SOURCES, externalSource, stepValuesOf,
 };

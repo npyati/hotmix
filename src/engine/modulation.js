@@ -19,13 +19,34 @@
  * bend -1..1, pressure (aftertouch) 0..1. `deltaFor` turns v into a change of the attribute.
  */
 import { ExpressionEvaluator } from '../dsl/expression.js';
-import { BUILT_IN_SOURCES, COMPONENT_SCHEMAS, textRange } from '../dsl/schemas.js';
-import { resolveNumeric } from './resolve.js';
+import { BUILT_IN_SOURCES, COMPONENT_SCHEMAS, textRange, externalSource, stepValuesOf } from '../dsl/schemas.js';
+import { resolveAttr, resolveNumeric, tempoOf } from './resolve.js';
+import { envelopeAt } from './envelopes.js';
 
 export const BUILT_IN_DEPTH = 100;
 
+/** velocity, key, bend, pressure, and a controller's cc74 or pad3 */
 export function isBuiltInSource(name) {
-  return Object.hasOwn(BUILT_IN_SOURCES, name);
+  return Object.hasOwn(BUILT_IN_SOURCES, name) || isExternalSource(name);
+}
+
+/** A controller's knob (cc74) or pad pressure (pad3), read directly */
+export function isExternalSource(name) {
+  return !!externalSource(name);
+}
+
+/** A steps modulator's step length in seconds, at master tempo now */
+export function stepSeconds(store, component, scopeKey, rate) {
+  const bars = rate ?? resolveNumeric(store, component.attributes?.rate, scopeKey,
+    COMPONENT_SCHEMAS.steps.attributes.rate.default);
+  return Math.max(0.001, bars) * 240 / tempoOf(store);
+}
+
+/** A steps modulator's row, as numbers */
+export function stepValues(store, component, scopeKey) {
+  const raw = resolveAttr(store, component.attributes?.values, scopeKey).value;
+  const values = stepValuesOf(raw ?? COMPONENT_SCHEMAS.steps.attributes.values.default);
+  return values.length ? values : [0];
 }
 
 /** Variables a stored value uses (a variable_ref or an expression) */
@@ -107,11 +128,14 @@ export function deltaFor(unit, v, base) {
  * at the moment being read; velocity 0..127, midi the note, bend -1..1.
  */
 
-function lfoShape(wave, phase) {
+export function lfoShape(wave, phase, seed = 0) {
   const p = phase - Math.floor(phase);
   switch (wave) {
     case 'square': return p < 0.5 ? 1 : -1;
     case 'sawtooth': { const q = p + 0.5; return 2 * (q - Math.floor(q)) - 1; }
+    case 'down': { const q = p + 0.5; return 1 - 2 * (q - Math.floor(q)); }
+    // A new value each cycle, held
+    case 'random': return hash01(Math.floor(phase) + seed * 1000) * 2 - 1;
     case 'triangle': { const q = p + 0.25; return 1 - 4 * Math.abs((q - Math.floor(q)) - 0.5); }
     default: return Math.sin(2 * Math.PI * p);
   }
@@ -138,15 +162,6 @@ function valueNoise(x) {
   return a + (b - a) * s;
 }
 
-/** The attack-decay-sustain shape (0..1), as scheduleADS draws it */
-function adsAt(elapsed, attack, decay, sustain) {
-  const a = Math.max(0.003, attack);
-  if (elapsed < a) return elapsed / a;
-  const d = Math.max(0.003, decay);
-  if (elapsed < a + d) return 1 + (sustain - 1) * ((elapsed - a) / d);
-  return sustain;
-}
-
 const MAX_NESTING = 4;
 
 /**
@@ -169,6 +184,10 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
   if (name === 'key') return info.midi == null ? 0 : ((info.midi - 60) / 12) * BUILT_IN_DEPTH;
   if (name === 'bend') return (info.bend || 0) * BUILT_IN_DEPTH;
   if (name === 'pressure') return Math.max(0, Math.min(1, info.pressure || 0)) * BUILT_IN_DEPTH;
+  if (isExternalSource(name)) {
+    const v = typeof info.control === 'function' ? info.control(name) : 0;
+    return Math.max(0, Math.min(1, Number(v) || 0)) * BUILT_IN_DEPTH;
+  }
   const component = store.getComponent(name);
   if (!component || seen.has(name) || seen.size > MAX_NESTING) return 0;
   const inner = new Set(seen).add(name);
@@ -183,8 +202,14 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
       // Phase is the rate summed over the time since the key press, so an
       // lfo whose rate moves keeps a continuous phase
       const rateMoves = modulationRefs(store, component.attributes?.rate).length > 0;
+      const offset = num('phase') / 360;
+      // retrigger off: it runs freely from the context's start, so every
+      // note joins it where it is
+      const free = resolveAttr(store, component.attributes?.retrigger, scopeKey).value === 'off';
       let phase;
-      if (!rateMoves || elapsed === 0) {
+      if (free) {
+        phase = Math.max(0, num('rate')) * (info.at ?? 0);
+      } else if (!rateMoves || elapsed === 0) {
         phase = Math.max(0, num('rate')) * elapsed;
       } else {
         const steps = 32;
@@ -192,7 +217,17 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
         phase = 0;
         for (let k = 0; k < steps; k++) phase += Math.max(0, num('rate', start + (k + 0.5) * dt)) * dt;
       }
-      return lfoShape(wave, phase) * num('depth');
+      return lfoShape(wave, phase + offset, (info.seed || 0) + nameSeed(name)) * num('depth');
+    }
+    case 'random': {
+      const step = Math.floor(elapsed * Math.max(0.01, num('rate')));
+      return (hash01(step + (info.seed || 0) * 1000 + nameSeed(name) * 7) * 2 - 1) * num('depth');
+    }
+    case 'steps': {
+      const values = stepValues(store, component, scopeKey);
+      const length = stepSeconds(store, component, scopeKey, num('rate', start));
+      const index = Math.floor(elapsed / length + 1e-9) % values.length;
+      return (values[index] / 100) * num('depth');
     }
     case 'noise': {
       const x = elapsed * Math.max(0.01, num('rate')) + (info.seed || 0) * 1000 + nameSeed(name);
@@ -201,7 +236,11 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
     case 'envelope': {
       // Its times are read when the key went down
       const at0 = (attr) => num(attr, start);
-      const shape = adsAt(elapsed, at0('attack') / 1000, at0('decay') / 1000, at0('sustain') / 100);
+      const repeat = resolveAttr(store, component.attributes?.repeat, scopeKey).value === 'on';
+      const shape = envelopeAt(elapsed, {
+        attack: at0('attack') / 1000, decay: at0('decay') / 1000, sustain: at0('sustain') / 100,
+        delay: at0('delay') / 1000, hold: at0('hold') / 1000, curve: at0('curve'), repeat,
+      });
       return shape * num('depth');
     }
     default:
