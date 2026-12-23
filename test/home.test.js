@@ -1,0 +1,32 @@
+// The homepage (home/site/index.html) links to the four places it promises,
+// and every local file it names exists
+import { describe, it, expect } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const site = resolve(import.meta.dirname, '..', 'home', 'site');
+const html = readFileSync(resolve(site, 'index.html'), 'utf8');
+const css = readFileSync(resolve(site, 'site.css'), 'utf8');
+
+describe('homepage', () => {
+  it('links to the instrument, the docs and the source', () => {
+    expect(html).toContain('href="https://play.hotmix.studio/"');
+    expect(html).toContain('href="https://play.hotmix.studio/docs/"');
+    expect(html).toContain('href="https://github.com/npyati/clarity"');
+  });
+
+  it('shows the community as not yet open, with no link', () => {
+    expect(html).toMatch(/<div class="section off">[\s\S]*The community[\s\S]*Not yet open/);
+  });
+
+  it('carries the tagline', () => {
+    expect(html).toContain('A synth you write.');
+  });
+
+  it('names only files that exist', () => {
+    const local = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g), ...css.matchAll(/url\('(\/[^']+)'\)/g)]
+      .map((m) => m[1]);
+    expect(local.length).toBeGreaterThan(3);
+    for (const path of local) expect(existsSync(resolve(site, '.' + path)), path).toBe(true);
+  });
+});

@@ -1,0 +1,106 @@
+/* hotmix.studio: one page in the Ruled look (the instrument's ruled.css
+   tokens), laid out like a page from a standards manual: a 12-column grid,
+   empty paper, numbered sections, one spot colour. */
+
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('/fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('/fonts/inter-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url('/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+
+:root {
+  --paper: #f5f3ee;
+  --ink: #000000;
+  --text-body: #444444;
+  --text-muted: #777777;
+  --spot: #ec008c;
+  --font-ui: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --margin: 64px;
+  --gutter: 24px;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); font: 400 15px/1.6 var(--font-ui); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+.mono { font-family: var(--font-mono); }
+.strong { font-weight: 700; }
+.muted { color: var(--text-body); }
+
+.page {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--gutter);
+  padding: 0 var(--margin);
+  max-width: 1600px;
+  margin: 0 auto;
+  min-height: 100vh;
+  align-content: start;
+}
+.page > * { grid-column: 1 / -1; }
+
+.rule { border-top: 1px solid var(--ink); }
+.rule-heavy { border-bottom: 2px solid var(--ink); }
+
+.running {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding: 28px 0 12px; font-size: 14px;
+}
+.foot { border-bottom: 0; border-top: 2px solid var(--ink); padding: 12px 0 28px; font-size: 13px; color: var(--text-body); margin-top: auto; }
+
+/* The logo on empty paper, the tagline in the margin column */
+.intro { display: grid; grid-template-columns: subgrid; padding: 160px 0 140px; }
+.logo { grid-column: 1 / 9; margin: 0; }
+.logo img { display: block; width: 100%; height: auto; }
+.lede { grid-column: 10 / -1; color: var(--text-body); }
+.lede p { margin: 0; }
+.tagline { margin: 0 0 16px !important; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+
+/* Four numbered sections, one per destination */
+.sections { display: grid; grid-template-columns: subgrid; }
+.section { grid-column: span 3; display: flex; flex-direction: column; gap: 12px; padding: 24px 0 48px; }
+.section .no { font-family: var(--font-mono); font-size: 14px; color: var(--spot); }
+.section .title { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+.section .text { color: var(--text-body); }
+.section .where { margin-top: auto; padding-top: 8px; font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
+a.section:hover .title, a.section:focus-visible .title { color: var(--spot); }
+a.section:focus-visible { outline: 2px solid var(--spot); outline-offset: 4px; }
+.section.off, .section.off .no, .section.off .text { color: var(--text-muted); }
+
+/* Figure 1: one line of the language, its parts labelled */
+.figure { display: grid; grid-template-columns: subgrid; padding: 40px 0 64px; }
+.figure figure { grid-column: 1 / 9; margin: 0; }
+.line { display: flex; flex-wrap: wrap; font-family: var(--font-mono); font-size: 28px; line-height: 1.4; }
+.line > span { padding: 0 8px 10px; }
+.line > span:first-child { padding-left: 0; }
+.part { border-bottom: 3px solid var(--ink); }
+.part.spot { border-bottom-color: var(--spot); }
+.labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); margin: 16px 0 0; padding: 0; list-style: none; counter-reset: label; font-size: 13px; line-height: 1.5; color: var(--text-body); }
+.labels li { counter-increment: label; }
+.labels li::before { content: counter(label, lower-alpha) ".  "; }
+.caption { grid-column: 10 / -1; margin: 0; font-size: 13px; color: var(--text-body); }
+
+/* Tablet: two sections a row, the tagline under the logo */
+@media (max-width: 1080px) {
+  :root { --margin: 40px; }
+  .intro { padding: 96px 0 88px; row-gap: 40px; }
+  .logo { grid-column: 1 / 11; }
+  .lede { grid-column: 1 / 9; }
+  .section { grid-column: span 6; }
+  .figure figure, .caption { grid-column: 1 / -1; }
+  .caption { margin-top: 16px; }
+}
+
+/* Phone: one column */
+@media (max-width: 640px) {
+  :root { --margin: 20px; --gutter: 16px; }
+  .running .muted { display: none; }
+  .intro { padding: 64px 0 56px; row-gap: 28px; }
+  .logo, .lede { grid-column: 1 / -1; }
+  .tagline { font-size: 26px; }
+  .section { grid-column: 1 / -1; padding: 20px 0 28px; }
+  .section + .section { border-top: 1px solid var(--ink); }
+  .section .title { font-size: 26px; }
+  .line { font-size: 14px; flex-wrap: nowrap; white-space: nowrap; }
+  .line > span { padding: 0 5px 8px; }
+  .labels { grid-template-columns: 1fr; gap: 6px; }
+}

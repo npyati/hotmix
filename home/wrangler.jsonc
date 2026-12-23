@@ -1,0 +1,14 @@
+// The homepage on Cloudflare: home/site/ served as the "hotmix-home"
+// Worker's static assets at hotmix.studio. The instrument is a separate
+// Worker ("hotmix", the repo's root wrangler.jsonc) at play.hotmix.studio.
+// Steps to put it live are in home/README.md.
+{
+  "name": "hotmix-home",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site"
+  },
+  "routes": [
+    { "pattern": "hotmix.studio", "custom_domain": true }
+  ]
+}
