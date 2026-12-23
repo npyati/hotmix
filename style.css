@@ -1074,7 +1074,8 @@ input[type="range"]::-moz-range-thumb:hover {
 
 /* Syntax cheatsheet + help — same dialog frame */
 #cheatsheet,
-#help {
+#help,
+#preferences {
   position: fixed;
   top: 50%;
   left: 50%;

@@ -16,7 +16,7 @@ describe('night', () => {
   it('has a button in the top bar and a first-paint guess in index.html', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     expect(html).toContain('data-action="night"');
-    expect(html).toContain("localStorage.getItem('hotmix.night')");
+    expect(html).toContain("localStorage.getItem('hotmix.prefs')");
     expect(html).toContain(`'${NIGHT_TOKENS['--paper']}'`);
   });
 });

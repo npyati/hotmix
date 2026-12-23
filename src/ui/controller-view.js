@@ -21,10 +21,10 @@ import {
 import { mergeUpdate } from '../editor/doc-merge.js';
 import { holdFocus } from './dialog.js';
 import { learnedPads, saveLearnedPads } from '../midi-inputs.js';
+import { getPref, setPref } from '../prefs.js';
 import { learnPad } from '../midi-pads.js';
 
 const SPEC_URL = 'https://github.com/npyati/hotmix/blob/main/src/controllers/README.md';
-const LEARNED_KEY = 'hotmix.controller.learned';
 const CHORD_ABBR = {
   major: 'maj', minor: 'min', diminished: 'dim', augmented: 'aug', major7: 'maj7', minor7: 'm7',
   dominant7: '7', minor7b5: 'm7b5', diminished7: 'dim7', sus4: 'sus4', sus2: 'sus2', add9: 'add9',
@@ -44,10 +44,10 @@ const lit = new Map();      // 'id' or 'keys:60' -> timeout | true (held)
 const seen = { ccs: new Set(), pads: new Set() };
 
 function loadLearned() {
-  try { return JSON.parse(localStorage.getItem(LEARNED_KEY) || '{}') || {}; } catch { return {}; }
+  return getPref('controllerLearned');
 }
 function saveLearned(all) {
-  try { localStorage.setItem(LEARNED_KEY, JSON.stringify(all)); } catch { /* best effort */ }
+  setPref('controllerLearned', all);
 }
 
 const devicesOn = () => devices.filter(n => !devicesOff.has(n));

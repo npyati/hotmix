@@ -12,6 +12,7 @@
  * The chosen theme is saved in localStorage; ?theme=<id> overrides it for
  * one visit (handy for share links and screenshots).
  */
+import { getPref, setPref } from '../prefs.js';
 
 const STORAGE_KEY = 'hotmix.theme';
 export const DEFAULT_THEME = 'ruled';
@@ -55,7 +56,6 @@ export const RULED_THEME = { id: 'ruled', name: 'Ruled', ruled: true };
 // RULED_TOKENS is here; ruled.css has the same values for first paint.
 // It follows the system until the topbar button picks day or night;
 // ?night=1 or ?night=0 sets it for one visit.
-const NIGHT_KEY = 'hotmix.night';
 export const NIGHT_TOKENS = {
   '--paper': '#161513',
   '--ink': '#ece9e2',
@@ -94,16 +94,15 @@ const darkQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers
 export function nightOn() {
   const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('night') : null;
   if (param !== null) return param !== '0';
-  let saved = null;
-  try { saved = localStorage.getItem(NIGHT_KEY); } catch (e) { /* best-effort */ }
+  const saved = getPref('night');
   if (saved === 'on') return true;
   if (saved === 'off') return false;
   return !!darkQuery()?.matches;
 }
 
-/** Choose day or night and keep the choice. */
+/** Choose day or night and keep the choice (null: follow the system again). */
 export function setNight(on) {
-  try { localStorage.setItem(NIGHT_KEY, on ? 'on' : 'off'); } catch (e) { /* best-effort */ }
+  setPref('night', on === null ? null : on ? 'on' : 'off');
   applyTheme(current?.id || DEFAULT_THEME, { persist: false });
 }
 
@@ -381,9 +380,7 @@ export function setClassicLook(on) {
 export function initTheme() {
   // With no choice saved, night follows the system as it changes
   darkQuery()?.addEventListener?.('change', () => {
-    let saved = null;
-    try { saved = localStorage.getItem(NIGHT_KEY); } catch (e) { /* ignore */ }
-    if (!saved && current) applyTheme(current.id, { persist: false });
+    if (!getPref('night') && current) applyTheme(current.id, { persist: false });
   });
   if (!THEMES_ENABLED) return applyTheme(DEFAULT_THEME, { persist: false });
   const param = new URLSearchParams(location.search).get('theme');
