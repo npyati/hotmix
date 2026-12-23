@@ -18,6 +18,7 @@
  * was set, and would then report the wrong width. Keep its numbers in step
  * with these.
  */
+import { getPref, setPref } from '../prefs.js';
 
 export const TABS_BELOW = 900;
 export const PLAYER_BELOW = 600;
@@ -39,7 +40,6 @@ export function layoutFor(width) {
 
 const PANES = ['text', 'panel', 'scope'];
 export const MODES = ['play', 'shape', 'write'];
-const MODE_KEY = 'hotmix.phoneMode';
 
 /**
  * @param {{
@@ -71,7 +71,7 @@ export function initLayout({ starters = [], onStop } = {}) {
   function showMode(mode) {
     if (!MODES.includes(mode)) mode = 'play';
     root.dataset.mode = mode;
-    try { localStorage.setItem(MODE_KEY, mode); } catch { /* private mode */ }
+    setPref('phoneMode', mode);
     for (const button of modeBar?.querySelectorAll('button[data-mode]') ?? []) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
@@ -165,9 +165,7 @@ export function initLayout({ starters = [], onStop } = {}) {
   viewport?.addEventListener('scroll', followKeyboard);
 
   showPane(root.dataset.pane || 'text');
-  let savedMode = null;
-  try { savedMode = localStorage.getItem(MODE_KEY); } catch { /* private mode */ }
-  showMode(savedMode || 'play');
+  showMode(getPref('phoneMode'));
   apply();
   followKeyboard();
   window.addEventListener('resize', apply);

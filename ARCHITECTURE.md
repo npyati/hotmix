@@ -185,6 +185,8 @@ heard; the native engine will run the same synth with no nodes at all.
 | `sequencer.js`, `track-list.js`, `song-map.js` | The loop sequencer under the panes: play and stop, try and write, the tracks and the song map. |
 | `section-colors.js` | A colour for every section, from `color` or picked automatically. |
 | `themes.js`, `theme.js` | Design tokens: Ruled, the one look, by day or night. |
+| `spread.js` | Spread: the document's top-level blocks (`topBlocks`) in columns by type (variables, sound, motion, filters, effects, sections, sorted by the schemas' roles), in place of the panes. Read-only; a click goes to the block. |
+| `preferences.js` | The Preferences dialog, drawn from `preferenceSections()`, a plain description of every setting in `src/prefs.js`. |
 | `claude-panel.js` | The Claude chat panel (see below). |
 | `controller-view.js`, `controller-bind.js` | The controller drawing: any controller in `src/controllers/` drawn as lines, parts bound in the document in their section's colour, a click opens a picker that writes `cc`, `pad`, `note` or master `bend` into the text; moving a part lights it and teaches a knob its real cc. The text edits are pure functions in `controller-bind.js`. |
 
@@ -207,10 +209,12 @@ is in `src/controllers/README.md`.
 | `first-light.js` | The First Light starters: a multi-track loop and its full song. |
 | `track-instruments.js` | The sounds a track can choose, and new instrument definitions. |
 | `instruments.js` | The named-instrument library in localStorage. Unnamed work about to be replaced is kept there as "untitled, <date>". |
+| `prefs.js` | Every personal setting (night, engine, phone mode, editor text, layout, keyboard octave, autosave, MIDI inputs and learned pads) as one versioned object under `hotmix.prefs`. The first load moves the old one-key-per-setting storage in. Preferences never go in the document; moving them to an account means swapping the storage. |
+| `instrument-file.js` | `.mix` files: the document as plain text, named after the instrument. |
 | `share.js` | Share links: the document, deflate-compressed and base64url-encoded, in `#doc=`. Older uncompressed links still open. |
 
 The working document autosaves to localStorage (`hotmix.doc`) on every
-parse.
+parse, unless autosave is off in Preferences.
 
 ## The Claude panel
 

@@ -6,16 +6,17 @@
  * Also kept here: pads learned for a device that isn't drawn (see
  * src/midi-pads.js), by device name.
  */
-const OFF_KEY = 'hotmix.midi.off';
-const PADS_KEY = 'hotmix.midi.pads';
+import { getPref, setPref } from './prefs.js';
 
-const store = () => (typeof localStorage !== 'undefined' ? localStorage : null);
+// Kept in the preferences (src/prefs.js); `storage` stands in for them in tests
+const OFF_KEY = 'midiOff';
+const PADS_KEY = 'midiPads';
 
-function read(key, fallback, storage = store()) {
-  try { return JSON.parse(storage?.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
+function read(key, fallback, storage) {
+  return getPref(key, ...(storage ? [storage] : [])) ?? fallback;
 }
-function write(key, value, storage = store()) {
-  try { storage?.setItem(key, JSON.stringify(value)); } catch { /* best effort */ }
+function write(key, value, storage) {
+  setPref(key, value, ...(storage ? [storage] : []));
 }
 
 /** Names of the inputs turned off */

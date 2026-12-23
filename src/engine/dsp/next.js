@@ -8,7 +8,8 @@
  * is missing, the classic processors are used, so sound never waits on it.
  */
 
-const STORAGE_KEY = 'hotmix.engine';
+import { getPref, setPref } from '../../prefs.js';
+
 // 'synth' (the default since Dec 20) is the new engine with its notes played
 // by the Rust synth in one node (../synth-host.js) instead of a graph of
 // nodes per note; 'new' (?engine=new) keeps the graph, for comparison
@@ -31,10 +32,8 @@ function readChoice() {
   try {
     const fromUrl = new URLSearchParams(globalThis.location?.search || '').get('engine');
     if (ENGINES.includes(fromUrl)) return fromUrl;
-    const saved = globalThis.localStorage?.getItem(STORAGE_KEY);
-    // 'new' was saved only by switching back from classic, when it was the
-    // default: it now means the default, the synth
-    if (saved === 'new') return DEFAULT_ENGINE;
+    // (a 'new' saved before Dec 20 meant the default; src/prefs.js drops it)
+    const saved = getPref('engine');
     if (ENGINES.includes(saved)) return saved;
   } catch (e) { /* no storage: the default */ }
   return DEFAULT_ENGINE;
@@ -49,7 +48,7 @@ export function chosenEngine() {
 export function chooseEngine(name) {
   if (!ENGINES.includes(name) || name === state.chosen) return;
   state.chosen = name;
-  try { globalThis.localStorage?.setItem(STORAGE_KEY, name); } catch (e) { /* fine */ }
+  setPref('engine', name);
   for (const listener of state.listeners) listener(name);
 }
 

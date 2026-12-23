@@ -1,11 +1,11 @@
 /**
  * Editor appearance (font size / line spacing) behind a reconfigurable
- * compartment, persisted to localStorage.
+ * compartment, kept in the preferences (src/prefs.js).
  */
 import { Compartment } from '@codemirror/state';
+import { getPref, setPref } from '../prefs.js';
 import { EditorView } from '@codemirror/view';
 
-const STORAGE_KEY = 'hotmix.appearance';
 const compartment = new Compartment();
 
 const state = {
@@ -14,21 +14,13 @@ const state = {
 };
 
 function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (Number.isFinite(saved.fontSize)) state.fontSize = saved.fontSize;
-    if (Number.isFinite(saved.lineHeight)) state.lineHeight = saved.lineHeight;
-  } catch (e) {
-    // Corrupt appearance settings — use defaults
-  }
+  const saved = getPref('editor');
+  if (Number.isFinite(saved.fontSize)) state.fontSize = saved.fontSize;
+  if (Number.isFinite(saved.lineHeight)) state.lineHeight = saved.lineHeight;
 }
 
 function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    // Best-effort
-  }
+  setPref('editor', { fontSize: state.fontSize, lineHeight: state.lineHeight });
 }
 
 function themeFor({ fontSize, lineHeight }) {

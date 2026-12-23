@@ -52,9 +52,12 @@ import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
 import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
-import { inputsOff, setInputOn, learnedPads } from './midi-inputs.js';
+import { inputsOff, setInputOn, learnedPads, saveLearnedPads } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
 import { matchController } from './controllers/index.js';
+import { getPref, setPref, updatePref } from './prefs.js';
+import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
+import { setupSpread, toggleSpread } from './ui/spread.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -101,6 +104,8 @@ const DOC_STORAGE_KEY = 'hotmix.doc';
 // Autosave is best-effort; the text itself is the source of truth, so a
 // restored document with errors is shown with inline markers, never discarded
 function autosaveDocument(text) {
+  // Autosave off (Preferences): this browser keeps nothing of the document
+  if (!getPref('autosave')) return;
   try {
     localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify({
       version: 1,
@@ -788,7 +793,10 @@ function bindMIDIInputs(midiAccess) {
   if (!names.length) midiActivity = '';
   renderMIDIStatus();
   controllerDevices(names, off);
+  connectedMIDI = names;
+  refreshPreferences();
 }
+let connectedMIDI = []; // input names connected now, for Preferences
 
 function midiLabel(names, off) {
   const on = names.filter(n => !off.has(n));
@@ -982,7 +990,7 @@ const keyToNote = {
 // Octave shift for the computer keyboard (and the phone's one octave):
 // - and = (or the ‹ › on the strip) move every key by an octave. Notes
 // already held keep their pitch; their key-up still releases them.
-let octaveShift = 0;
+let octaveShift = stepOctave(Number(getPref('octave')) || 0, 0);
 function noteForKey(key) {
   return shiftedNote(keyToNote[key], octaveShift);
 }
@@ -990,6 +998,7 @@ function shiftOctave(delta) {
   const next = stepOctave(octaveShift, delta);
   if (next === octaveShift) return false;
   octaveShift = next;
+  setPref('octave', next);
   showOctave();
   markDefinedKeys();
   return true;
@@ -1330,7 +1339,7 @@ function stopRecording(format = 'compressed') {
 // ============================================================================
 // INSTRUMENT LIBRARY (fast save and switch) + STARTERS
 // ============================================================================
-// "Save Instrument" (Mod-s) stores the document under a name; "Open
+// "Save Instrument" stores the document under a name; "Open
 // Instrument: <name>" switches. Switching away saves the current named
 // instrument first, so flipping between instruments never loses edits.
 
@@ -1339,6 +1348,8 @@ let paletteCommands = null; // the palette's live list; instrument entries are r
 
 // A file opened from disk shows its name until it is saved under one
 let fileName = null;
+// The text last saved to or opened from a file: no unsaved dot while it's unchanged
+let fileText = null;
 
 function showInstrumentName() {
   const name = library.current() || fileName;
@@ -1354,7 +1365,7 @@ function refreshStatus() {
   const dirty = name && library.has(name)
     ? library.get(name) !== text
     : text.trim() !== '' && !replaceableTexts().includes(text);
-  setInstrumentStatus(name || fileName, dirty);
+  setInstrumentStatus(name || fileName, dirty && text !== fileText);
 }
 
 let statusTimer = null;
@@ -1584,8 +1595,10 @@ function refreshInstrumentCommands() {
 function saveToFile(view) {
   const name = library.current() || fileName;
   const file = fileNameFor(name);
-  downloadBlob(new Blob([view.state.doc.toString()], { type: 'text/plain' }), file);
-  flashStatus(`downloaded ${file}`);
+  fileText = view.state.doc.toString();
+  downloadBlob(new Blob([fileText], { type: 'text/plain' }), file);
+  flashStatus(`saved ${file}`);
+  refreshStatus();
   return true;
 }
 
@@ -1598,13 +1611,39 @@ async function openFile(file) {
   }
   switchTo(editorView, null, result.text, { opened: `"${file.name}"` });
   fileName = nameFromFileName(file.name);
+  fileText = result.text;
   showInstrumentName();
+}
+
+// Cmd/Ctrl-S saves to a .mix file and Cmd/Ctrl-O opens one, wherever the
+// focus is (the browser's own save and open would take the page)
+function wireFileKeys() {
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key !== 's' && key !== 'o') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (key === 's') { if (editorView) saveToFile(editorView); }
+    else chooseFile();
+  }, true);
+}
+
+// Put the cursor at the start of a line (0-based) and show it
+function goToDocumentLine(index) {
+  if (!editorView) return;
+  const doc = editorView.state.doc;
+  const line = doc.line(Math.min(doc.lines, Math.max(1, index + 1)));
+  editorView.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
+  editorView.focus();
 }
 
 function chooseFile() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.hidden = true;
   input.addEventListener('change', () => openFile(input.files?.[0]));
   input.click();
 }
@@ -1647,7 +1686,7 @@ function libraryCommands() {
   return [
     {
       name: 'Save Instrument',
-      description: 'Save this document to your instrument library (Cmd/Ctrl-S)',
+      description: 'Save this document to your instrument library in this browser',
       run: (view) => saveInstrument(view),
     },
     {
@@ -1657,12 +1696,12 @@ function libraryCommands() {
     },
     {
       name: 'Save to File',
-      description: `Download this instrument as a ${MIX_FILE_EXTENSION} file (plain text)`,
+      description: `Download this instrument as a ${MIX_FILE_EXTENSION} file, plain text (Cmd/Ctrl-S)`,
       run: (view) => saveToFile(view),
     },
     {
       name: 'Open File…',
-      description: `Open a ${MIX_FILE_EXTENSION} file (or drop one on the page; drop a sound file to add it as a sample)`,
+      description: `Open a ${MIX_FILE_EXTENSION} or .txt file (Cmd/Ctrl-O; or drop one on the page; drop a sound file to add it as a sample)`,
       run: () => chooseFile(),
     },
     ...PRESETS.map(preset => ({
@@ -1674,14 +1713,44 @@ function libraryCommands() {
 }
 
 // ============================================================================
+// PREFERENCES (src/prefs.js holds them; src/ui/preferences.js shows them)
+// ============================================================================
+
+// A choice made in the Preferences dialog, applied where it lives
+function choosePreference(id, value) {
+  if (id === 'night') setNight(value === null ? null : value === 'on');
+  else if (id === 'engine') chooseEngine(value);
+  else if (id === 'topbar') { layout.topbar = value; applyLayout(); }
+  else if (id === 'sheet') { layout.sheet = value; applyLayout(); }
+  else if (id === 'fontSize' && editorView) changeFontSize(editorView, value);
+  else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
+  else if (id === 'octave') shiftOctave(value);
+  else if (id === 'autosave') setAutosave(value);
+  else if (id.startsWith('midi:')) setMIDIInputOn(id.slice(5), value);
+  else if (id.startsWith('pads:')) saveLearnedPads(id.slice(5), []);
+  else if (id.startsWith('learned:')) {
+    updatePref('controllerLearned', (all) => { const next = { ...all }; delete next[id.slice(8)]; return next; });
+    refreshController();
+  }
+}
+
+// Autosave off forgets the document this browser kept; back on keeps it again
+function setAutosave(on) {
+  setPref('autosave', !!on);
+  if (on) autosaveDocument(getDocumentText());
+  else {
+    try { localStorage.removeItem(DOC_STORAGE_KEY); } catch (e) { /* nothing kept */ }
+  }
+}
+
+// ============================================================================
 // LAYOUT PREFERENCES (top bar on/off, open sheet vs ruled panes)
 // ============================================================================
 
-const LAYOUT_KEY = 'hotmix.layout';
 const layout = { topbar: true, sheet: 'open' };
 
 function loadLayout() {
-  try { Object.assign(layout, JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}')); } catch (e) { /* defaults */ }
+  Object.assign(layout, getPref('layout'));
   applyLayout();
 }
 
@@ -1689,7 +1758,7 @@ function applyLayout() {
   const root = document.documentElement;
   root.dataset.topbar = layout.topbar ? 'on' : 'off';
   root.dataset.sheet = layout.sheet === 'ruled' ? 'ruled' : 'open';
-  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) { /* best-effort */ }
+  setPref('layout', { ...layout });
   // Canvas sizes follow their boxes
   window.dispatchEvent(new Event('resize'));
 }
@@ -1736,6 +1805,10 @@ function wireTopBar() {
     help: () => toggleHelp(),
     claude: () => document.getElementById('claude-fab')?.click(),
     night: () => setNight(!nightOn()),
+    prefs: () => togglePreferences(),
+    spread: () => toggleSpread(),
+    open: () => chooseFile(),
+    save: () => editorView && saveToFile(editorView),
   };
   // The button names where it takes you: "night" by day, "day" by night
   const nightButton = document.querySelector('.topbar-links [data-action="night"]');
@@ -1767,6 +1840,16 @@ function createAppEditor(initialDoc) {
       name: 'Night',
       description: 'Switch between day and night (light ink on dark paper)',
       run: () => setNight(!nightOn()),
+    },
+    {
+      name: 'Spread',
+      description: 'The whole document in columns by type, to see what everything is (Cmd/Ctrl-\\; Esc closes)',
+      run: () => toggleSpread(),
+    },
+    {
+      name: 'Preferences',
+      description: 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs, autosave, text size',
+      run: () => togglePreferences(),
     },
     {
       name: 'Help',
@@ -1870,7 +1953,6 @@ function createAppEditor(initialDoc) {
       { key: 'Mod-k', run: focusVirtualKeyboard },
       { key: 'Shift-Alt-f', run: formatDocumentCommand, preventDefault: true },
       { key: 'F12', run: goToDefinitionCommand },
-      { key: 'Mod-s', run: (view) => saveInstrument(view), preventDefault: true },
       { key: 'Mod-=', run: (view) => { changeFontSize(view, 1); return true; } },
       { key: 'Mod--', run: (view) => { changeFontSize(view, -1); return true; } },
       { key: 'Mod-]', run: (view) => { changeLineHeight(view, 0.1); return true; } },
@@ -1924,6 +2006,13 @@ document.addEventListener('DOMContentLoaded', () => {
       getColors: () => currentSectionColors,
       setInputOn: setMIDIInputOn,
     });
+    setupPreferences({ choose: choosePreference, devices: () => connectedMIDI });
+    setupSpread({
+      getText: getDocumentText,
+      goToLine: goToDocumentLine,
+      focus: () => editorView?.focus(),
+    });
+    wireFileKeys();
 
     // First parse + panel + audio configuration
     syncUIFromText();

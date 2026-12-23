@@ -27,8 +27,9 @@
   <link rel="stylesheet" href="ruled.css">
   <!-- The window-size layout, set before the first paint (see src/ui/layout.js) -->
   <script>document.documentElement.dataset.layout = innerWidth < 600 ? 'player' : innerWidth < 900 ? 'tabs' : 'wide';</script>
-  <script>try { const n = new URLSearchParams(location.search).get('night'), s = localStorage.getItem('hotmix.night'); if (n !== null ? n !== '0' : s ? s === 'on' : matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.night = ''; document.querySelector('meta[name="theme-color"]').content = '#161513'; } } catch {}</script>
-  <script>try { document.documentElement.dataset.mode = localStorage.getItem('hotmix.phoneMode') || 'play'; } catch { document.documentElement.dataset.mode = 'play'; }</script>
+  <!-- Preferences are one object under hotmix.prefs (src/prefs.js); the old keys are read until it has moved them there -->
+  <script>try { const p = JSON.parse(localStorage.getItem('hotmix.prefs') || 'null'), n = new URLSearchParams(location.search).get('night'), s = p ? p.night : localStorage.getItem('hotmix.night'); if (n !== null ? n !== '0' : s ? s === 'on' : matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.night = ''; document.querySelector('meta[name="theme-color"]').content = '#161513'; } } catch {}</script>
+  <script>try { const p = JSON.parse(localStorage.getItem('hotmix.prefs') || 'null'); document.documentElement.dataset.mode = (p ? p.phoneMode : localStorage.getItem('hotmix.phoneMode')) || 'play'; } catch { document.documentElement.dataset.mode = 'play'; }</script>
 </head>
 <body>
   <header class="topbar">
@@ -41,11 +42,16 @@
     <!-- Phone: the links fold behind this (src/ui/layout.js) -->
     <button type="button" id="topbar-more" class="topbar-more" aria-expanded="false" aria-label="More" hidden>···</button>
     <nav class="topbar-links" aria-label="HOT MIX">
+      <button data-action="open" title="Open a .mix file (Cmd/Ctrl-O), or drop one on the page">open</button>
+      <button data-action="save" title="Save this instrument as a .mix file (Cmd/Ctrl-S)">save</button>
+      <!-- "publish" goes here, beside save, once there's a community to publish to -->
+      <button data-action="spread" aria-pressed="false" title="The whole document in columns by type (Cmd/Ctrl-\, Esc closes)">spread</button>
       <button data-action="loop" title="Add a loop to this instrument">+ loop</button>
       <button data-action="share" title="Copy a link that opens this exact instrument">share</button>
       <button data-action="starters" title="Open a starter instrument">starters</button>
       <button data-action="commands" title="Everything HOT MIX can do (Cmd/Ctrl-P, or / on an empty line)">commands</button>
       <a href="./docs/" target="_blank" rel="noopener" title="Guide and reference, in a new tab">docs</a>
+      <button data-action="prefs" title="Your own settings: night, engine, MIDI inputs, keyboard octave, autosave">prefs</button>
       <button data-action="night" class="night-toggle" title="Switch between day and night">night</button>
       <button data-action="help" title="About HOT MIX, help and shortcuts">help</button>
       <button data-action="claude" title="Chat with Claude about this instrument">claude</button>
