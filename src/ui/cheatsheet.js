@@ -28,6 +28,8 @@ const GENERAL = [
   ['    modulation pressure', 'aftertouch: how hard a held key is pressed down (0 to 1)'],
   ['variable cutoff = 800\n  modulation sweep', 'a modulated variable moves everything that uses it'],
   ['oscillator lead\n  filter tone', 'its own filter (a lowpass, highpass, bandpass or notch by name), one per note'],
+  ['oscillator\n  lowpass 800', 'the short form: a component without a name is given one (shown faintly); written under an oscillator or master, a filter or effect is used there, its main setting on the same line'],
+  ['master\n  delay 1/8\n  reverb', 'a delay or reverb under master is one of its effects, in order; on the header a fraction is a length in bars'],
   ['bandpass voice\n  low 300\n  high 3000', 'a bandpass or notch by its edges; or frequency (its centre) and width in octaves, which a modulation on frequency sweeps whole'],
   ['oscillator lead\n  release 2000', "attack, decay, sustain and release are master's unless set here"],
   ['sample bell\n  file bell.wav #3f9a2c1e\n  root c4\n  repeat on', 'a sound file as an instrument: drop the file on the page to add it; c4 (its root) plays it as recorded, other keys faster or slower; kept in this browser, not in links'],
@@ -65,7 +67,7 @@ export const LOOPS = [
 // One way of writing keys throughout (Cmd on a Mac, Ctrl elsewhere)
 export const KEYS = [
   ['Z X C … P', 'notes, chromatic from C3 on Z (click the keyboard strip first)'],
-  ['1 2 3 … 0', 'more notes, or chords where a key section gives them one (1-8 in the starting document); with master key set, 1-8 play the key\'s chords'],
+  ['1 2 3 … 0', 'more notes, or chords where a key section gives them one (1-8 in the Full tour starter); with master key set, 1-8 play the key\'s chords'],
   ['- =', 'on the keyboard: every key down or up an octave (or ‹ › on the strip)'],
   ['Esc', 'from the keyboard back to the text; closes a dialog'],
   ['/', 'command palette, on an empty line'],
@@ -137,6 +139,7 @@ function buildContent() {
 // The Basics of the markdown reference: each block is a whole document
 // that parses clean, so an instrument written in its style plays as written
 const BASICS = [
+  ['variable brightness = 2400 [300, 9000]\n\noscillator\n  wave sawtooth\n  lowpass brightness\n    resonance 4\n\nmaster\n  delay 1/8\n  reverb 2s', 'the short form: a component without a name is given one from the name pool; written under an oscillator or master, a filter or effect is defined and used there in one go, with its main setting (or a variable) on the header line. The same as lowpass tone at the margin with filter tone under the oscillator'],
   ['variable level = 50', 'reusable value'],
   ['variable cutoff = 2000 [200, 8000]', 'variable with a range (slider + CC target)'],
   ['variable pattern = up [up, updown, down]\n\nplay\n  mode arp\n  direction pattern\n\npad 1\n  cycles pattern\n\npad 2\n  sets pattern down', "a variable of choices (words, or three or more numbers); a setting that takes words can use it. A pad, key or button that cycles it steps to the next choice on each tap, wrapping round; one that sets it gives one value that stays. Both rewrite the variable's line"],
@@ -172,6 +175,12 @@ const BASICS = [
   ['oscillator lead\n  part chord\n\noscillator low\n  part bass\n\nbass\n  mode root', 'part picks which part an oscillator sounds in: chord, bass or both (written plays before)'],
   ['# a comment on its own line\noscillator lead\n  volume 50   # or after a value', 'comments are ignored by the parser'],
 ];
+
+// The setting each component's header line can carry (the short form)
+function mainSettings() {
+  return Object.entries(COMPONENT_SCHEMAS).filter(([, s]) => s.main)
+    .map(([type, s]) => `\`${type} <${s.main}>\``).join(', ');
+}
 
 // Sections that use a component by name (master's filter, effect,
 // compressor): component type -> [{ section, attribute }]
@@ -286,6 +295,7 @@ export function syntaxMarkdown() {
     '',
     '- `master` `filter` / `compressor` / `effect` attributes take a component NAME (e.g. `effect echo`); `filter` and `effect` take several, heard in order, on one line (`effect grit echo room`) or one line each; a filter or effect nothing names does nothing.',
     '- An oscillator\'s own `filter <name>` gives each of its notes a copy of that filter.',
+    `- The short form: a component header without a name (\`oscillator\`, \`lowpass 800\`) is given one from the name pool. Indented under an oscillator or \`master\` without a name, a filter or effect is defined and used there: it goes into the first of its setting lines that takes it (an oscillator's \`filter\`, then \`effect\`; master's \`filter\` or \`effect\`). Its main setting can follow the type on the header line (${mainSettings()}); a fraction there is a length in bars (\`delay 1/8\`). A component with a name of its own means what it always did.`,
     '- Elements inherit unless set expressly: an oscillator without `attack`, `decay`, `sustain` or `release` uses master\'s.',
     '- Every number can carry `    modulation <source>` (4-space indent), optionally scaled: `modulation vibrato * 0.5`, or by a variable: `modulation vibrato * wobble`. Each attribute above says how its depth reads and whether it moves while sounding or is read as each note starts.',
     `- Sources: an lfo, envelope or noise by name, or built in: ${Object.entries(BUILT_IN_SOURCES).map(([k, v]) => `\`${k}\` (${v})`).join(', ')}. Built-in sources count as depth 100.`,

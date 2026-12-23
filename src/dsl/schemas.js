@@ -299,6 +299,7 @@ const COMPONENT_SCHEMAS = {
 
   lfo: {
     role: ComponentRole.MODULATOR,
+    main: 'rate', // the setting a header can carry: `lfo <value>`
     description: 'Low frequency oscillator for modulation',
     attributes: {
       rate: {
@@ -340,6 +341,7 @@ const COMPONENT_SCHEMAS = {
 
   noise: {
     role: ComponentRole.MODULATOR,
+    main: 'rate', // the setting a header can carry: `noise <value>`
     description: 'Random noise modulation for organic drift',
     attributes: {
       rate: {
@@ -373,6 +375,7 @@ const COMPONENT_SCHEMAS = {
 
   delay: {
     role: ComponentRole.PROCESSOR,
+    main: 'time', // the setting a header can carry: `delay <value>`
     description: 'Echo/delay effect',
     // Inside a note or key section it sits after the note's envelope and
     // the note lasts until its echoes have died away
@@ -417,6 +420,7 @@ const COMPONENT_SCHEMAS = {
 
   reverb: {
     role: ComponentRole.PROCESSOR,
+    main: 'decay', // the setting a header can carry: `reverb <value>`
     description: 'Reverberation (generated impulse response)',
     ringsOut: true,
     attributes: {
@@ -447,6 +451,7 @@ const COMPONENT_SCHEMAS = {
 
   distortion: {
     role: ComponentRole.PROCESSOR,
+    main: 'amount', // the setting a header can carry: `distortion <value>`
     description: 'Waveshaping distortion',
     attributes: {
       amount: {
@@ -478,6 +483,7 @@ const COMPONENT_SCHEMAS = {
 
   pan: {
     role: ComponentRole.PROCESSOR,
+    main: 'position', // the setting a header can carry: `pan <value>`
     description: 'Stereo position',
     attributes: {
       position: {
@@ -564,6 +570,7 @@ const COMPONENT_SCHEMAS = {
 
   lowpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `lowpass <value>`
     description: 'Low-pass filter',
     attributes: {
       frequency: {
@@ -594,6 +601,7 @@ const COMPONENT_SCHEMAS = {
 
   highpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `highpass <value>`
     description: 'High-pass filter',
     attributes: {
       frequency: {
@@ -624,6 +632,7 @@ const COMPONENT_SCHEMAS = {
 
   bandpass: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `bandpass <value>`
     description: 'Band-pass filter',
     attributes: {
       frequency: {
@@ -692,6 +701,7 @@ const COMPONENT_SCHEMAS = {
 
   notch: {
     role: ComponentRole.PROCESSOR,
+    main: 'frequency', // the setting a header can carry: `notch <value>`
     description: 'Notch filter (band-stop)',
     attributes: {
       frequency: {
@@ -760,6 +770,7 @@ const COMPONENT_SCHEMAS = {
 
   compressor: {
     role: ComponentRole.PROCESSOR,
+    main: 'threshold', // the setting a header can carry: `compressor <value>`
     description: 'Dynamic range compressor',
     attributes: {
       threshold: {

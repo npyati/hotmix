@@ -37,9 +37,49 @@ master
   </ul>
 
   <h2 id="components-and-sections">Components and sections</h2>
-  <p><strong>Components</strong> make or shape sound: <code>oscillator</code>, <code>lfo</code>, <code>envelope</code>, <code>noise</code>, the filters and the effects. You name each one, and each name is used once in the document.</p>
+  <p><strong>Components</strong> make or shape sound: <code>oscillator</code>, <code>lfo</code>, <code>envelope</code>, <code>noise</code>, the filters and the effects. You name each one, and each name is used once in the document, or leave the name out and HOT MIX gives it one (<a href="#short-form">the short form</a>).</p>
   <p><strong>Sections</strong> set up how the instrument plays. <code>master</code>, <code>play</code>, <code>bass</code> and <code>display</code> appear once (<code>play</code> can also have <a href="./arpeggios.html#named-plays">named copies</a>). <code>key</code>, <code>note</code>, <code>pad</code> and <code>cc</code> are named after the key, note, pad or knob they set up. <code>instrument</code> defines a sound for a loop's track.</p>
   <p>Names are one word of letters, digits and <code>_</code>, and don't start with a digit.</p>
+
+  <h2 id="short-form">The short form</h2>
+  <p>A component can go without a name. HOT MIX gives it one from its list of names and shows it faintly at the end of the line; write a name of your own when you want to choose it. Written under what it applies to, a filter or effect is made and used in one go: <code>lowpass 800</code> under an oscillator is that oscillator's filter, and <code>delay</code> or <code>reverb</code> under <code>master</code> is one of master's effects. The main setting can go on the same line, where the name would be: <code>lowpass 800</code> is its <code>frequency</code>, <code>delay 1/8</code> its <code>time</code>. On that line a fraction is a length in bars, so <code>delay 1/8</code> echoes on every eighth note.</p>
+
+  <pre class="hotmix">
+variable brightness = 2400 [300, 9000]
+
+oscillator
+  wave sawtooth
+  lowpass brightness
+    resonance 4
+
+master
+  delay 1/8
+  reverb
+</pre>
+
+  <p>This is the same instrument written in full. Both forms can be mixed in one document, and Format Document leaves each as it is.</p>
+
+  <pre class="hotmix">
+variable brightness = 2400 [300, 9000]
+
+oscillator lead
+  wave sawtooth
+  filter tone
+
+lowpass tone
+  frequency brightness
+  resonance 4
+
+delay echo
+  time 1/8 bar
+
+reverb room
+
+master
+  effect echo room
+</pre>
+
+  <p>The main setting of each component: <code>lowpass</code>, <code>highpass</code>, <code>bandpass</code> and <code>notch</code> take <code>frequency</code>; <code>delay</code> <code>time</code>; <code>reverb</code> <code>decay</code>; <code>distortion</code> <code>amount</code>; <code>pan</code> <code>position</code>; <code>compressor</code> <code>threshold</code>; <code>lfo</code> and <code>noise</code> <code>rate</code>. A name of a variable works there too, as <code>brightness</code> does above. A component with a name of its own keeps the long form: <code>lowpass tone</code> under <code>master</code> makes a filter that <code>filter tone</code> then uses.</p>
 
   <h2 id="values">Values</h2>
   <p>A bare number is in the attribute's own unit: <code>attack 100</code> is 100 milliseconds. Each attribute's unit and range are listed in <a href="./reference.html">the reference</a>. A number can also carry a unit: <code>ms</code> or <code>s</code> for times, <code>hz</code>, <code>khz</code> or <code>k</code> for frequencies, <code>st</code> (semitones) or <code>cents</code> for pitch, <code>%</code> and <code>db</code>. So <code>attack 1.5s</code>, <code>frequency 2k</code> and <code>pitch 7st</code> all work. Where a frequency goes, a note name does too: <code>frequency c5</code> is 523.25 Hz. A number can also be a <a href="./variables.html">variable</a> or a sum such as <code>cutoff * 2</code>.</p>

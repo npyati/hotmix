@@ -2111,6 +2111,14 @@ body {
   text-decoration-style: solid;
   text-decoration-color: var(--ink, var(--accent));
 }
+/* The short form (src/editor/auto-names.js): the name the parser gave a
+   component written without one, faint at the end of its header line */
+#parameters .cm-auto-name {
+  color: var(--text-faint);
+  margin-left: 1ch;
+  user-select: none;
+  pointer-events: none;
+}
 #parameters .cm-flash-line { animation: cm-flash 1.4s ease-out; }
 @keyframes cm-flash {
   0%, 25% { background-color: color-mix(in srgb, var(--spray-yellow) 55%, transparent); }

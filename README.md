@@ -30,7 +30,7 @@ changes with it: the text is always the instrument.
   The letter rows are notes, chromatic from C3 on Z. Esc goes back to the
   text.
 - A `key` section turns a key into a chord key: hold it and play roots with
-  the other hand. The starting document puts chords on 1 to 8. Hold two
+  the other hand. The Full tour starter puts chords on 1 to 8. Hold two
   chord keys for one chord (minor and dominant7 make minor7). A chord stays
   for as long as its note sounds, even after you lift the chord key;
   pressing another chord key changes it, keeping the shared tones and bass.
