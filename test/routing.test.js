@@ -9,7 +9,9 @@ import {
 import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
 import { AudioEngine } from '../src/engine/engine.js';
-import { MAX_FEEDBACK, oscillatorRouting, routingSignature, softLimitCurve } from '../src/engine/routing.js';
+import {
+  MAX_FEEDBACK, FOLLOW_HZ, oscillatorRouting, routingSignature, softLimitCurve, gateOpening,
+} from '../src/engine/routing.js';
 import { fakeContext, manualTransport } from './helpers/fake-audio.js';
 
 initializeChordValues();
@@ -201,7 +203,7 @@ describe('mix: a named point things go into', () => {
 });
 
 describe('feedback: a mix back into itself or something upstream', () => {
-  it('feedback 30: out -> amount -> one block of delay -> soft limit -> its own input', () => {
+  it('feedback 30: out -> amount -> gate -> one block of delay -> soft limit -> its own input', () => {
     const { engine, result, ctx } = setup(['mix loop', '  feedback 30', 'oscillator a', '  into loop']);
     expect(clean(result)).toEqual({ errors: [], warnings: [] });
     const [delay] = ctx.nodesOf('delay');
@@ -210,8 +212,15 @@ describe('feedback: a mix back into itself or something upstream', () => {
     expect(limit.curve.every(v => Math.abs(v) <= 1)).toBe(true);
     const input = engine._routeIns.get('mix:loop');
     // the loop closes on the mix's own inner node
-    expect(reaches(limit, input.connections[0])).toBe(true);
-    const amount = ctx.nodesOf('gain').find(g => g.connections.includes(delay));
+    const mixInput = input.connections[0];
+    const inner = mixInput.connections[0];
+    expect(limit.connections).toEqual([inner]);
+    // (the return goes to inner, past the input the gate listens to)
+    expect(reaches(limit, mixInput)).toBe(false);
+    const gate = ctx.nodesOf('gain').find(g => g.connections.includes(delay));
+    expect(gate.gain.value).toBe(0); // shut until the input sounds
+    expect(reaches(mixInput, gate.gain)).toBe(true);
+    const amount = ctx.nodesOf('gain').find(g => g.connections.includes(gate));
     expect(amount.gain.value).toBeCloseTo(0.3, 6);
   });
 
@@ -233,12 +242,71 @@ describe('feedback: a mix back into itself or something upstream', () => {
     expect(Math.max(...curve.map(Math.abs))).toBeLessThan(1);
   });
 
+  // The loop as routing.js builds it, rendered sample by sample at 48 kHz:
+  // a sawtooth into mix pre for 1 s, pre's distortion at 100 (tanh x 40),
+  // into post, feedback pre 95 through one 128-sample block and the soft
+  // limit; the gate follows pre's input through a lowpass at FOLLOW_HZ
+  function renderLoop({ gated }) {
+    const rate = 48000;
+    const n = rate * 4;
+    const block = 128;
+    const amount = MAX_FEEDBACK;
+    // RBJ lowpass (Q 0.707) for the follower
+    const w = 2 * Math.PI * FOLLOW_HZ / rate;
+    const alpha = Math.sin(w) / (2 * Math.SQRT1_2);
+    const a0 = 1 + alpha;
+    const b0 = (1 - Math.cos(w)) / 2 / a0;
+    const b1 = (1 - Math.cos(w)) / a0;
+    const a1 = -2 * Math.cos(w) / a0;
+    const a2 = (1 - alpha) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    const ring = new Float32Array(block);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      const input = t < 1 ? 0.4 * (((t * 130.8) % 1) * 2 - 1) : 0;
+      const sq = Math.min(1, input * input);
+      const ms = b0 * sq + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = sq; y2 = y1; y1 = ms;
+      const gate = gated ? gateOpening(ms) : 1;
+      const returned = Math.tanh(ring[i % block]);
+      const pre = Math.tanh(40 * (input + returned));
+      out[i] = pre;
+      ring[i % block] = pre * amount * gate;
+    }
+    return out;
+  }
+  const peakDb = (data, from, to) => {
+    let peak = 0;
+    for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(data[i]));
+    return 20 * Math.log10(peak || 1e-12);
+  };
+
+  it('a loop that would sustain itself (distortion 100, feedback 95) dies away once the sound stops', () => {
+    const rate = 48000;
+    const ungated = renderLoop({ gated: false });
+    // without the gate it rings on for ever
+    expect(peakDb(ungated, rate * 3, rate * 4)).toBeGreaterThan(-6);
+    const gated = renderLoop({ gated: true });
+    // while the note sounds, the loop is fully there
+    expect(peakDb(gated, rate * 0.5, rate * 0.9)).toBeGreaterThan(-6);
+    // within half a second of the note ending, below -60 dB, and it stays there
+    expect(peakDb(gated, rate * 1.5, rate * 4)).toBeLessThan(-60);
+  });
+
+  it('the gate is open while the input sounds and shut in silence', () => {
+    expect(gateOpening(0)).toBe(0);
+    expect(gateOpening(1e-4)).toBe(1);
+    expect(gateOpening(1e-7)).toBeLessThan(0.02);
+  });
+
   it('can\'t run away: past 95 is played as 95', () => {
     const { result, store, ctx } = setup(['mix loop', '  feedback 120', 'oscillator a', '  into loop']);
     expect(messages(result.warnings)).toMatch(/playing 95/);
     expect(store.getComponent('loop').attributes.feedback.value.amount).toBe(95);
     const [delay] = ctx.nodesOf('delay');
-    const amount = ctx.nodesOf('gain').find(g => g.connections.includes(delay));
+    const gate = ctx.nodesOf('gain').find(g => g.connections.includes(delay));
+    const amount = ctx.nodesOf('gain').find(g => g.connections.includes(gate));
     expect(amount.gain.value).toBeLessThanOrEqual(MAX_FEEDBACK);
   });
 });

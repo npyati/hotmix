@@ -6,7 +6,8 @@
  *
  *   oscillator / instrument / track --into--> mix --into--> mix ... --> master
  *                                  \--send N%--> effect or mix
- *   mix --feedback N%--> [one block of delay, soft limit] --> itself or a mix upstream
+ *   mix --feedback N%--> [gate, one block of delay, soft limit] --> itself or a mix upstream
+ *   (the gate follows the target's input: once the sound stops, the loop dies away)
  *
  * A mix is heard through its own compressor, filters and effects, then its
  * volume. A send's effect, and a mix that goes into nothing, play into the
@@ -28,6 +29,20 @@ import { ComponentRole } from '../dsl/schemas.js';
 // through a soft limit: a loop gain past 1 (a distortion inside it) only
 // saturates, it can't grow
 export const MAX_FEEDBACK = 0.95;
+
+// And it dies away once the sound stops: a gate follows what goes into the
+// mix the loop returns to (not the loop's own return). Its level is the
+// mean square of that input, smoothed by a lowpass at FOLLOW_HZ; feedback
+// is full while the input is above about -50 dB (mean square 1e-5) and
+// falls with it below, so even a loop that would sustain itself (a
+// distortion at 100 inside it) goes quiet within a fraction of a second
+export const FOLLOW_HZ = 20;
+export const GATE_SENSITIVITY = 1e5;
+
+/** The gate's opening for a smoothed mean square: 0..1 */
+export function gateOpening(meanSquare) {
+  return Math.max(0, Math.min(1, meanSquare * GATE_SENSITIVITY));
+}
 
 /** A stored value without its { value, modulation } wrapper */
 function bare(raw) {
@@ -167,6 +182,16 @@ export function routingSignature(store, ctx = null) {
   return parts.join('; ');
 }
 
+/** x squared over -1..1 (a waveshaper clamps louder input to 1) */
+function squareCurve(samples = 4097) {
+  const curve = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = (i / (samples - 1)) * 2 - 1;
+    curve[i] = x * x;
+  }
+  return curve;
+}
+
 /**
  * A soft limit for the feedback path: tanh, so it saturates, never grows.
  * Its slope is 1 at silence (never more), so with feedback under 100 a
@@ -218,11 +243,15 @@ export function buildRouting(ctx, store, { head, input, env = {}, when = ctx.cur
     sendInners.set(name, inner);
   }
 
-  // Each mix: inner -> its processors -> volume (out)
+  // Each mix: input (everything but feedback) -> inner -> its processors
+  // -> volume (out). Feedback returns to inner, so the gate hears only
+  // what comes from outside the loop.
   const mixes = new Map();
   for (const { name, component, scopeKey } of mixesOf(store)) {
+    const input = gain();
     const inner = gain();
-    attach(routeKey(name, true), inner);
+    attach(routeKey(name, true), input);
+    input.connect(inner);
     let tail = inner;
     for (const c of mixProcessors(store, component)) {
       const processor = createProcessor(ctx, store, c, scopeKey, { when, env });
@@ -241,15 +270,15 @@ export function buildRouting(ctx, store, { head, input, env = {}, when = ctx.cur
       modulator.connect(out.gain, 'percentage', volumeOf, when, () => amountOf(store, mod, scopeKey));
       modulators.push(modulator);
     }
-    mixes.set(name, { inner, out, component, scopeKey });
+    mixes.set(name, { input, inner, out, component, scopeKey });
   }
 
   // Where each mix goes: into another mix or master; its sends; feedback
   for (const [name, mix] of mixes) {
     const into = refName(mix.component.attributes?.into);
-    mix.out.connect(mixes.get(into)?.inner ?? head);
+    mix.out.connect(mixes.get(into)?.input ?? head);
     for (const send of sendsOf(mix.component.attributes?.send)) {
-      const target = send.mix ? mixes.get(send.name)?.inner : sendInners.get(send.name);
+      const target = send.mix ? mixes.get(send.name)?.input : sendInners.get(send.name);
       if (!target) continue;
       const shareOfNow = () => shareOf(store, findSend(store, name, send.name)?.amount ?? 0, mix.scopeKey);
       const share = gain(shareOfNow());
@@ -260,7 +289,7 @@ export function buildRouting(ctx, store, { head, input, env = {}, when = ctx.cur
     const fb = feedbackOf(mix.component);
     const target = fb && mixes.get(fb.to);
     if (target) {
-      // out -> amount -> one block of delay (a loop needs one) -> soft limit -> upstream
+      // out -> amount -> gate -> one block of delay (a loop needs one) -> soft limit -> upstream
       const amountNow = () => {
         const now = feedbackOf(currentMix(store, name) ?? mix.component);
         return Math.min(MAX_FEEDBACK, shareOf(store, now?.amount ?? 0, mix.scopeKey));
@@ -272,7 +301,26 @@ export function buildRouting(ctx, store, { head, input, env = {}, when = ctx.cur
       limit.curve = softLimitCurve();
       nodes.push(delay, limit);
       mix.out.connect(amount);
-      amount.connect(delay);
+      // The gate: input -> square -> lowpass -> x sensitivity -> 0..1
+      // drives the gain after the amount (0 unless the input is sounding)
+      const gate = gain(0);
+      const square = ctx.createWaveShaper();
+      square.curve = squareCurve();
+      const follow = ctx.createBiquadFilter();
+      follow.type = 'lowpass';
+      follow.frequency.value = FOLLOW_HZ;
+      follow.Q.value = 0;
+      const sensitivity = gain(GATE_SENSITIVITY);
+      const opening = ctx.createWaveShaper();
+      opening.curve = new Float32Array([0, 0, 1]); // below 0: shut; past 1: open
+      nodes.push(square, follow, opening);
+      target.input.connect(square);
+      square.connect(follow);
+      follow.connect(sensitivity);
+      sensitivity.connect(opening);
+      opening.connect(gate.gain);
+      amount.connect(gate);
+      gate.connect(delay);
       delay.connect(limit);
       limit.connect(target.inner);
       live.push(() => smoothSet(ctx, amount.gain, amountNow()));
