@@ -67,26 +67,32 @@ export function touchBindings(store) {
   const pads = [];
   const keys = [];
   for (const scope of Object.keys(triggers)) {
+    // A section written `from <device>` (CL-79) plays as that device would
+    const fromMatch = / from (\S+)$/.exec(scope);
+    const device = fromMatch ? fromMatch[1] : null;
+    const base = fromMatch ? scope.slice(0, fromMatch.index) : scope;
+    const tag = device ? `@${device}` : '';
+    const named = (name) => (device ? `${name} · ${device}` : name);
     let m;
-    if ((m = CC.exec(scope))) {
+    if ((m = CC.exec(base))) {
       const cc = Number(m[1]);
       if (cc > 127) continue;
       const variable = plain(store.getTriggerAttribute(scope, 'controls'));
       if (variable) {
         const meta = store.getVariableMetadata?.(variable) || null;
-        knobs.push({ kind: 'knob', id: `cc-${cc}`, number: cc, scope, name: `cc ${cc}`, label: String(variable), fraction: variableFraction(meta) });
+        knobs.push({ kind: 'knob', id: `cc-${cc}${tag}`, number: cc, device, scope, name: named(`cc ${cc}`), label: String(variable), fraction: variableFraction(meta) });
       } else {
         const label = heldLabel(store, scope);
         const holds = label || store.holdsSettings?.(scope);
-        if (holds) buttons.push({ kind: 'button', id: `cc-${cc}`, number: cc, scope, name: `cc ${cc}`, label });
+        if (holds) buttons.push({ kind: 'button', id: `cc-${cc}${tag}`, number: cc, device, scope, name: named(`cc ${cc}`), label });
       }
-    } else if ((m = PAD.exec(scope))) {
+    } else if ((m = PAD.exec(base))) {
       const pad = Number(m[1]);
-      pads.push({ kind: 'pad', id: `pad-${pad}`, number: pad, scope, name: `pad ${pad}`, label: heldLabel(store, scope) });
-    } else if ((m = MIDI_KEY.exec(scope))) {
+      pads.push({ kind: 'pad', id: `pad-${pad}${tag}`, number: pad, device, scope, name: named(`pad ${pad}`), label: heldLabel(store, scope) });
+    } else if ((m = MIDI_KEY.exec(base))) {
       const note = noteNumber(m[1], m[2]);
-      if (note !== null) keys.push({ kind: 'key', id: `key-${note}`, number: note, scope, name: noteName(note), label: heldLabel(store, scope) });
-    } else if ((m = NOTE_KEY.exec(scope))) {
+      if (note !== null) keys.push({ kind: 'key', id: `key-${note}${tag}`, number: note, device, scope, name: named(noteName(note)), label: heldLabel(store, scope) });
+    } else if (!device && (m = NOTE_KEY.exec(base))) {
       // A note with a chord of its own plays that chord, as the drawing binds keys
       const note = noteNumber(m[1], m[2]);
       if (note === null) continue;
@@ -105,10 +111,11 @@ export const ccOf = (fraction) => Math.round(Math.min(1, Math.max(0, fraction ??
 
 /** The message a press or a turn sends: { kind: 'cc' | 'pad' | 'note', number, down, value } */
 export function messageFor(item, { down = true, value } = {}) {
-  if (item.kind === 'knob') return { kind: 'cc', number: item.number, value: Math.round(value) };
-  if (item.kind === 'button') return { kind: 'cc', number: item.number, value: down ? 127 : 0, down };
-  if (item.kind === 'pad') return { kind: 'pad', number: item.number, down };
-  return { kind: 'note', number: item.number, down };
+  const from = item.device ? { device: item.device } : {};
+  if (item.kind === 'knob') return { kind: 'cc', number: item.number, value: Math.round(value), ...from };
+  if (item.kind === 'button') return { kind: 'cc', number: item.number, value: down ? 127 : 0, down, ...from };
+  if (item.kind === 'pad') return { kind: 'pad', number: item.number, down, ...from };
+  return { kind: 'note', number: item.number, down, ...from };
 }
 
 // ---------------------------------------------------------------------------

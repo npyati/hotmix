@@ -806,20 +806,22 @@ function handleMIDIMessage(message, portName = '') {
 // The on-screen controls (src/ui/touch-controls.js) and play mode play
 // what the hardware would: { kind: 'cc', number, value } turns a knob or
 // presses a cc button, { kind: 'pad' | 'note', number, down } a pad or key
-function playOnScreen({ kind, number, value, down }) {
+function playOnScreen({ kind, number, value, down, device = null }) {
+  // A control for a `from <device>` section plays as if from that device's port
+  const portName = device ? (instanceStore.devices?.get(device)?.match || '') : '';
   if (kind === 'cc') {
-    handleMIDIMessage({ data: [0xb0, number, value] });
+    handleMIDIMessage({ data: [0xb0, number, value] }, portName);
     return;
   }
   if (kind === 'pad') {
-    const scope = padScope(number);
+    const scope = padScope(number, portName);
     if (!scope) return;
     holdModifier(scope, down);
     showMIDIActivity(`pad ${number}`);
     return;
   }
   // A touch is a click: the first one turns the sound on, then plays
-  const send = () => handleMIDIMessage({ data: [down ? 0x90 : 0x80, number, down ? 100 : 0] });
+  const send = () => handleMIDIMessage({ data: [down ? 0x90 : 0x80, number, down ? 100 : 0] }, portName);
   if (down && !audioAllowed()) audioContext?.resume?.().then(send).catch(() => {});
   else send();
 }

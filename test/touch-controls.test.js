@@ -93,3 +93,34 @@ describe('touch controls', () => {
     expect(html).toContain('aria-label="pad 3, minor"');
   });
 });
+
+describe('controls for sections written from a device', () => {
+  it('shows each device\'s pad and knob, and sends as that device', () => {
+    const store = storeOf(`variable cutoff = 2000 [200, 8000]
+device pads = launchpad
+device knobs = minilab
+
+oscillator a
+  wave sawtooth
+
+cc 74
+  from knobs
+  controls cutoff
+
+pad 1
+  chord minor
+
+pad 1
+  from pads
+  chord major
+`);
+    const items = touchBindings(store);
+    const pads = items.filter(i => i.kind === 'pad');
+    expect(pads.map(p => p.device)).toEqual(expect.arrayContaining([null, 'pads']));
+    expect(new Set(pads.map(p => p.id)).size).toBe(2);
+    const knob = items.find(i => i.kind === 'knob');
+    expect(knob.device).toBe('knobs');
+    expect(knob.name).toBe('cc 74 · knobs');
+    expect(messageFor(knob, { value: 64 })).toEqual({ kind: 'cc', number: 74, value: 64, device: 'knobs' });
+  });
+});
