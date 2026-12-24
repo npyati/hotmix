@@ -121,6 +121,25 @@ impl Oscillator {
         y
     }
 
+    /// One sample, moving `inc` cycles (frequency / sample rate, worked out
+    /// once by the caller while the pitch holds): the same as tick
+    #[inline]
+    pub fn tick_inc(&mut self, inc: f64) -> f64 {
+        let p = self.phase;
+        let y = self.shape_inc(p, inc);
+        self.phase = wrap(p + inc);
+        y
+    }
+
+    /// tick_offset with the step worked out by the caller
+    #[inline]
+    pub fn tick_offset_inc(&mut self, inc: f64, offset: f64) -> f64 {
+        let p = if offset == 0.0 { self.phase } else { wrap(self.phase + offset) };
+        let y = self.shape_inc(p, inc);
+        self.phase = wrap(self.phase + inc);
+        y
+    }
+
     /// One sample at `frequency` Hz, read `offset` cycles ahead of where it
     /// is (phase modulation: another oscillator's signal moves it)
     #[inline]
@@ -134,8 +153,14 @@ impl Oscillator {
     /// The wave at phase `p` played at `frequency`
     #[inline(always)]
     fn shape(&self, p: f64, frequency: f64) -> f64 {
+        self.shape_inc(p, frequency / self.sample_rate)
+    }
+
+    /// The wave at phase `p`, stepping `inc` cycles a sample
+    #[inline(always)]
+    fn shape_inc(&self, p: f64, inc: f64) -> f64 {
         // Above Nyquist nothing can be heard but aliases: stay silent there
-        let dt = (frequency / self.sample_rate).abs();
+        let dt = inc.abs();
         let y = if dt >= 0.5 {
             0.0
         } else {

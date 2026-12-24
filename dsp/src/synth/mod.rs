@@ -219,7 +219,8 @@ impl Synth {
     }
 
     /// A knob or pad, 0..1, for modulators that read it directly: cc 0..127
-    /// at its number, pad n at 127 + n
+    /// at its number, pad n at 127 + n, knob n at 191 + n, slider n at
+    /// 255 + n, the wheel at 320
     pub fn set_control(&mut self, index: usize, value: f64) {
         if index < CONTROLS && value.is_finite() {
             self.controls[index] = value.clamp(0.0, 1.0);
@@ -241,10 +242,11 @@ impl Synth {
     /// (waves, octaves, envelope times, unison); the live values (detune,
     /// volume, cutoff, resonance, spread, width, rates, depths, amounts)
     /// glide to the new ones when the patch has the same parts, else jump.
-    pub fn set_patch(&mut self, slot: usize, patch: Patch) {
+    pub fn set_patch(&mut self, slot: usize, mut patch: Patch) {
         if slot >= MAX_PATCHES {
             return;
         }
+        patch.index_routes();
         let old = &self.patches[slot];
         let glide = old.same_shape(&patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
         if patch.oscs.len() < old.oscs.len() || patch.mods.len() < old.mods.len() {

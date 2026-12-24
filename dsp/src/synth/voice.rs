@@ -32,6 +32,12 @@ pub struct VoiceOsc {
     // per control step
     ratios: [f64; MAX_UNISON],
     pans: [(f64, f64); MAX_UNISON],
+    /// What ratios and pans were worked out from (detune, spread, width,
+    /// copies): the same again needs no exp2, cos or sin
+    tuned: (f64, f64, f64, usize),
+    /// Each copy's step, cycles a sample, at the pitch `inc_freq`
+    incs: [f64; MAX_UNISON],
+    inc_freq: f64,
     tremolo_from: f64,
     tremolo_to: f64,
     /// `wave noise`: each copy's own noise, and pink's filters
@@ -94,6 +100,9 @@ impl Voice {
                 envelope: Envelope::idle(),
                 ratios: [1.0; MAX_UNISON],
                 pans: [(1.0, 1.0); MAX_UNISON],
+                tuned: (f64::NAN, f64::NAN, f64::NAN, 0),
+                incs: [0.0; MAX_UNISON],
+                inc_freq: f64::NAN,
                 tremolo_from: 1.0,
                 tremolo_to: 1.0,
                 noise: Rng::new(1),
@@ -184,6 +193,8 @@ impl Voice {
             o.envelope.start(sample_rate, or(1, e.attack), or(2, e.decay), or(3, e.sustain), or(4, e.release));
             o.tremolo_from = 1.0;
             o.tremolo_to = 1.0;
+            o.tuned = (f64::NAN, f64::NAN, f64::NAN, 0);
+            o.inc_freq = f64::NAN;
         }
         self.signals = [Signal::default(); MAX_OSCS];
         self.mod_count = patch.mods.len();
@@ -273,9 +284,12 @@ impl Voice {
             let p = &patch.mods[m];
             let mut rate = live.mod_rate(m);
             let mut depth = live.mod_depth(m);
-            for (r, route) in patch.routes.iter().enumerate() {
-                if let Target::Mod(i, param) = route.target {
-                    if i != m || route.source >= n_mods {
+            for &r in patch.index.into_mod(m) {
+                let r = r as usize;
+                let route = &patch.routes[r];
+                if let Target::Mod(_, param) = route.target {
+                    // A source this note never started, or one retired by an edit
+                    if route.source >= n_mods {
                         continue;
                     }
                     let v = self.mods[route.source].value * live.amount(r);
@@ -339,15 +353,23 @@ impl Voice {
         }
 
         let n_oscs = self.osc_count.min(patch.oscs.len());
+        let sources = patch.links.iter().fold(0u32, |m, l| m | (1u32 << l.source.min(31)));
         for i in 0..n_oscs {
+            // Silent for good (and driving nothing): its controls can't be heard
+            if sources & (1 << i) == 0 && self.oscs[i].envelope.silent_for_good() {
+                continue;
+            }
             let mut detune = live.osc_detune(i) + self.oscs[i].drift + globals.bend * patch.bend_range;
             let mut tremolo = 1.0;
             let mut cutoff = live.osc_cutoff(i);
             let mut resonance = live.osc_resonance(i);
             let mut duty = live.osc_duty(i);
-            for (r, route) in patch.routes.iter().enumerate() {
-                if let Target::Osc(o, param) = route.target {
-                    if o != i || route.source >= n_mods {
+            for &r in patch.index.into_osc(i) {
+                let r = r as usize;
+                let route = &patch.routes[r];
+                if let Target::Osc(_, param) = route.target {
+                    // A source this note never started, or one retired by an edit
+                    if route.source >= n_mods {
                         continue;
                     }
                     let v = self.mods[route.source].value * live.amount(r);
@@ -369,7 +391,13 @@ impl Voice {
             let count = o.unison;
             let spread = live.osc_spread(i);
             let width = live.osc_width(i) / 100.0;
-            for c in 0..count {
+            let tuning = (detune, spread, width, count);
+            let same = tuning.0 == o.tuned.0 && tuning.1 == o.tuned.1 && tuning.2 == o.tuned.2 && tuning.3 == o.tuned.3;
+            if !same {
+                o.tuned = tuning;
+                o.inc_freq = f64::NAN;
+            }
+            for c in 0..if same { 0 } else { count } {
                 // Evenly placed: -1 for the lowest (and leftmost), 1 for the highest
                 let place = if count > 1 { (c as f64 / (count - 1) as f64) * 2.0 - 1.0 } else { 0.0 };
                 let cents = detune + if count > 1 { place * spread / 2.0 } else { 0.0 };
@@ -425,31 +453,42 @@ impl Voice {
     ) {
         let n = out_l.len();
         let n_oscs = self.osc_count.min(patch.oscs.len());
-        for s in 0..n {
+        let sr = globals.sample_rate;
+        // A run of samples up to the next control step: each oscillator
+        // renders the whole run into the sums, one after another, so the
+        // sums add up in the same order as one sample at a time would
+        let mut l_run = [0.0f64; CONTROL];
+        let mut r_run = [0.0f64; CONTROL];
+        let mut s = 0;
+        while s < n {
             if self.control_left == 0 {
                 self.control(patch, live, globals);
                 self.control_left = CONTROL;
             }
-            let t = 1.0 - self.control_left as f64 / CONTROL as f64;
-            self.control_left -= 1;
-            let (mut l, mut r) = (0.0, 0.0);
+            // (a glide moves the pitch only at a control step)
+            let freq = self.freq;
+            let left = self.control_left;
+            let run = left.min(n - s);
+            l_run[..run].fill(0.0);
+            r_run[..run].fill(0.0);
             for i in 0..n_oscs {
                 let o = &mut self.oscs[i];
-                // (an oscillator's envelope is always the plain shape: no delay,
-                // hold, curve or repeat)
-                let env = o.envelope.tick_plain();
-                let tremolo = o.tremolo_from + (o.tremolo_to - o.tremolo_from) * t;
                 let level = live.osc_volume(i) / 100.0;
                 let count = o.unison;
-                let (mut xl, mut xr);
-                let freq = self.freq;
-                let sr = globals.sample_rate;
+                let (tremolo_from, tremolo_to) = (o.tremolo_from, o.tremolo_to);
                 // A sample oscillator reads its recording; a wave, its oscillator
                 let recording = o.sample.and_then(|src| src.slot.and_then(|s| samples.get(s)?.as_ref()).map(|b| (b, src.looped)));
                 let is_sample = o.sample.is_some();
+                if !is_sample && o.inc_freq != freq {
+                    for c in 0..count {
+                        o.incs[c] = freq * o.ratios[c] / sr;
+                    }
+                    o.inc_freq = freq;
+                }
+                let filtered = o.filter.is_some();
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if !is_sample {
-                        return o.copies[c].tick(freq * o.ratios[c]);
+                        return o.copies[c].tick_inc(o.incs[c]);
                     }
                     let Some((buf, looped)) = recording else { return 0.0 };
                     let x = read_sample(&buf.data, o.positions[c], looped);
@@ -462,40 +501,57 @@ impl Voice {
                     }
                     x
                 };
-                if count == 1 {
-                    let x = tick(o, 0);
-                    xl = x;
-                    xr = x;
-                    if o.filter.is_some() {
-                        xl = o.filters[0].tick(xl);
-                        xr = xl;
+                for k in 0..run {
+                    // (an oscillator's envelope is always the plain shape: no delay,
+                    // hold, curve or repeat)
+                    let env = o.envelope.tick_plain();
+                    // A layer that has decayed to silence for good adds nothing:
+                    // its envelope keeps time (for the note's end), its sound isn't made
+                    if o.envelope.silent_for_good() {
+                        continue;
                     }
-                } else {
-                    xl = 0.0;
-                    xr = 0.0;
-                    for c in 0..count {
-                        let x = tick(o, c);
-                        xl += x * o.pans[c].0;
-                        xr += x * o.pans[c].1;
+                    let t = 1.0 - (left - k) as f64 / CONTROL as f64;
+                    let tremolo = tremolo_from + (tremolo_to - tremolo_from) * t;
+                    let (mut xl, mut xr);
+                    if count == 1 {
+                        let x = tick(o, 0);
+                        xl = x;
+                        xr = x;
+                        if filtered {
+                            xl = o.filters[0].tick(xl);
+                            xr = xl;
+                        }
+                    } else {
+                        xl = 0.0;
+                        xr = 0.0;
+                        for c in 0..count {
+                            let x = tick(o, c);
+                            xl += x * o.pans[c].0;
+                            xr += x * o.pans[c].1;
+                        }
+                        let norm = 1.0 / (count as f64).sqrt();
+                        xl *= norm;
+                        xr *= norm;
+                        if filtered {
+                            xl = o.filters[0].tick(xl);
+                            xr = o.filters[1].tick(xr);
+                        }
                     }
-                    let norm = 1.0 / (count as f64).sqrt();
-                    xl *= norm;
-                    xr *= norm;
-                    if o.filter.is_some() {
-                        xl = o.filters[0].tick(xl);
-                        xr = o.filters[1].tick(xr);
-                    }
+                    let g = env * tremolo * level;
+                    l_run[k] += xl * g;
+                    r_run[k] += xr * g;
                 }
-                let g = env * tremolo * level;
-                l += xl * g;
-                r += xr * g;
             }
-            let g = self.gain * self.fade;
-            if self.fade_step > 0.0 {
-                self.fade = (self.fade - self.fade_step).max(0.0);
+            for k in 0..run {
+                let g = self.gain * self.fade;
+                if self.fade_step > 0.0 {
+                    self.fade = (self.fade - self.fade_step).max(0.0);
+                }
+                out_l[s + k] += (l_run[k] * g) as f32;
+                out_r[s + k] += (r_run[k] * g) as f32;
             }
-            out_l[s] += (l * g) as f32;
-            out_r[s] += (r * g) as f32;
+            self.control_left -= run;
+            s += run;
         }
         if self.done() {
             self.active = false;
@@ -517,6 +573,8 @@ impl Voice {
     ) {
         let n = out_l.len();
         let n_oscs = self.osc_count.min(patch.oscs.len());
+        // The oscillators another one listens to
+        let sources = patch.links.iter().fold(0u32, |m, l| m | (1u32 << l.source.min(31)));
         for s in 0..n {
             if self.control_left == 0 {
                 self.control(patch, live, globals);
@@ -539,6 +597,12 @@ impl Voice {
                 };
                 let o = &mut self.oscs[i];
                 let env = o.envelope.tick();
+                // Silent for good and driving nothing: keep its envelope's
+                // time, skip its sound (one that drives another keeps going:
+                // its phase and its cycle's starts still matter)
+                if sources & (1 << i) == 0 && o.envelope.silent_for_good() {
+                    continue;
+                }
                 let tremolo = o.tremolo_from + (o.tremolo_to - o.tremolo_from) * t;
                 let level = live.osc_volume(i) / 100.0;
                 let count = o.unison;
@@ -558,13 +622,19 @@ impl Voice {
                     }
                 }
                 let before = o.copies[0].phase();
+                if !is_sample && !noise && o.inc_freq != freq {
+                    for c in 0..count {
+                        o.incs[c] = freq * o.ratios[c] / sr;
+                    }
+                    o.inc_freq = freq;
+                }
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if noise {
                         let w = white(&mut o.noise);
                         return if o.wave == Wave::PinkNoise { o.pink[c].tick(w) } else { w };
                     }
                     if !is_sample {
-                        return o.copies[c].tick_offset(freq * o.ratios[c], drive.phase);
+                        return o.copies[c].tick_offset_inc(o.incs[c], drive.phase);
                     }
                     let Some((buf, looped)) = recording else { return 0.0 };
                     let x = read_sample(&buf.data, o.positions[c], looped);

@@ -50,3 +50,22 @@ export function saveLearnedPads(name, list, storage) {
   else delete all[name];
   write(PADS_KEY, all, storage);
 }
+
+// Knobs and sliders learned for a device nobody has drawn (src/midi-knobs.js)
+const KNOBS_KEY = 'midiKnobs';
+
+/** Knobs and sliders learned for a device: { knobs: [cc...], sliders: [cc...] } */
+export function learnedKnobs(name, storage) {
+  const all = read(KNOBS_KEY, {}, storage);
+  const rec = all?.[name];
+  return rec && typeof rec === 'object'
+    ? { knobs: Array.isArray(rec.knobs) ? rec.knobs : [], sliders: Array.isArray(rec.sliders) ? rec.sliders : [] }
+    : { knobs: [], sliders: [] };
+}
+
+export function saveLearnedKnobs(name, rec, storage) {
+  const all = read(KNOBS_KEY, {}, storage) || {};
+  if (rec && (rec.knobs?.length || rec.sliders?.length)) all[name] = { knobs: rec.knobs || [], sliders: rec.sliders || [] };
+  else delete all[name];
+  write(KNOBS_KEY, all, storage);
+}

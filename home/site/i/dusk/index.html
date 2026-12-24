@@ -19,7 +19,7 @@
   <div class="page">
     <header class="running rule-heavy">
       <a class="strong" href="/">HOT MIX</a>
-      <span class="muted">Section 2, The community</span>
+      <span class="muted">Section 2, Instruments</span>
       <span class="mono">2.1</span>
     </header>
 
@@ -31,9 +31,15 @@
       </div>
       <div class="actions">
         <a class="play" href="https://play.hotmix.studio/#doc=z.fZFbbsQgDEX_WYV30Lwfy7GCM0NDIAJnqu6-wCQNUaX-mXvN8cVoazeQu18EgGfaoPwYQmksE0wNTE_rJKz4aV0Ps3XQnCbWp6nMadbBdOT57JnrfwCP2A1Hg999k-wqE6UNbDTcH45YMUR0oYNp3SyMXShfVu8rQR9rZMZpgTK-IBAZlYGhSqE0oSeou0II6yelNXJgzqRj2C98EbBTaB6aLmZVZswqY45FxmyqOxOVO5FemYizE8dTpEni3VBawjEkyz20ee58RluEGQt9J0a20qRVlxa_Imm1-LPEpDf3-2-xvQPeYifyv0lSf0FV6FT-STIZw6-BUo7iBw">Play</a>
-        <button class="copy" type="button">Copy text</button>
-        <a class="back mono" href="/i/">All starters</a>
+        <a class="copy" href="https://play.hotmix.studio/#doc=z.fZHdbsMgDIXveQpLu1-bn-bncazgtKwER-B029sPaLNSTdqdOefw2Zg3mD0vcGFZzNd7kE0bPpiD3sJVWeYVcgUQhFaoDkMsHQvB1MJ0Ya9hwQ_2Pczsod1NbHbTuN1soukpyJ6Zm38A55SGRyBsoc12XYiaIxud9A9HLRhH9DEhtKwMYxfLG9ttIehTjSI4XaFKL4hEQeNgqPNQljAQNN1RKQ6TsRYlMmeyadhPvBGIN-jOlp7MuiqYdcEcjwWzrV-ZaPyODMYlHE-STommSTZHeQmPJsXcw6mcu-xxOsYeV_rOjGKlWaufWvqKrDXqzxKz3r7ev4unV8Bd7FT5N1nqn1ATkyZcSGdj-DVQ61H9AA">Copy to my instrument</a>
+        <button class="copy" type="button" data-copy-text>Copy text</button>
+        <a class="back mono" href="/i/">All instruments</a>
       </div>
+    </section>
+
+    <section class="made rule" data-children="dusk" hidden>
+      <h2 class="made-title">Made from it</h2>
+      <ol class="family"></ol>
     </section>
 
     <section class="text rule">
@@ -88,8 +94,9 @@ key 8
   chord add9
 </pre>
     </section>
+    <script src="/children.js" defer></script>
     <script>
-      document.querySelector('.copy').addEventListener('click', async (e) => {
+      document.querySelector('[data-copy-text]').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
@@ -98,7 +105,8 @@ key 8
 
     <footer class="running rule-heavy foot">
       <a class="mono" href="/i/">hotmix.studio/i</a>
-      <span class="mono">December 2026</span>
+      <span>Published instruments are shared under <a class="under" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy and change them; credit travels in the <span class="mono">#&nbsp;from</span> line.</span>
+      <a class="mono" href="/publish">publish</a>
     </footer>
   </div>
 </body>

@@ -43,6 +43,8 @@ const GENERAL = [
   ['key 1\n  chord minor\nkey 2\n  chord dominant7', 'hold both for one chord (minor7); a chord lasts as long as its note, and another chord key changes it'],
   ['key c1\n  chord minor', 'a MIDI keyboard key, by its note, held as a chord key'],
   ['master\n  key d minor\n  snap on', 'key mode: 1-7 play the chord on each step of the key, 8 plays V7; snap on moves notes outside the key into it'],
+  ['variable brightness = 2000 [200, 8000]\n\nknob 1\n  controls brightness', 'knob 1 is the first knob of any controller, slider 1 its first fader, wheel its mod wheel: the drawing knows which cc each is, and one nobody has drawn learns them once (Controller, learn knobs). cc 74 still names a raw number'],
+  ['variable motion = 50 [0, 100]\n\nknob 1\n  controls motion\n\nlfo wobble\n  rate motion / 10\n  depth motion', 'one knob moving two things: it moves a variable, and both settings read it, each scaled its own way'],
   ['cc 20\n  chord minor7', 'a controller button (a CC) held as a chord key'],
   ['device pads = launchpad', 'names the MIDI device whose name contains "launchpad"'],
   ['pad 1\n  from pads\n  chord minor', 'from: only that device\'s pad 1 (or key, or cc); without from, any device'],
@@ -50,7 +52,7 @@ const GENERAL = [
   ['device fm = fm-1\n  clock out\n  sends cc 74 cutoff', 'send it clock and start/stop while a loop plays; send cc 74 the value of cutoff (0-127 across its range) whenever it changes'],
   ['pad 1\n  variable vibrato_depth = 40', 'held, a pad or key sets the variable for everything sounding; let go, it goes back'],
   ['pad 1\n  octave 1\npad 2\n  voicing open\npad 3\n  adds 7 9', 'held, a pad or key moves the notes an octave, spaces the chord another way (voicing, register), or adds tones to the chord held (adds 7, adds sus4)'],
-  ['oscillator lead\n  volume 60\n    modulation pad3\n  pitch 0\n    modulation cc74 * 0.2', 'a knob (cc74) and a pad\'s pressure (pad3) are modulation sources, 0 to 1'],
+  ['oscillator lead\n  volume 60\n    modulation pad3\n  pitch 0\n    modulation knob1 * 0.2', 'a knob (knob1, or by its number cc74), a slider (slider1), the mod wheel (wheel) and a pad\'s pressure (pad3) are modulation sources, 0 to 1'],
   ['play\n  mode arp\n  sync off', 'arpeggios and bass lines step together on the beat of master tempo, from the next step; sync off starts them at the key press'],
   ['bass\n  mode walk', 'a walking bass through the chord, each fourth step a semitone into the root'],
   ['oscillator lead\n  send echo 30\n  into bus', 'send a share to an effect or mix; go into a mix instead of straight to master'],
@@ -143,7 +145,7 @@ function buildContent() {
   ));
 
   addGroup('sections', Object.entries(TRIGGER_SCHEMAS).map(([type, schema]) => {
-    const name = { instrument: 'felt', note: 'c4', key: 'f', pad: '1', cc: '74' }[type];
+    const name = { instrument: 'felt', note: 'c4', key: 'f', pad: '1', cc: '74', knob: '1', slider: '1' }[type];
     return [exampleFor(type, schema, name), schema.description || type];
   }));
 
@@ -186,6 +188,7 @@ const BASICS = [
   ['oscillator lead\n\nlowpass haze\n  frequency 500\n    modulation sweep\n\nenvelope sweep\n  decay 400\n  sustain 10\n\nmaster\n  filter haze', 'an envelope on master starts again with a note played after silence (not on a legato one) and releases with the last note'],
   ['key 1\n  chord minor\n\nkey 2\n  chord dominant7', 'hold two chord keys for one chord: minor and dominant7 make minor7. A chord lasts as long as its note; pressing another chord key changes it'],
   ['key c1\n  chord minor\n\ncc 20\n  chord minor7', 'a MIDI key by its note, or a controller button that sends a CC, held as a chord key'],
+  ['variable brightness = 2000 [200, 8000]\nvariable motion = 50 [0, 100]\n\nknob 1\n  controls brightness\n\nknob 2\n  controls motion\n\nlfo wobble\n  rate motion / 10\n  depth motion', 'knob 1, slider 1 and wheel name a controller\'s parts by their place, so a shared instrument works on any controller: its drawing says which cc each is, and one nobody has drawn learns them once (Controller, learn knobs). One knob moves two things through a variable that both settings read'],
   ['variable cutoff = 2000 [200, 8000]\nvariable space = 30 [0, 100]\n\ndevice pads = launchpad\ndevice knobs = minilab\n\ncc 74\n  from pads\n  controls cutoff\n\ncc 74\n  from knobs\n  controls space', 'device names a MIDI device by a piece of its port name; from limits a pad, MIDI key or cc section to it, so two devices can each have their own cc 74. Without from, any device'],
   ['variable cutoff = 64 [0, 127]\n\ndevice drums = ep-133\n  clock in\n\ndevice fm = fm-1\n  clock out\n  sends cc 74 cutoff\n  sends cc 20 3 channel 2', 'clock in follows a device\'s MIDI clock (tempo into master tempo, its start, continue and stop play the loop); clock out sends one clock and start/stop while a loop plays; sends cc sends a number or a variable (scaled from its range to 0-127) whenever it changes'],
   ['play\n  mode arp\n  sync off\n\nbass\n  mode walk\n  rhythm 1/4', 'arpeggio and bass steps fall on one beat of master tempo, starting on the next step; sync off starts them at the key press. A walk steps through the chord into the root'],
@@ -317,7 +320,7 @@ export function syntaxMarkdown() {
   emit('Components (audio building blocks; globally unique names)',
     Object.entries(COMPONENT_SCHEMAS).map(([t, s]) => [t, s, 'name']));
   emit('Sections',
-    Object.entries(TRIGGER_SCHEMAS).map(([t, s]) => [t, s, { instrument: 'felt', note: 'c4', key: 'c1', pad: '1', cc: '74' }[t] || '']));
+    Object.entries(TRIGGER_SCHEMAS).map(([t, s]) => [t, s, { instrument: 'felt', note: 'c4', key: 'c1', pad: '1', cc: '74', knob: '1', slider: '1' }[t] || '']));
 
   lines.push(
     '## Wiring notes',

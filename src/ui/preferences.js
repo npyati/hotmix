@@ -33,14 +33,10 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
     title: 'look',
     rows: [
       {
-        id: 'night', label: 'night', kind: 'choice', value: prefs.night,
-        options: [{ value: 'off', label: 'day' }, { value: 'on', label: 'night' }, { value: null, label: 'as the system' }],
+        id: 'night', label: 'look', kind: 'choice', value: prefs.night,
+        options: [{ value: 'off', label: 'day' }, { value: 'on', label: 'night' }, { value: null, label: 'system' }],
       },
       { id: 'topbar', label: 'top bar', kind: 'choice', value: prefs.layout.topbar !== false, options: onOff },
-      {
-        id: 'sheet', label: 'panes', kind: 'choice', value: prefs.layout.sheet === 'ruled' ? 'ruled' : 'open',
-        options: [{ value: 'open', label: 'one sheet' }, { value: 'ruled', label: 'ruled' }],
-      },
       { id: 'fontSize', label: 'text size', kind: 'step', value: prefs.editor.fontSize, text: `${prefs.editor.fontSize} px`, min: 8, max: 32 },
       {
         id: 'lineHeight', label: 'line spacing', kind: 'step', value: prefs.editor.lineHeight,
@@ -77,6 +73,10 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
   for (const [name, pads] of Object.entries(prefs.midiPads)) {
     const n = countOf(pads);
     if (n) midi.push({ id: `pads:${name}`, label: `${name} pads`, kind: 'forget', text: `${n} learned` });
+  }
+  for (const [name, rec] of Object.entries(prefs.midiKnobs || {})) {
+    const n = (rec?.knobs?.length || 0) + (rec?.sliders?.length || 0);
+    if (n) midi.push({ id: `knobs:${name}`, label: `${name} knobs`, kind: 'forget', text: `${n} learned` });
   }
   for (const [drawing, learned] of Object.entries(prefs.controllerLearned)) {
     const n = countOf(learned);

@@ -1280,7 +1280,7 @@ input[type="range"]::-moz-range-thumb:hover {
 }
 
 /* ==========================================================================
-   Layout: top bar, open sheet, two-column panel, one-line controls,
+   Layout: top bar, two-column panel, one-line controls,
    readout, keyboard strip. ruled.css draws the look over these.
    ========================================================================== */
 
@@ -1393,16 +1393,6 @@ body {
 /* The top bar's "claude" link stands in for the round button */
 :root:not([data-topbar="off"]) #claude-fab { display: none; }
 
-/* Open sheet: one ground, no dividers between the columns */
-:root[data-sheet="open"] .left-pane,
-:root[data-sheet="open"] #parameters {
-  background: var(--bg-deep);
-}
-:root[data-sheet="open"] .left-pane,
-:root[data-sheet="open"] .middle-pane {
-  border-right-color: transparent;
-}
-:root[data-sheet="open"] .middle-pane #oscillators-container { padding-top: var(--space-4); }
 
 /* Panel: two columns when there is room */
 @media (min-width: 1280px) {
@@ -1928,7 +1918,7 @@ body {
 .player-starters button[aria-current="true"] { font-weight: 700; border-bottom-color: var(--text); }
 
 /* The keyboard at touch size: chord keys, then one octave laid out like a
-   piano (sharps on their own row between the naturals) */
+   piano (the sharps hang over the top of the naturals) */
 :root[data-layout="player"] .keyboard-strip {
   padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
@@ -1983,8 +1973,8 @@ body {
 /* naturals c to c: d g j k ; w r t on the computer keyboard */
 :root[data-layout="player"] #virtual-keyboard .key-label:is([data-key="d"], [data-key="g"], [data-key="j"], [data-key="k"], [data-key=";"], [data-key="w"], [data-key="r"], [data-key="t"]) {
   display: flex;
-  grid-row: var(--white-row, 3);
-  height: 72px;
+  grid-row: var(--white-row, 1);
+  height: 140px;
 }
 :root[data-layout="player"] #virtual-keyboard .key-label[data-key="d"] { grid-column: 1 / span 10; }
 :root[data-layout="player"] #virtual-keyboard .key-label[data-key="g"] { grid-column: 11 / span 10; }
@@ -1997,8 +1987,10 @@ body {
 /* sharps between them: f h l q e */
 :root[data-layout="player"] #virtual-keyboard .key-label:is([data-key="f"], [data-key="h"], [data-key="l"], [data-key="q"], [data-key="e"]) {
   display: flex;
-  grid-row: var(--sharp-row, 2);
-  height: 52px;
+  grid-row: var(--sharp-row, 1);
+  align-self: start;
+  z-index: 1;
+  height: 60%;
 }
 :root[data-layout="player"] #virtual-keyboard .key-label:is([data-key="f"], [data-key="h"], [data-key="l"], [data-key="q"], [data-key="e"]):not(.active):not(.has-definition) {
   background: color-mix(in srgb, var(--text) 14%, var(--bg-surface));
@@ -2026,7 +2018,6 @@ body {
 :root[data-layout="player"] .container > .palette-pane { display: none; }
 /* Tabs: the palette sits beside the text, and goes with it */
 :root[data-layout="tabs"]:not([data-pane="text"]) .container > .palette-pane { display: none; }
-:root[data-sheet="open"] .palette-pane { border-right-color: transparent; }
 /* Windows under 1200: the scope gives up room so the text keeps its own */
 @media (max-width: 1199px) {
   :root[data-layout="wide"] .right-pane { width: 220px; }
@@ -2247,10 +2238,12 @@ body {
 :root[data-layout="player"][data-mode="play"] #virtual-keyboard .keyboard-layout {
   flex: 1;
   min-height: 0;
-  grid-template-rows: var(--key-rows, 52px minmax(52px, 1fr) minmax(88px, 1.6fr));
+  grid-template-rows: var(--key-rows, minmax(140px, 1fr));
   row-gap: 8px;
 }
 :root[data-layout="player"][data-mode="play"] #virtual-keyboard .key-label { height: auto !important; }
+/* the sharps hang over the top of the naturals, as on a piano */
+:root[data-layout="player"][data-mode="play"] #virtual-keyboard .key-label:is([data-key="f"], [data-key="h"], [data-key="l"], [data-key="q"], [data-key="e"]) { height: 60% !important; }
 
 /* shape: a strip at the bottom to hear the instrument */
 .hear-strip {

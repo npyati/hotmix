@@ -1453,7 +1453,7 @@ const TRIGGER_SCHEMAS = {
         type: AttributeType.ENUM,
         values: ['off', 'on'],
         default: 'off',
-        description: 'on: a limiter before the output catches peaks near full scale, so loud chords never clip',
+        description: 'on: a limiter last before the output, after master volume modulation, looks 5 ms ahead so no peak leaves above -1 dB',
         ui: { control: 'select' }
       },
       balance: {
@@ -1955,6 +1955,20 @@ TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord played while this butto
 TRIGGER_SCHEMAS.cc.attributes.mode.description = 'Play mode while this button is held';
 TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button acts like a pad (chord, mode, scene, starts...)';
 
+// Controls that travel (CL-69): `knob 1`, `slider 2` and `wheel` name a part
+// of any controller, not one maker's cc number. Each controller's drawing
+// says which cc is which (src/midi-knobs.js); one nobody has drawn learns
+// them once. They take what a cc section takes.
+const portableSection = (description, name) => ({
+  ...TRIGGER_SCHEMAS.cc,
+  description,
+  ...(name ? { validateName: integerIn(1, 64) } : { requiresName: false, allowsName: false, validateName: undefined }),
+  attributes: Object.fromEntries(Object.entries(TRIGGER_SCHEMAS.cc.attributes).map(([k, a]) => [k, { ...a }])),
+});
+TRIGGER_SCHEMAS.knob = portableSection('A controller\'s knob by its place, numbered from 1 on any controller: it drives a variable (controls)', true);
+TRIGGER_SCHEMAS.slider = portableSection('A controller\'s slider (fader) by its place, numbered from 1 on any controller: it drives a variable (controls)', true);
+TRIGGER_SCHEMAS.wheel = portableSection('The mod wheel or strip of any controller (cc 1): it drives a variable (controls)', false);
+
 // Every modulator can glide to each new value instead of jumping (`slew`)
 for (const schema of Object.values(COMPONENT_SCHEMAS)) {
   if (schema.role !== ComponentRole.MODULATOR) continue;
@@ -2157,11 +2171,15 @@ const MODULATION_SOURCES = [...MODULATOR_TYPES, ...Object.keys(BUILT_IN_SOURCES)
 const EXTERNAL_SOURCES = {
   cc: { pattern: /^cc(\d{1,3})$/, max: 127, min: 0, says: 'a controller knob or slider (CC) by its number, 0 to 1: cc74' },
   pad: { pattern: /^pad(\d{1,2})$/, max: 64, min: 1, says: 'how hard a controller pad is pressed, 0 to 1: pad3' },
+  knob: { pattern: /^knob(\d{1,2})$/, max: 64, min: 1, says: 'a controller\'s knob by its place, on any controller, 0 to 1: knob1' },
+  slider: { pattern: /^slider(\d{1,2})$/, max: 64, min: 1, says: 'a controller\'s slider by its place, 0 to 1: slider1' },
+  wheel: { pattern: /^wheel()$/, max: 0, min: 0, says: 'the mod wheel, 0 to 1: wheel' },
 };
 function externalSource(name) {
   for (const [kind, { pattern, min, max }] of Object.entries(EXTERNAL_SOURCES)) {
     const m = pattern.exec(String(name));
     if (!m) continue;
+    if (m[1] === '') return { kind, number: null };
     const number = parseInt(m[1], 10);
     return number >= min && number <= max ? { kind, number } : null;
   }
@@ -2343,6 +2361,7 @@ function initializeChordValues() {
   TRIGGER_SCHEMAS.key.attributes.chord.values = chordNames;
   TRIGGER_SCHEMAS.pad.attributes.chord.values = chordNames;
   TRIGGER_SCHEMAS.cc.attributes.chord.values = chordNames;
+  for (const t of ['knob', 'slider', 'wheel']) TRIGGER_SCHEMAS[t].attributes.chord.values = chordNames;
 
 }
 

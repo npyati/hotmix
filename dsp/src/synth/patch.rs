@@ -26,8 +26,9 @@ pub const ROUTE_FIELDS: usize = 8;
 pub const MOD_EXT_FIELDS: usize = 8;
 /// Values a steps modulator holds at most
 pub const MAX_STEPS: usize = 64;
-/// Controls a synth reads directly: cc 0..127, then pads 1..64
-pub const CONTROLS: usize = 192;
+/// Controls a synth reads directly: cc 0..127, then pads 1..64, then
+/// knobs 1..64, sliders 1..64 and the wheel (CL-69, patch-format.js)
+pub const CONTROLS: usize = 321;
 
 /// How a source value moves a control (modulation.js `deltaFor`)
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -198,6 +199,28 @@ pub struct Patch {
     pub order: [usize; MAX_OSCS],
     /// Every steps modulator's values, one after another
     pub steps: Vec<f64>,
+    /// The routes into each oscillator and each modulator, in route order
+    /// (Synth::set_patch fills it), so a control step reads only its own
+    pub index: RouteIndex,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RouteIndex {
+    pub osc: [[u8; MAX_ROUTES]; MAX_OSCS],
+    pub osc_n: [u8; MAX_OSCS],
+    pub mods: [[u8; MAX_ROUTES]; MAX_MODS],
+    pub mods_n: [u8; MAX_MODS],
+}
+
+impl RouteIndex {
+    #[inline]
+    pub fn into_osc(&self, i: usize) -> &[u8] {
+        &self.osc[i][..self.osc_n[i] as usize]
+    }
+    #[inline]
+    pub fn into_mod(&self, m: usize) -> &[u8] {
+        &self.mods[m][..self.mods_n[m] as usize]
+    }
 }
 
 fn adsr(f: &[f32]) -> Adsr {
@@ -332,7 +355,7 @@ impl Patch {
             return None; // a steps modulator needs its values
         }
         let order = evaluation_order(n_osc, &links);
-        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64, links, order, steps })
+        Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64, links, order, steps, index: RouteIndex::default() })
     }
 
     /// The modulator extension, from `at` (just after the routes): each
@@ -379,6 +402,25 @@ impl Patch {
             at += lens[i];
         }
         Some(())
+    }
+
+    /// Fill `index` from `routes`
+    pub fn index_routes(&mut self) {
+        let mut index = RouteIndex::default();
+        for (r, route) in self.routes.iter().enumerate().take(MAX_ROUTES) {
+            match route.target {
+                Target::Osc(o, _) if o < MAX_OSCS => {
+                    index.osc[o][index.osc_n[o] as usize] = r as u8;
+                    index.osc_n[o] += 1;
+                }
+                Target::Mod(m, _) if m < MAX_MODS => {
+                    index.mods[m][index.mods_n[m] as usize] = r as u8;
+                    index.mods_n[m] += 1;
+                }
+                _ => {}
+            }
+        }
+        self.index = index;
     }
 
     /// Whether `other` has the same parts, so a change between them can

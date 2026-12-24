@@ -103,8 +103,8 @@ describe('the worklet processors', () => {
 
   const block = (fill) => new Float32Array(128).fill(fill);
 
-  it('registers the filter, the room, the drive, the crusher, the shifter and the synth', () => {
-    expect(Object.keys(registered).sort()).toEqual(['hotmix-crush', 'hotmix-drive', 'hotmix-filter', 'hotmix-reverb', 'hotmix-shift', 'hotmix-synth']);
+  it('registers the filter, the room, the drive, the crusher, the shifter, the limiter and the synth', () => {
+    expect(Object.keys(registered).sort()).toEqual(['hotmix-crush', 'hotmix-drive', 'hotmix-filter', 'hotmix-limiter', 'hotmix-reverb', 'hotmix-shift', 'hotmix-synth']);
   });
 
   /** A second of a 220 Hz sine through a processor, in blocks; the output */

@@ -140,7 +140,7 @@ find the line a control writes to, and to place diagnostics.
 | `src/engine/synth-voice.js` | A note the synth plays, shaped like a `voice.js` Voice for the engine and the players; each call becomes a command to the synth. Notes with effects in their own note or key section still play as Voices. |
 
 The master chain is
-`voices -> bus -> [compressor] -> [filter] -> [effect] -> [limiter] -> [volume modulation] -> master gain -> output`.
+`voices -> bus -> [compressor] -> [filter] -> [effect] -> [volume modulation] -> [limiter] -> master gain -> output`.
 Mixes and send returns (`routing.js`) play into the head of that chain, so
 master still finishes everything; a voice routed into a mix or a send
 reaches it through a permanent input the engine keeps for each name.

@@ -20,6 +20,7 @@ export const APP_COMMANDS = [
     ['Rewind…', 'Go back to an earlier state of your instrument, from this session or an earlier one.'],
     ['Open DX7 Patch…', 'Open a DX7 voice or bank (.syx, from Dexed or the M-VAVE FM-1) as oscillators driving each other. You can also drop one on the page. See <a href="./oscillators.html#dx7">opening a DX7 patch</a>.'],
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],
+    ['Publish', 'Publish this instrument at hotmix.studio/i for anyone to play and copy. Opens a new tab; publish in the top bar does the same.'],
     ['Reset to Seed Document', 'Go back to the starting document. Your current one is kept in the library.'],
   ]],
   ['remixing', [
@@ -48,7 +49,6 @@ export const APP_COMMANDS = [
     ['Increase Line Spacing', 'More space between lines. Cmd/Ctrl + ].'],
     ['Decrease Line Spacing', 'Less space between lines. Cmd/Ctrl + [.'],
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
-    ['Toggle Ruled Panes', 'One open sheet, or three panes divided by rules.'],
     ['Night', 'Light ink on dark paper, or back to day. Also the day/night button in the top bar.'],
     ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
     ['Preferences', 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs and learned pads, autosave, text size.'],

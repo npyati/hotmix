@@ -20,11 +20,12 @@ export const PREF_DEFAULTS = Object.freeze({
   phoneMode: 'play',      // the phone's mode: play, shape or write
   visualizer: null,       // which display the scope shows; null: the first
   editor: { fontSize: 14, lineHeight: 1.6 },
-  layout: { topbar: true, sheet: 'open' },
+  layout: { topbar: true },
   octave: 0,              // the computer keyboard's octave shift
   autosave: true,         // keep the open document in this browser
   midiOff: [],            // MIDI inputs turned off, by device name
   midiPads: {},           // pads learned for a device with no drawing, by name
+  midiKnobs: {},          // knobs and sliders learned for a device with no drawing, by name
   controllerLearned: {},  // the controller view's learned controls, by drawing
   colourSliders: 'rgb',   // the colour picker's sliders: 'rgb' (with Lt) or 'hsl'
 });

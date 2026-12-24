@@ -47,21 +47,24 @@ import { readoutHTML, chordHTML, fitChordSize } from './ui/readout.js';
 import { setupMediaSession } from './ui/media-session.js';
 import { tempoOf } from './engine/resolve.js';
 import { initTheme, themeIsDark, currentTheme, onThemeApplied, nightOn, setNight } from './ui/themes.js';
+import { setClassicLook } from './ui/classic-look.js';
 import { sectionColors } from './ui/section-colors.js';
 import { sectionColorHighlight, refreshSectionColors } from './editor/section-colors.js';
 import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
+import { initWriteBar } from './ui/write-bar.js';
 import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
 import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
 import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
-import { inputsOff, setInputOn, learnedPads, saveLearnedPads } from './midi-inputs.js';
+import { inputsOff, setInputOn, learnedPads, saveLearnedPads, learnedKnobs, saveLearnedKnobs } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
 import { sectionFor, devicesForPort, ccSends } from './midi-devices.js';
 import { MidiOut, ClockOut, ClockIn } from './midi-out.js';
-import { matchController } from './controllers/index.js';
+import { matchController, withLearned } from './controllers/index.js';
+import { portableFor, portableScope, portableSource, portableName } from './midi-knobs.js';
 import { newStepLine } from './ui/step-row.js';
 import { getPref, setPref, updatePref } from './prefs.js';
 import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
@@ -74,6 +77,7 @@ import { setupTouchControls, refreshTouchControls } from './ui/touch-controls.js
 import { setupPlayMode, togglePlayMode, refreshPlayMode } from './ui/play-mode.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
+let writeBar = null; // the phone's write bar, which follows it too (src/ui/write-bar.js)
 
 // ============================================================================
 // BOOTSTRAP
@@ -100,6 +104,8 @@ function initializeNewArchitecture() {
   }
   const tray = document.getElementById('component-tray');
   if (tray) palette = initTray(tray, () => editorView, { onTake: takePiece, onCloseSource: () => setRemixSource(null) });
+  const leftPane = document.querySelector('.left-pane');
+  if (leftPane) writeBar = initWriteBar(leftPane, () => editorView);
   // The parser resets its store on every keystroke. The engine keeps its
   // own, so a half-typed score can't change the patch a loop is playing
   const engine = initializeAudioEngine(audioContext, new InstanceStore());
@@ -185,6 +191,18 @@ async function copyShareLink() {
   }
 }
 
+// Publishing: the community at hotmix.studio takes the text in the fragment,
+// like a share link, so signing in and posting happen on its own site
+// (home/worker/). The name rides along to fill in the form.
+const COMMUNITY = 'https://hotmix.studio';
+async function publishToCommunity() {
+  const text = stampDocument(getDocumentText());
+  const name = library.current() || fileName || '';
+  const url = `${COMMUNITY}/publish#doc=${await encodeShare(text)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+  if (!window.open(url, '_blank', 'noopener')) location.href = url;
+  if (usesSamples(text)) flashStatus('publishing carries the text, not the sound files', 5000);
+}
+
 // ============================================================================
 // PARSE/APPLY PIPELINE
 // ============================================================================
@@ -264,6 +282,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
   if (editorView) editorView.dispatch({ effects: refreshSectionColors.of(null) });
 
   markDefinedKeys();
+  setClassicLook(result.look === 'classic');
   visualizer?.configure(instanceStore);
 
   // With a loop in the document, only a clean parse reaches the engine, so
@@ -604,7 +623,9 @@ const sustainedNotes = new Set(); // inputIds released while the pedal is down
 // mapped variable across its [min, max] range, writing back into the text
 // like any panel edit
 function handleMIDIControlChange(ccNumber, ccValue, scope = `cc_${ccNumber}`) {
-  if (ccNumber === 64) {
+  if (ccNumber === null) {
+    // A portable part (knob 1, wheel): only its section, no sustain or all-off
+  } else if (ccNumber === 64) {
     setSustain(ccValue >= 64);
   } else if (ccNumber === 120 || ccNumber === 123) {
     stopAllNotes();
@@ -689,6 +710,27 @@ function deviceScope(base, portName) {
 }
 function padScope(pad, portName = '') {
   return pad ? deviceScope(`pad_${pad}`, portName) : null;
+}
+
+// The portable words a device's cc is (CL-69, src/midi-knobs.js): its
+// drawing says which cc is knob 1, or knobs learned for it in this browser
+function portableWords(cc, channel, portName) {
+  const drawn = portName ? matchController(portName) : null;
+  const controller = drawn ? withLearned(drawn, getPref('controllerLearned')?.[drawn.id]) : null;
+  return portableFor({ controller, learned: !drawn && portName ? learnedKnobs(portName) : null, cc, channel });
+}
+
+// A knob 1 / slider 2 / wheel moved: its section (as a cc section would)
+// and its modulation source (`modulation knob1`)
+function playPortable(word, value, portName) {
+  const scope = deviceScope(portableScope(word), portName);
+  if (scope && (isChordScope(scope) || instanceStore.hasTaps(scope))) {
+    const down = value >= 64;
+    if (down !== activeModifierScopes.has(scope) || (down && isLatch(scope))) holdModifier(scope, down);
+  }
+  if (scope) handleMIDIControlChange(null, value, scope);
+  if (audioEngine) audioEngine.setControl(portableSource(word), value / 127);
+  return scope;
 }
 
 // A `key c1` section turns that MIDI key into a chord key
@@ -844,7 +886,10 @@ function handleMIDIMessage(message, portName = '') {
     handleMIDIControlChange(data1, data2, ccScope);
     // Any knob is a modulation source too (`modulation cc74`)
     if (audioEngine) audioEngine.setControl(`cc${data1}`, data2 / 127);
-    showMIDIActivity(`cc ${data1} · ${data2}`);
+    // And by its place on the controller: knob 1, slider 2, wheel (CL-69)
+    const words = portableWords(data1, channel + 1, portName);
+    for (const word of words) playPortable(word, data2, portName);
+    showMIDIActivity(words.length ? `${portableName(words[0])} · cc ${data1} · ${data2}` : `cc ${data1} · ${data2}`);
   } else if (kind === 0xd0 || kind === 0xa0) {
     // Aftertouch: channel pressure moves every note, poly pressure one key's
     // (`modulation pressure`)
@@ -876,6 +921,12 @@ function playOnScreen({ kind, number, value, down, device = null }) {
   const portName = device ? (instanceStore.devices?.get(device)?.match || '') : '';
   if (kind === 'cc') {
     handleMIDIMessage({ data: [0xb0, number, value] }, portName);
+    return;
+  }
+  if (kind === 'knob' || kind === 'slider' || kind === 'wheel') {
+    const word = { word: kind, number: kind === 'wheel' ? null : number };
+    playPortable(word, value, portName);
+    showMIDIActivity(`${portableName(word)} · ${value}`);
     return;
   }
   if (kind === 'pad') {
@@ -1136,7 +1187,7 @@ const CHORD_ABBR = {
 };
 
 // On a phone the chord keys sit four across, as many rows as they need,
-// above the sharps and the naturals (style.css reads these variables)
+// above the piano octave (style.css reads these variables)
 const NUMBER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const CHORDS_ACROSS = 4;
 function spreadChordKeys() {
@@ -1151,9 +1202,10 @@ function spreadChordKeys() {
     el.style.setProperty('--chord-row', String(Math.floor(i / CHORDS_ACROSS) + 1));
   });
   const rows = Math.ceil(keys.length / CHORDS_ACROSS);
+  // The sharps share the naturals' row and hang over their top, as on a piano
   layout?.style.setProperty('--sharp-row', String(rows + 1));
-  layout?.style.setProperty('--white-row', String(rows + 2));
-  layout?.style.setProperty('--key-rows', `${rows ? `repeat(${rows}, 52px) ` : ''}minmax(52px, 1fr) minmax(88px, 1.6fr)`);
+  layout?.style.setProperty('--white-row', String(rows + 1));
+  layout?.style.setProperty('--key-rows', `${rows ? `repeat(${rows}, 44px) ` : ''}minmax(140px, 1fr)`);
 }
 
 function markDefinedKeys() {
@@ -1507,6 +1559,7 @@ function onDocChanged(update) {
 
 function onCursorLine(lineNumber, update) {
   palette?.refresh();
+  writeBar?.refresh();
   const fromPanel = update.transactions.some(tr => tr.annotation(uiEditAnnotation));
   if (fromPanel) return;
   if (update.docChanged) return; // scheduleSync's full sync rebuilds the panel
@@ -2267,13 +2320,13 @@ function choosePreference(id, value) {
   if (id === 'night') setNight(value === null ? null : value === 'on');
   else if (id === 'engine') chooseEngine(value);
   else if (id === 'topbar') { layout.topbar = value; applyLayout(); }
-  else if (id === 'sheet') { layout.sheet = value; applyLayout(); }
   else if (id === 'fontSize' && editorView) changeFontSize(editorView, value);
   else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
   else if (id === 'octave') shiftOctave(value);
   else if (id === 'autosave') setAutosave(value);
   else if (id.startsWith('midi:')) setMIDIInputOn(id.slice(5), value);
   else if (id.startsWith('pads:')) saveLearnedPads(id.slice(5), []);
+  else if (id.startsWith('knobs:')) { saveLearnedKnobs(id.slice(6), null); refreshController(); }
   else if (id.startsWith('learned:')) {
     updatePref('controllerLearned', (all) => { const next = { ...all }; delete next[id.slice(8)]; return next; });
     refreshController();
@@ -2290,10 +2343,10 @@ function setAutosave(on) {
 }
 
 // ============================================================================
-// LAYOUT PREFERENCES (top bar on/off, open sheet vs ruled panes)
+// LAYOUT PREFERENCES (top bar on/off)
 // ============================================================================
 
-const layout = { topbar: true, sheet: 'open' };
+const layout = { topbar: true };
 
 function loadLayout() {
   Object.assign(layout, getPref('layout'));
@@ -2303,8 +2356,7 @@ function loadLayout() {
 function applyLayout() {
   const root = document.documentElement;
   root.dataset.topbar = layout.topbar ? 'on' : 'off';
-  root.dataset.sheet = layout.sheet === 'ruled' ? 'ruled' : 'open';
-  setPref('layout', { ...layout });
+  setPref('layout', { topbar: layout.topbar });
   // Canvas sizes follow their boxes
   window.dispatchEvent(new Event('resize'));
 }
@@ -2315,11 +2367,6 @@ function layoutCommands() {
       name: 'Toggle Top Bar',
       description: 'Show or hide the bar with the wordmark and links (the pane headers come back when it is hidden)',
       run: () => { layout.topbar = !layout.topbar; applyLayout(); },
-    },
-    {
-      name: 'Toggle Ruled Panes',
-      description: 'Switch between one open sheet and three panes divided by rules',
-      run: () => { layout.sheet = layout.sheet === 'ruled' ? 'open' : 'ruled'; applyLayout(); },
     },
   ];
 }
@@ -2346,6 +2393,7 @@ function wireTopBar() {
     loop: () => sequencer.open(),
     play: () => togglePlayMode(),
     share: () => copyShareLink(),
+    publish: () => publishToCommunity(),
     starters: () => openPalette('Open Starter'),
     commands: () => openPalette(),
     themes: () => openPalette('Theme:'),
@@ -2424,6 +2472,11 @@ function createAppEditor(initialDoc) {
       name: 'Copy Share Link',
       description: 'Copy a URL that opens this exact instrument',
       run: () => copyShareLink(),
+    },
+    {
+      name: 'Publish',
+      description: 'Publish this instrument to hotmix.studio/i, for anyone to play and copy',
+      run: () => publishToCommunity(),
     },
     {
       name: 'Controller',

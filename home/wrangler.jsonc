@@ -1,12 +1,34 @@
-// The homepage on Cloudflare: home/site/ served as the "hotmix-home"
-// Worker's static assets at hotmix.studio. The instrument is a separate
-// Worker ("hotmix", the repo's root wrangler.jsonc) at play.hotmix.studio.
-// Steps to put it live are in home/README.md.
+// hotmix.studio on Cloudflare: the homepage's static pages (site/) and
+// Instruments, the community (worker/), as the "hotmix-home" Worker. The
+// instrument is a separate Worker ("hotmix", the repo's root wrangler.jsonc)
+// at play.hotmix.studio. Steps to put it live are in home/README.md.
 {
   "name": "hotmix-home",
+  "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./site"
+    "directory": "./site",
+    "binding": "ASSETS",
+    // Static files are served without the script, except the list of
+    // instruments, which the script renders with what's been published.
+    // Addresses with no file (/i/<id>, /publish, /reports, /api/*) reach
+    // the script anyway.
+    "run_worker_first": ["/i/"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hotmix-community",
+      "database_id": "5aa7ae84-7ce5-44e2-b1f6-42e64a1f3ec1",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "vars": {
+    "RP_ID": "hotmix.studio",
+    "ORIGIN": "https://hotmix.studio",
+    "PLAY": "https://play.hotmix.studio/",
+    // The handle that can review reports at /reports; empty, nobody can
+    "ADMIN_HANDLE": ""
   },
   "routes": [
     { "pattern": "hotmix.studio", "custom_domain": true }

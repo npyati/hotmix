@@ -379,9 +379,9 @@ class Parser {
         i = block.endLine - 1;
         continue;
       }
-      // "hot mix classic" (or "clarity classic") at the margin was an easter
-      // egg, a one-bit look retired with the other looks on Dec 23; the
-      // line is still read, so documents that have it stay clean.
+      // An easter egg: "hot mix classic" (or "clarity classic") at the
+      // margin puts the app in its one-bit look for as long as the line is
+      // there (src/ui/classic-look.js). Listed nowhere on purpose.
       if (/^(?:hot\s+mix|clarity)\s+classic\s*$/i.test(line)) {
         this._closeBlocks();
         look = 'classic';
@@ -1006,7 +1006,7 @@ class Parser {
 
     // Unnamed sections (master, play, bass) are their own scope; one that
     // says which device it is from is its own too (cc_74 from pads)
-    const from = ['pad', 'key', 'cc'].includes(triggerType) ? this._fromBelow(indent) : null;
+    const from = ['pad', 'key', 'cc', 'knob', 'slider', 'wheel'].includes(triggerType) ? this._fromBelow(indent) : null;
     const scopeKey = (triggerName ? `${triggerType}_${triggerName}` : triggerType) + (from ? ` from ${from}` : '');
 
     if (ctx.sectionLines.has(scopeKey)) {
@@ -1761,10 +1761,10 @@ class Parser {
             // A controller's knob (cc74) or pad pressure (pad3), read directly
             p.ref.componentType = p.name;
             p.ref.builtIn = true;
-          } else if (!info && /^(cc|pad)\d+$/.test(p.name)) {
+          } else if (!info && /^(cc|pad|knob|slider)\d+$/.test(p.name)) {
             err(p.name.startsWith('cc')
               ? `"${p.name}": a CC number runs from 0 to 127`
-              : `"${p.name}": pads are numbered from 1 to 64`);
+              : `"${p.name}": ${p.name.replace(/\d+$/, '')}s are numbered from 1 to 64`);
           } else if (info && info.type === 'variable') {
             err(`"${p.name}" is a variable, and a variable can't modulate; to scale a modulation by it, write "modulation <lfo> * ${p.name}"`);
           } else if (!info) {
