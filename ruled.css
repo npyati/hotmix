@@ -11,16 +11,16 @@
    ========================================================================== */
 
 :root[data-theme="ruled"] {
-  --paper: #f5f3ee;
+  --paper: #faf9f6;
   --ink: #000000;
   --spot: #ec008c;
   --spot-blend: multiply;
   --cyan: #00aeef;
   --magenta: #ec008c;
   --yellow: #ffde00;
-  --bg-deep: #f5f3ee;
-  --bg-surface: #f5f3ee;
-  --bg-raised: #f5f3ee;
+  --bg-deep: #faf9f6;
+  --bg-surface: #faf9f6;
+  --bg-raised: #faf9f6;
   --border: #000000;
   --border-strong: #000000;
   --edge: #000000;
@@ -752,7 +752,6 @@
 .colour-papers { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink, currentColor); }
 .colour-paper { display: flex; align-items: center; gap: 8px; padding: 8px; }
 .colour-paper-dot { width: 12px; height: 12px; flex: none; }
-.colour-paper.is-faint .colour-paper-word { text-decoration: underline wavy var(--magenta, #ec008c); text-underline-offset: 3px; }
 
 /* A dropdown (a long list, or a component by name): flat, underlined */
 :root[data-theme="ruled"] .slider-container select {

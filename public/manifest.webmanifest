@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f5f3ee",
-  "theme_color": "#f5f3ee",
+  "background_color": "#faf9f6",
+  "theme_color": "#faf9f6",
   "categories": ["music"],
   "icons": [
     { "src": "brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

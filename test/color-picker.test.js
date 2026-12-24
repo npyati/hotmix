@@ -52,8 +52,8 @@ describe('the any-colour picker is Swatch\'s (R, G, B and Lt, or H, S, L)', () =
 
   it('measures contrast as WCAG does, and calls yellow on the day paper faint', () => {
     expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
-    expect(contrastRatio([255, 255, 0], hexToRGB('#f5f3ee'))).toBeLessThan(FAINT_RATIO);
-    expect(contrastRatio([0, 0, 255], hexToRGB('#f5f3ee'))).toBeGreaterThan(FAINT_RATIO);
+    expect(contrastRatio([255, 255, 0], hexToRGB('#faf9f6'))).toBeLessThan(FAINT_RATIO);
+    expect(contrastRatio([0, 0, 255], hexToRGB('#faf9f6'))).toBeGreaterThan(FAINT_RATIO);
   });
 
   it('writes a palette name when the colour is one, otherwise the hex', () => {

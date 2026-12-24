@@ -69,7 +69,7 @@ export function setNight(on) {
 }
 
 export const RULED_TOKENS = {
-  '--paper': '#f5f3ee',
+  '--paper': '#faf9f6',
   '--ink': '#000000',
   '--spot': '#ec008c',
   '--spot-blend': 'multiply',
@@ -77,9 +77,9 @@ export const RULED_TOKENS = {
   '--magenta': '#ec008c',
   '--yellow': '#ffde00',
 
-  '--bg-deep': '#f5f3ee',
-  '--bg-surface': '#f5f3ee',
-  '--bg-raised': '#f5f3ee',
+  '--bg-deep': '#faf9f6',
+  '--bg-surface': '#faf9f6',
+  '--bg-raised': '#faf9f6',
   '--border': '#000000',
   '--border-strong': '#000000',
   '--edge': '#000000',

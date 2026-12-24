@@ -267,7 +267,7 @@ class UIGenerator {
       recent: () => [...this.sectionColors.values()]
         .map(c => c.name)
         .filter(n => n && !values.includes(n) && n !== written),
-      papers: () => ({ day: '#f5f3ee', night: '#161513' }),
+      papers: () => ({ day: '#faf9f6', night: '#161513' }),
       onPreview: (hex) => {
         custom.classList.add('is-chosen');
         custom.style.setProperty('--swatch', hex);

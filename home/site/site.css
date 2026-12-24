@@ -7,7 +7,7 @@
 @font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url('/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
 
 :root {
-  --paper: #f5f3ee;
+  --paper: #faf9f6;
   --ink: #000000;
   --text-body: #444444;
   --text-muted: #777777;
@@ -74,6 +74,11 @@ a.section:focus-visible { outline: 2px solid var(--spot); outline-offset: 4px; }
 .line > span:first-child { padding-left: 0; }
 .part { border-bottom: 3px solid var(--ink); }
 .part.spot { border-bottom-color: var(--spot); }
+/* The value's bar is a slider: spot up to the value, ink after it */
+.slide { border-bottom: 0; background: linear-gradient(to right, var(--spot) var(--fill, 33%), var(--ink) var(--fill, 33%)) left bottom / 100% 3px no-repeat; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.slide .val { display: inline-block; min-width: 4ch; }
+.slide:focus { outline: none; }
+.slide:focus-visible { outline: 2px solid var(--spot); outline-offset: 4px; }
 .labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); margin: 16px 0 0; padding: 0; list-style: none; counter-reset: label; font-size: 13px; line-height: 1.5; color: var(--text-body); }
 .labels li { counter-increment: label; }
 .labels li::before { content: counter(label, lower-alpha) ".  "; }
@@ -176,6 +181,21 @@ a.play:focus-visible, .copy:focus-visible, .back:focus-visible { outline: 2px so
 .empty { margin: 0 0 96px; padding: 18px 0; color: var(--text-body); }
 .made, .family-wrap, .changes, .report, .publish, .none { display: grid; grid-template-columns: subgrid; padding: 28px 0 40px; }
 .made-title { margin: 0 0 12px; font-size: 13px; font-weight: 400; font-family: var(--font-mono); color: var(--spot); }
+.made-count { margin: 0 0 12px; color: var(--text-body); }
+
+/* The wordmark in the running header, linking home */
+.mark { display: block; line-height: 0; }
+.mark img { display: block; height: 24px; width: auto; }
+.running:has(.mark) { align-items: center; }
+
+/* The starters under what people published: a smaller section */
+.cat-head.minor { padding: 56px 0 24px; }
+.cat-head.minor .cat-title { font-size: 26px; }
+.minor-list .entry { padding: 12px 0 14px; }
+.minor-list .entry .name { font-size: 16px; }
+.minor-list .entry .desc, .minor-list .entry .no { font-size: 13px; }
+.minor-list { display: grid; grid-template-columns: subgrid; }
+.minor-list > .catalogue { grid-column: 1 / -1; }
 .made > *, .changes > *, .report > *, .none > * { grid-column: 1 / -1; }
 .family-col { grid-column: span 6; }
 .family { margin: 0; padding: 0; list-style: none; }
