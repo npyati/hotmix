@@ -60,7 +60,10 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
 
   sections.push({
     title: 'document',
-    rows: [{ id: 'autosave', label: 'keep in this browser', kind: 'choice', value: prefs.autosave !== false, options: onOff }],
+    rows: [
+      { id: 'autosave', label: 'keep in this browser', kind: 'choice', value: prefs.autosave !== false, options: onOff },
+      { id: 'panelScrollsText', label: 'panel click shows the text', kind: 'choice', value: prefs.panelScrollsText === true, options: onOff },
+    ],
   });
 
   // Every input connected now, and any turned off that isn't

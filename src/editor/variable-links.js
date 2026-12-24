@@ -89,6 +89,21 @@ export function goToVariable(view, name) {
   return true;
 }
 
+/**
+ * Scroll line `n` into view and flash it, leaving the selection and focus
+ * where they are (the panel's "scroll the text to it" preference).
+ */
+export function flashLine(view, n) {
+  const doc = view.state.doc;
+  if (!Number.isInteger(n) || n < 1 || n > doc.lines) return false;
+  const from = doc.line(n).from;
+  view.dispatch({ effects: [EditorView.scrollIntoView(from, { y: 'center' }), flashEffect.of(null)] });
+  requestAnimationFrame(() => view.dispatch({ effects: flashEffect.of(n) }));
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => view.dispatch({ effects: flashEffect.of(null) }), 1600);
+  return true;
+}
+
 /** F12: go to the definition of the variable under the cursor */
 export function goToDefinitionCommand(view) {
   const pos = view.state.selection.main.head;
