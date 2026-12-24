@@ -153,7 +153,7 @@ impl Overrides {
 
 #[derive(Clone, Copy, Debug)]
 enum Action {
-    On { slot: usize, freq: f64, gain: f64, velocity: f64, midi: f64, overrides: Overrides },
+    On { slot: usize, freq: f64, gain: f64, velocity: f64, midi: f64, pressure: f64, overrides: Overrides },
     Off { max_release: f64 },
     Stop,
     Glide { freq: f64, seconds: f64 },
@@ -301,7 +301,7 @@ impl Synth {
     #[allow(clippy::too_many_arguments)]
     pub fn note_on(&mut self, id: u32, slot: usize, freq: f64, gain: f64, velocity: f64, midi: f64, frame: u64, overrides: Overrides) {
         let slot = slot.min(MAX_PATCHES - 1);
-        self.schedule(frame, id, Action::On { slot, freq, gain, velocity, midi, overrides });
+        self.schedule(frame, id, Action::On { slot, freq, gain, velocity, midi, pressure: 0.0, overrides });
     }
 
     /// Release note `id` at `frame`, its release taking at most
@@ -347,8 +347,16 @@ impl Synth {
 
     /// One note's own aftertouch, 0..1
     pub fn set_note_pressure(&mut self, id: u32, value: f64) {
+        let value = value.clamp(0.0, 1.0);
         for v in self.voices.iter_mut().filter(|v| v.active && v.id == id) {
-            v.pressure = value.clamp(0.0, 1.0);
+            v.pressure = value;
+        }
+        // Messages can arrive together before the first render. Keep the
+        // latest value on the start itself so cancellation removes both.
+        for e in self.events.iter_mut().filter(|e| e.id == id) {
+            if let Action::On { pressure, .. } = &mut e.action {
+                *pressure = value;
+            }
         }
     }
 
@@ -367,7 +375,7 @@ impl Synth {
     fn apply(&mut self, e: Event) {
         let sr = self.sample_rate;
         match e.action {
-            Action::On { slot: patch, freq, gain, velocity, midi, overrides } => {
+            Action::On { slot: patch, freq, gain, velocity, midi, pressure, overrides } => {
                 // Reclaim a release tail before a held note. Several notes can
                 // start in one frame, so break ties by start order, never by
                 // slot index (which would keep stealing the replacement).
@@ -380,6 +388,7 @@ impl Synth {
                 self.voices[slot].start_order = self.starts;
                 self.starts = self.starts.wrapping_add(1);
                 self.voices[slot].start(&self.patches[patch], patch, sr, e.id, freq, gain, velocity, midi, e.frame, &overrides);
+                self.voices[slot].pressure = pressure;
             }
             Action::Off { max_release } => {
                 for v in self.voices.iter_mut().filter(|v| v.active && v.id == e.id) {
