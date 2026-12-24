@@ -213,3 +213,20 @@ describe('8: starts and stops are taps; a second tap on starts stops it', async 
     expect(transportSteps({ goes: 'chorus' }, { down: true, tracks })).toEqual([{ op: 'goTo', name: 'chorus' }]);
   });
 });
+
+describe('11: Format Document places settings under a short-form filter inside an instrument', async () => {
+  const { formatDocument } = await import('../src/editor/format.js');
+  const ragged = [
+    'lfo wob\n  rate 2\ninstrument kick\n\toscillator\n\t  wave sine\n\t  highpass 1200\n\t    resonance 3\n\t      modulation wob\n\t  volume 50\n',
+    'instrument kick\n   oscillator\n      wave sine\n      highpass 1200\n         resonance 3\n      volume 50\n',
+  ];
+
+  it.each(ragged)('two spaces a level, three levels deep, %#', (text) => {
+    const out = formatDocument(text);
+    expect(out).toContain('\n    highpass 1200\n      resonance 3\n');
+    expect(out).toContain('\n    volume 50\n');
+    // and it means what it meant
+    const store = (t) => JSON.stringify(parse(t).store.components);
+    expect(store(out)).toBe(store(text));
+  });
+});
