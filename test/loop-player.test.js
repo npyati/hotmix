@@ -685,3 +685,90 @@ describe('Recorded timing in a loop', () => {
     expect(voices().map(v => v.startTime)).toEqual([expect.closeTo(0.95)]);
   });
 });
+
+// Separate probes keep the existing playback tests unchanged. The fake
+// clock and real parser/voices above allow direct measurements of gain.
+describe('Chord balance across inputs', () => {
+  it.each([
+    ['major7', 'on', 4, 0.5],
+    ['major', 'on', 3, 1 / Math.sqrt(3)],
+    ['major', 'off', 3, 1],
+    ['none', 'on', 1, 1],
+  ])('balances %s with balance %s equally on keys, preview and playback', (chord, balance, size, gain) => {
+    const { player, engine, score, voices } = playerFor(`  chord ${chord}\n  balance ${balance}`);
+    const loop = score(chord === 'none' ? 'note c4' : `note c4 chord ${chord}`);
+    const levels = () => voices().slice(-size).map(v => v.voiceGain.gain.value);
+    engine.noteOn(60);
+    const live = levels();
+    expect(live).toHaveLength(size);
+    for (const level of live) expect(level).toBeCloseTo(gain);
+    player.audition(loop, loop.events[0]);
+    expect(voices()).toHaveLength(2 * size);
+    expect.soft(levels()).toEqual(live);
+    player.start(loop);
+    expect(voices()).toHaveLength(2 * size);
+    expect.soft(levels()).toEqual(live);
+  });
+
+  it('balances the recorded chord independently of an overlapping note and its timing', () => {
+    const { player, score, tick, voices } = playerFor('  balance on');
+    const loop = score('quantize 50', 'note c3 for 4 velocity 100',
+      'note c4 chord major7 at 2 late 0.4 for 1.5 velocity 64');
+    const checkChord = notes => {
+      expect(notes).toHaveLength(4);
+      for (const note of notes) {
+        expect(note.velocity).toBe(64);
+        expect.soft(note.voiceGain.gain.value).toBeCloseTo(64 / 127 / 2, 6);
+      }
+    };
+    player.audition(loop, loop.events[1], 120);
+    checkChord(voices());
+    player.start(loop, 120);
+    tick(0.23);
+    const [bass, ...chord] = voices();
+    expect(bass.voiceGain.gain.value).toBeCloseTo(100 / 127, 6);
+    checkChord(chord);
+    for (const note of chord) {
+      expect(note.startTime).toBeCloseTo(0.3, 6);
+      expect(note.releaseAt).toBeCloseTo(0.7375, 6);
+    }
+  });
+
+  it('balances a triad by pitch count within each play group', () => {
+    const { player, score, voices } = playerFor([
+      'play pulse', '  mode strum', 'oscillator overtone', '  play pulse',
+    ].join('\n'));
+    player.start(score('note g3 chord major'), 120);
+    expect(voices()).toHaveLength(6);
+    for (const v of voices()) expect(v.voiceGain.gain.value).toBeCloseTo(1 / Math.sqrt(3));
+  });
+
+  it('counts the three held pitches when adding a seventh', () => {
+    const { player, score, tick, voices } = playerFor();
+    player.start(score('note g3', '  chord sus4 for 2', '  chord major', '  chord dominant7'), 120);
+    tick(0.42);
+    tick(0.67);
+    expect.soft(voices().find(v => v.startTime === 0.75).voiceGain.gain.value).toBe(0.5);
+    expect(voices().find(v => v.startTime === 0).voiceGain.gain.value).toBeCloseTo(1 / Math.sqrt(3));
+  });
+
+  it('restores the chord sizes at each attack on unmute', () => {
+    const { player, score, tick, voices } = playerFor('', TrackPlayer);
+    player.start(score('track held', '  note g3', '    chord sus4 for 2',
+      '    chord dominant7 for 2', 'track other', '  note g3 for 8'), 120);
+    tick(0.42);
+    player.setMuted('held', true);
+    tick(0.62);
+    player.setMuted('held', false);
+    expect(voices().slice(-4).map(v => v.chordSize)).toEqual([3, 3, 4, 4]);
+  });
+
+  it('applies both track volume and chord gain in preview', () => {
+    const { player, score, voices } = playerFor('', TrackPlayer);
+    const loop = score('track keys', '  volume 50', '  note c4 chord major', 'track bass', '  note c3 for 8');
+    const track = loop.tracks[0];
+    player.audition(track, track.events[0], 120);
+    expect(voices().map(v => v.velocity)).toEqual([64, 64, 64]);
+    for (const v of voices()) expect(v.voiceGain.gain.value).toBeCloseTo(64 / 127 / Math.sqrt(3));
+  });
+});
