@@ -266,6 +266,8 @@ impl Voice {
         }
         // Each modulator's value; routes into a modulator's own rate or
         // depth read the values of the step before
+        // A new route may refer to a source this note never started,
+        // or one retired by an earlier edit. Its old value is stale.
         let n_mods = self.mod_count.min(patch.mods.len());
         for m in 0..n_mods {
             let p = &patch.mods[m];
@@ -273,7 +275,7 @@ impl Voice {
             let mut depth = live.mod_depth(m);
             for (r, route) in patch.routes.iter().enumerate() {
                 if let Target::Mod(i, param) = route.target {
-                    if i != m {
+                    if i != m || route.source >= n_mods {
                         continue;
                     }
                     let v = self.mods[route.source].value * live.amount(r);
@@ -345,7 +347,7 @@ impl Voice {
             let mut duty = live.osc_duty(i);
             for (r, route) in patch.routes.iter().enumerate() {
                 if let Target::Osc(o, param) = route.target {
-                    if o != i {
+                    if o != i || route.source >= n_mods {
                         continue;
                     }
                     let v = self.mods[route.source].value * live.amount(r);
