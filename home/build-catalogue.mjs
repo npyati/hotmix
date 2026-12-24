@@ -20,7 +20,7 @@ import { PRESETS } from '../src/presets.js';
 import { encodeShare } from '../src/share.js';
 import { withFrom } from './worker/ids.js';
 import { escapeHtml, head, running, foot } from './worker/html.js';
-import { listPage } from './worker/pages.js';
+import { listPage, foldableText, FOLD_SCRIPT } from './worker/pages.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const CATALOGUE_DIR = resolve(here, 'site', 'i');
@@ -106,7 +106,7 @@ export function starterPage(s) {
     </section>
 
     <section class="text rule">
-      <pre id="text">${escapeHtml(s.doc)}</pre>
+      <pre id="text" class="foldable">${foldableText(s.doc)}</pre>
     </section>
     <script src="/children.js" defer></script>
     <script>
@@ -115,6 +115,7 @@ export function starterPage(s) {
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
       });
+${FOLD_SCRIPT}
     </script>
 ` + foot;
 }

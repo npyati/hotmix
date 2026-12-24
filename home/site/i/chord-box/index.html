@@ -43,96 +43,96 @@
     </section>
 
     <section class="text rule">
-      <pre id="text"># Chord box: hold 1-4 for a chord and play roots on the letter keys.
-# 5 and 6 latch a 7th and a 9th onto it, hold 7 to open the voicing,
-# 8 switches the strum to an arpeggio. Knobs 74 and 71: brightness, space.
-
-variable brightness = 2600 [400, 9000]
-variable space = 35 [0, 100]
-
-oscillator
-  wave sawtooth
-  volume 30
-  unison 3
-  spread 16
-  lowpass brightness
-    resonance 3
-  send hall space
-
-oscillator
-  wave sine
-  volume 35
-  part bass
-
-reverb hall
-  decay 3500
-  mix 100
-
-master
-  volume 75
-  attack 6
-  decay 900
-  sustain 45
-  release 900
-  tempo 100
-  leading on
-  register c4
-
-bass
-  mode root
-  octave -1
-
-play
-  mode strum
-  strum 30
-  rate 1/16
-  octaves 2
-
-key 1
-  chord major
-key 2
-  chord minor
-key 3
-  chord sus4
-key 4
-  chord dominant7
-key 5
-  latch
-  adds 7
-key 6
-  latch
-  adds 9
-key 7
-  voicing open
-key 8
-  latch
-  mode arp
-
-pad 1
-  chord major
-pad 2
-  chord minor
-pad 3
-  chord sus4
-pad 4
-  chord dominant7
-pad 5
-  latch
-  adds 7
-pad 6
-  latch
-  adds 9
-pad 7
-  voicing open
-pad 8
-  latch
-  mode arp
-
-knob 1
-  controls brightness
-knob 2
-  controls space
-</pre>
+      <pre id="text" class="foldable"><span class="ln"><span class="lt"># Chord box: hold 1-4 for a chord and play roots on the letter keys.</span>
+</span><span class="ln"><span class="lt"># 5 and 6 latch a 7th and a 9th onto it, hold 7 to open the voicing,</span>
+</span><span class="ln"><span class="lt"># 8 switches the strum to an arpeggio. Knobs 74 and 71: brightness, space.</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln"><span class="lt">variable brightness = 2600 [400, 9000]</span>
+</span><span class="ln"><span class="lt">variable space = 35 [0, 100]</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="7" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="7 lines">oscillator</span>
+</span><span class="ln"><span class="lt">  wave sawtooth</span>
+</span><span class="ln"><span class="lt">  volume 30</span>
+</span><span class="ln"><span class="lt">  unison 3</span>
+</span><span class="ln"><span class="lt">  spread 16</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">  lowpass brightness</span>
+</span><span class="ln"><span class="lt">    resonance 3</span>
+</span><span class="ln"><span class="lt">  send hall space</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">oscillator</span>
+</span><span class="ln"><span class="lt">  wave sine</span>
+</span><span class="ln"><span class="lt">  volume 35</span>
+</span><span class="ln"><span class="lt">  part bass</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">reverb hall</span>
+</span><span class="ln"><span class="lt">  decay 3500</span>
+</span><span class="ln"><span class="lt">  mix 100</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="8" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="8 lines">master</span>
+</span><span class="ln"><span class="lt">  volume 75</span>
+</span><span class="ln"><span class="lt">  attack 6</span>
+</span><span class="ln"><span class="lt">  decay 900</span>
+</span><span class="ln"><span class="lt">  sustain 45</span>
+</span><span class="ln"><span class="lt">  release 900</span>
+</span><span class="ln"><span class="lt">  tempo 100</span>
+</span><span class="ln"><span class="lt">  leading on</span>
+</span><span class="ln"><span class="lt">  register c4</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">bass</span>
+</span><span class="ln"><span class="lt">  mode root</span>
+</span><span class="ln"><span class="lt">  octave -1</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="4" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="4 lines">play</span>
+</span><span class="ln"><span class="lt">  mode strum</span>
+</span><span class="ln"><span class="lt">  strum 30</span>
+</span><span class="ln"><span class="lt">  rate 1/16</span>
+</span><span class="ln"><span class="lt">  octaves 2</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 1</span>
+</span><span class="ln"><span class="lt">  chord major</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 2</span>
+</span><span class="ln"><span class="lt">  chord minor</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 3</span>
+</span><span class="ln"><span class="lt">  chord sus4</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 4</span>
+</span><span class="ln"><span class="lt">  chord dominant7</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 5</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  adds 7</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 6</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  adds 9</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 7</span>
+</span><span class="ln"><span class="lt">  voicing open</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 8</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  mode arp</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 1</span>
+</span><span class="ln"><span class="lt">  chord major</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 2</span>
+</span><span class="ln"><span class="lt">  chord minor</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 3</span>
+</span><span class="ln"><span class="lt">  chord sus4</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 4</span>
+</span><span class="ln"><span class="lt">  chord dominant7</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 5</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  adds 7</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 6</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  adds 9</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 7</span>
+</span><span class="ln"><span class="lt">  voicing open</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 8</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  mode arp</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">knob 1</span>
+</span><span class="ln"><span class="lt">  controls brightness</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">knob 2</span>
+</span><span class="ln"><span class="lt">  controls space</span>
+</span><span class="ln"><span class="lt"></span></span></pre>
     </section>
     <script src="/children.js" defer></script>
     <script>
@@ -141,6 +141,25 @@ knob 2
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
       });
+      // Folding: a line with data-fold hides that many lines under it
+      (() => {
+        const lines = [...document.querySelectorAll('#text .ln')];
+        const toggle = (ln) => {
+          const shut = ln.classList.toggle('folded');
+          ln.setAttribute('aria-expanded', String(!shut));
+          const start = lines.indexOf(ln), count = Number(ln.dataset.fold);
+          for (let i = start + 1; i <= start + count; i++) {
+            const k = (lines[i].dataset.hiddenBy || '').split(' ').filter(Boolean);
+            const next = shut ? [...k, String(start)] : k.filter((x) => x !== String(start));
+            lines[i].dataset.hiddenBy = next.join(' ');
+            lines[i].hidden = next.length > 0;
+          }
+        };
+        for (const ln of lines) if (ln.dataset.fold) {
+          ln.addEventListener('click', (ev) => { if (!getSelection().toString()) toggle(ln); });
+          ln.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(ln); } });
+        }
+      })();
     </script>
 
     <footer class="running rule-heavy foot">

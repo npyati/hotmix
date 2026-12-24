@@ -136,6 +136,15 @@ a.section:focus-visible { outline: 2px solid var(--spot); outline-offset: 4px; }
 a.play:focus-visible, .copy:focus-visible, .back:focus-visible { outline: 2px solid var(--spot); outline-offset: 4px; }
 
 .text { display: grid; grid-template-columns: subgrid; padding: 32px 0 96px; min-width: 0; }
+/* Folding on an instrument's text: markers and the hidden count are drawn
+   here, so the text itself (and Copy) never changes */
+.foldable .ln::before { content: ''; display: inline-block; width: 2ch; color: var(--text-muted); }
+.foldable .ln[data-fold] { cursor: pointer; }
+.foldable .ln[data-fold]::before { content: '\25BE'; }
+.foldable .ln[data-fold].folded::before { content: '\25B8'; }
+.foldable .ln[data-fold]:hover::before, .foldable .ln[data-fold]:focus-visible::before { color: var(--ink); }
+.foldable .ln[data-fold]:focus-visible { outline: none; }
+.foldable .ln.folded .lt::after { content: attr(data-hidden); margin-left: 1ch; padding: 0 4px; border: 1px solid var(--text-muted); color: var(--text-muted); }
 .text pre { grid-column: 1 / -1; min-width: 0; margin: 0; overflow-x: auto; font: 400 14px/1.6 var(--font-mono); color: var(--ink); tab-size: 2; }
 
 @media (max-width: 1080px) {
