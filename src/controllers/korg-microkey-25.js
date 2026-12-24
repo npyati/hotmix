@@ -29,8 +29,12 @@
  * (48-72), the usual 25-key default; if yours plays an octave off, use the
  * octave buttons.
  *
- * Size: 395 × 131 mm (maker's spec: "395×131×52 mm"). Parts are placed by
- * eye from the manual's drawing.
+ * Size: 395 × 131 mm (maker's spec: "395×131×52 mm"). Layout measured from
+ * Sweetwater's top-down product photo (item microKEY25, read 2026-12-24),
+ * scaled to the maker's width: the joystick and four buttons sit left of
+ * the keys, and the keys start below a strip carrying the KORG and microKEY
+ * lettering, so they are shorter than the face. A photo can't show note
+ * numbers, so the key range stays a convention.
  */
 export default {
   id: 'korg-microkey-25',
@@ -40,11 +44,11 @@ export default {
   width: 395,
   height: 131,
   controls: [
-    { id: 'joystick-up', kind: 'strip', label: 'mod', cc: 1, x: 22, y: 38, w: 26, h: 9 },
-    { id: 'joystick-across', kind: 'strip', label: 'pitch', bend: true, x: 22, y: 49, w: 26, h: 12 },
-    { id: 'joystick-down', kind: 'strip', label: 'cc 2', cc: 2, x: 22, y: 63, w: 26, h: 9 },
-    { id: 'joystick-push', kind: 'button', label: 'push', cc: 67, x: 51, y: 49, w: 10, h: 12 },
-    { id: 'sustain', kind: 'button', label: 'sustain', cc: 64, x: 44, y: 80, w: 10, h: 10 },
-    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 68, y: 21, w: 320, h: 104 },
+    { id: 'joystick-up', kind: 'strip', label: 'mod', cc: 1, x: 16, y: 40, w: 23, h: 7 },
+    { id: 'joystick-across', kind: 'strip', label: 'pitch', bend: true, x: 16, y: 49, w: 23, h: 10 },
+    { id: 'joystick-down', kind: 'strip', label: 'cc 2', cc: 2, x: 16, y: 61, w: 23, h: 7 },
+    { id: 'joystick-push', kind: 'button', label: 'push', cc: 67, x: 42, y: 49, w: 9, h: 10 },
+    { id: 'sustain', kind: 'button', label: 'sustain', cc: 64, x: 40, y: 81, w: 8, h: 8 },
+    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 64, y: 37, w: 309, h: 84 },
   ],
 };

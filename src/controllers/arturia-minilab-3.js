@@ -18,9 +18,14 @@
  * knobs and faders send other numbers: move one and HOT MIX learns it.
  *
  * The manual doesn't give the keys' note numbers; they are drawn at the
- * centre octave, C3 to C5 (48-72), as on the MiniLab mkII.
+ * centre octave, C3 to C5 (48-72), as on the MiniLab mkII. A photo can't
+ * show note numbers, so this stays a convention.
  *
- * Size: 356 × 219 mm (maker's spec). Parts are placed by eye.
+ * Size: 356 × 219 mm (maker's spec). Layout measured from Sweetwater's
+ * top-down product photo (item MiniLabMk3, read 2026-12-24), scaled to the
+ * maker's width: two transport-button pairs top left with the two touch
+ * strips under them, the screen and main encoder, knobs in two rows of four,
+ * four faders at the right, eight pads in one row, keys across the front.
  */
 const KNOB_CCS = [74, 71, 76, 77, 93, 18, 19, 16];
 const FADER_CCS = [82, 83, 85, 17];
@@ -30,10 +35,10 @@ const knobs = KNOB_CCS.map((cc, i) => ({
   kind: 'knob',
   label: String(i + 1),
   cc,
-  x: 128 + (i % 4) * 26,
-  y: i < 4 ? 12 : 38,
-  w: 18,
-  h: 18,
+  x: 116 + (i % 4) * 33,
+  y: i < 4 ? 16 : 49,
+  w: 15,
+  h: 15,
 }));
 
 const faders = FADER_CCS.map((cc, i) => ({
@@ -41,10 +46,10 @@ const faders = FADER_CCS.map((cc, i) => ({
   kind: 'fader',
   label: String(i + 1),
   cc,
-  x: 248 + i * 25,
-  y: 12,
-  w: 10,
-  h: 52,
+  x: 250 + i * 22,
+  y: 20,
+  w: 8,
+  h: 40,
 }));
 
 // Eight pads in a row, two banks: A sends notes 36-43, B 44-51, on channel 10
@@ -55,10 +60,10 @@ const pads = Array.from({ length: 16 }, (_, i) => ({
   note: 36 + i,
   channel: 10,
   bank: i < 8 ? 'a' : 'b',
-  x: 102 + (i % 8) * 31,
-  y: 72,
-  w: 26,
-  h: 26,
+  x: 80 + (i % 8) * 32.5,
+  y: 79,
+  w: 25,
+  h: 25,
 }));
 
 export default {
@@ -73,11 +78,11 @@ export default {
     { id: 'b', label: 'bank B: notes 44–51' },
   ],
   controls: [
-    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 14, y: 12, w: 12, h: 70 },
-    { id: 'mod', kind: 'strip', label: 'mod', cc: 1, x: 34, y: 12, w: 12, h: 70 },
+    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 25, y: 50, w: 17, h: 53 },
+    { id: 'mod', kind: 'strip', label: 'mod', cc: 1, x: 48, y: 50, w: 17, h: 53 },
     ...knobs,
     ...faders,
     ...pads,
-    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 10, y: 110, w: 336, h: 100 },
+    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 19, y: 121, w: 317, h: 94 },
   ],
 };

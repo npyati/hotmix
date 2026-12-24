@@ -17,6 +17,16 @@ MIDI Port", but no notes or CCs), Korg nanoKONTROL2 (only its Native KORG
 mode numbers are published), Novation Launch Control XL mk2 (the templates
 "output a fixed set of MIDI CCs" that no document lists).
 
+Every drawing's layout was checked against the maker's or a dealer's
+top-down product photo on 2026-12-24, cited in its header. Photos can't
+show note numbers: where a manual doesn't give a keyboard's default range,
+the file says the range is a convention.
+
+Read but not yet drawn, for want of a source: Akai MPK Mini Plus (the guide
+gives no knob or pad defaults, and dealers now picture only the Plus II,
+which is laid out differently); Arturia MicroLab mk3 (its manual wasn't read
+yet).
+
 Compiled 2026-12-23.
 
 ## Method
@@ -63,17 +73,17 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 1 | Akai Professional MPK Mini IV | 25 mini keys + 8 pads + knobs |  | AMZ-BSR #1 Computer Recording MIDI Controllers (grey); ASI 1,000 + 700/mo (black + grey, #1 MIDI keyboard); TH-K Top #2 (black) and #3 (grey); MR "best beginner" |
 | 2 | Akai Professional MPK Mini MK3 | 25 mini keys + 8 pads + knobs | `akai-mpk-mini-mk3` | AMZ #1 (listing titled MK3); ASI 300/mo; RV25 DSC #15; Thomann Top Sellers #2 in an earlier snapshot |
 | 3 | Arturia MiniLab 3 | 25 mini keys + 8 pads + knobs/faders | `arturia-minilab-3` | AMZ #3 (+ #24 mint edition, #69 bundle); TH-K Top #8; TH-K pop #9 |
-| 4 | Novation Launchkey Mini MK4 (25/37) | 25/37 mini keys + 16 pads + knobs | `novation-launchkey-mini-25-mk4` (the 25) | AMZ #4; MR "best for Ableton"; TH bargains (Mini 37 MK4) |
-| 5 | Novation Launchkey 49 MK4 | 49 keys + pads + knobs/faders |  | TH-K Top #4, pop #2; AMZ-BSR #4 (MK4 family) |
+| 4 | Novation Launchkey Mini MK4 (25/37) | 25/37 mini keys + 16 pads + knobs | `novation-launchkey-mini-25-mk4`, `novation-launchkey-mini-37-mk4` | AMZ #4; MR "best for Ableton"; TH bargains (Mini 37 MK4) |
+| 5 | Novation Launchkey 49 MK4 | 49 keys + pads + knobs/faders | `novation-launchkey-49-mk4` | TH-K Top #4, pop #2; AMZ-BSR #4 (MK4 family) |
 | 6 | Akai Professional MPK Mini Plus / Plus II | 37 mini keys + pads + sequencer, CV |  | AMZ #21; ASI 600/mo; TH-K pop #6; TH-K cat #4 (Plus II); AMZ-BSR #2 DAW Controllers (Plus II) |
-| 7 | Akai Professional APC mini MK2 | 8×8 pad grid + 9 faders |  | AMZ #7; TH-C Top #2 |
-| 8 | Novation Launchkey 61 MK4 | 61 keys + pads + knobs/faders |  | TH-K Top #5, pop #3; AMZ-BSR #4 (MK4 family) |
-| 9 | M-Audio Keystation 49 MK3 | 49 keys, minimal controls |  | AMZ #6; TH-K Top #9 |
+| 7 | Akai Professional APC mini MK2 | 8×8 pad grid + 9 faders | `akai-apc-mini-mk2` | AMZ #7; TH-C Top #2 |
+| 8 | Novation Launchkey 61 MK4 | 61 keys + pads + knobs/faders | `novation-launchkey-61-mk4` | TH-K Top #5, pop #3; AMZ-BSR #4 (MK4 family) |
+| 9 | M-Audio Keystation 49 MK3 | 49 keys, minimal controls | `m-audio-keystation-49-mk3` | AMZ #6; TH-K Top #9 |
 | 10 | Native Instruments Kontrol S88 MK3 | 88 weighted keys + knobs/screen |  | TH-K Top #1, cat #1 |
 | 11 | Novation Launchpad Mini MK3 | 8×8 pad grid | `novation-launchpad-mini-mk3` | AMZ #10; TH-C Top #6 |
 | 12 | Akai Professional MPK Mini Play MK3 | 25 mini keys + pads + speaker |  | AMZ #9; ASI 300/mo; TH-K pop #18 |
 | 13 | Novation Launch Control XL 3 | knobs + faders |  | TH-C Top #1, pop #1; AMZ #33 |
-| 14 | Ableton Push 2 | 8×8 pad grid + encoders |  | RV25 DSC #1; RV26 #2 (mostly used sales) |
+| 14 | Ableton Push 2 | 8×8 pad grid + encoders | `ableton-push-2` | RV25 DSC #1; RV26 #2 (mostly used sales) |
 | 15 | Arturia MicroFreak | synth, 25-key touch keyboard, MIDI out | `arturia-microfreak` | RV25 SY #1; AMZ-BSR #10 Synthesizer & Workstation Keyboards |
 | 16 | Teenage Engineering EP-133 K.O. II | groovebox/sampler, 12 pads | `teenage-engineering-ep-133` | RV25 DSC #5; RV26 #3 (MusicRadar); AMZ-BSR #3 Audio Samplers |
 | 17 | Donner STARRYPAD (16 pads, 2 faders) | 16 pads + faders/knobs |  | AMZ #2 (+ other Donner pad listings at #19, #29) |
@@ -86,9 +96,9 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 24 | Novation Launchpad X | 8×8 pressure pads | `novation-launchpad-x` | MR pad guide #1; TH-C pop #23; AMZ-BSR #10 (Launchpad family) |
 | 25 | Elektron Digitakt / Digitakt II | groovebox/sampler, MIDI sequencer |  | RV25 DSC #3 and #6; RV26 top 5; TH-S Top #2 (II) |
 | 26 | **M-VAVE FM-1** | pocket FM synth, 27 keys, USB/BT/TRS MIDI | `m-vave-fm-1` | RV26 joint #6; Amazon Tabletop Synthesizers #2 (+ #4, #7, #8, #16 colour listings) |
-| 27 | Arturia KeyLab Essential mk3 (49/61) | keys + pads/faders | `arturia-keylab-essential-49-mk3` (the 49) | AMZ #15; TH-K pop #13, cat #11 |
+| 27 | Arturia KeyLab Essential mk3 (49/61) | keys + pads/faders | `arturia-keylab-essential-49-mk3`, `arturia-keylab-essential-61-mk3` | AMZ #15; TH-K pop #13, cat #11 |
 | 28 | Arturia KeyStep 37 / KeyStep mk2 | 32/37 slim keys + sequencer, CV | `arturia-keystep-37` (the KeyStep 37) | RV25 DSC #20; TH-K cat #6 (KeyStep 37 mk2); Thomann KeyStep in blowout Top Sellers |
-| 29 | Akai Professional LPK25 (MKII) | 25 mini keys |  | AMZ #14; TH-K pop #21 |
+| 29 | Akai Professional LPK25 (MKII) | 25 mini keys | `akai-lpk25-mk2` (the mk2) | AMZ #14; TH-K pop #21 |
 | 30 | Native Instruments Maschine MK3 | 16 pads + screens |  | RV25 DSC #9; MR pad guide #3; TH-DAW #25 |
 | 31 | Arturia BeatStep Pro | 16 pads + sequencer, CV |  | RV25 DSC #11; MR pad guide #4; AMZ-BSR #101 |
 | 32 | Teenage Engineering OP-1 / OP-1 Field | synth/sampler, 24 keys |  | RV25 DSC #4 (OP-1), #10 (Field); RV26 #8 |
@@ -113,7 +123,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 51 | Umelody JK-25 | 25 keys + 8 pads, wireless |  | AMZ #25 |
 | 52 | M-VAVE SMC-PAD | 16 pads + knobs, BT |  | AMZ #26 (+ #42 and #93 newer listings) |
 | 53 | Arturia MicroLab mk3 | 25 mini keys |  | AMZ #30; TH-K cat #43 |
-| 54 | Arturia MiniLab 37 | 37 mini keys + pads |  | TH-K cat #17; AMZ-BSR #3 (MiniLab family) |
+| 54 | Arturia MiniLab 37 | 37 mini keys + pads | `arturia-minilab-37` | TH-K cat #17; AMZ-BSR #3 (MiniLab family) |
 | 55 | midiplus AKM320 | 32 mini keys |  | AMZ #32 (black), #48 (white) |
 | 56 | M-VAVE SMK-25 (8 or 16 pads) | 25 mini keys + pads, BT |  | AMZ #36, #92; an older snapshot showed #13 |
 | 57 | Nektar SE25 | 25 mini keys |  | MR "best budget"; TH-K pop #17 |
@@ -130,7 +140,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 68 | Korg nanoKEY2 | 25 slim keys | `korg-nanokey2` | AMZ #51 |
 | 69 | Native Instruments Komplete Kontrol M32 | 32 mini keys | `native-instruments-komplete-kontrol-m32` | AMZ #55; TH-K cat #18 |
 | 70 | Novation FLkey 2 49/61 | 49/61 keys + pads |  | TH-K pop #14 (61), cat #30 (49) |
-| 71 | Novation Launchkey 37 MK4 | 37 keys + pads |  | TH-K pop #10, cat #39 |
+| 71 | Novation Launchkey 37 MK4 | 37 keys + pads | `novation-launchkey-37-mk4` | TH-K pop #10, cat #39 |
 | 72 | Donner STARRYCTRL | wireless fader/knob mixer controller |  | AMZ #58 |
 | 73 | M-VAVE SMC-Mixer | 8 faders + 43 buttons, BT |  | AMZ #68 |
 | 74 | Korg nanoKEY Fold | 25 foldable keys |  | AMZ #66 |

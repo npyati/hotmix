@@ -23,6 +23,16 @@ import novationLaunchkeyMini25Mk4 from './novation-launchkey-mini-25-mk4.js';
 import novationLaunchkeyMiniMk3 from './novation-launchkey-mini-mk3.js';
 import novationLaunchpadMiniMk3 from './novation-launchpad-mini-mk3.js';
 import novationLaunchpadX from './novation-launchpad-x.js';
+import abletonPush2 from './ableton-push-2.js';
+import akaiApcMiniMk2 from './akai-apc-mini-mk2.js';
+import akaiLpk25Mk2 from './akai-lpk25-mk2.js';
+import arturiaKeylabEssential61Mk3 from './arturia-keylab-essential-61-mk3.js';
+import arturiaMinilab37 from './arturia-minilab-37.js';
+import mAudioKeystation49Mk3 from './m-audio-keystation-49-mk3.js';
+import novationLaunchkey37Mk4 from './novation-launchkey-37-mk4.js';
+import novationLaunchkey49Mk4 from './novation-launchkey-49-mk4.js';
+import novationLaunchkey61Mk4 from './novation-launchkey-61-mk4.js';
+import novationLaunchkeyMini37Mk4 from './novation-launchkey-mini-37-mk4.js';
 
 export const CONTROLLERS = [
   arturiaMiniLabMk2,
@@ -33,7 +43,10 @@ export const CONTROLLERS = [
   akaiMpd218,
   akaiMpkMiniMk3,
   arturiaKeylabEssential49Mk3,
+  arturiaKeylabEssential61Mk3,
   arturiaKeystep37,
+  // Before MiniLab 3: its 'minilab3' also matches "MiniLab37 MIDI"
+  arturiaMinilab37,
   arturiaMinilab3,
   behringerXTouchMini,
   korgMicrokey25,
@@ -46,6 +59,14 @@ export const CONTROLLERS = [
   novationLaunchkeyMiniMk3,
   novationLaunchpadMiniMk3,
   novationLaunchpadX,
+  novationLaunchkey37Mk4,
+  novationLaunchkey49Mk4,
+  novationLaunchkey61Mk4,
+  novationLaunchkeyMini37Mk4,
+  mAudioKeystation49Mk3,
+  akaiApcMiniMk2,
+  abletonPush2,
+  akaiLpk25Mk2,
 ];
 
 /** The drawing for a MIDI port name, or null when none matches */
