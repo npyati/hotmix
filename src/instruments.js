@@ -7,6 +7,8 @@
  * or another instrument replaces it, it is kept here as "untitled, Dec 17"
  * (see keepUnnamed).
  */
+import { browserStorage } from './browser-storage.js';
+
 const LIBRARY_KEY = 'hotmix.instruments';
 const CURRENT_KEY = 'hotmix.currentInstrument';
 // The release each instrument was last saved with (src/release.js)
@@ -67,7 +69,7 @@ export function untitledName(date, names) {
 }
 
 /** `release`: the release saves are recorded with (null records none) */
-export function createLibrary(storage = globalThis.localStorage, { release = null } = {}) {
+export function createLibrary(storage = browserStorage(), { release = null } = {}) {
   return {
     names() {
       return Object.keys(read(storage)).sort((a, b) => a.localeCompare(b));

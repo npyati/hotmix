@@ -7,6 +7,7 @@
  * closed, and before a rewind (so a rewind can be rewound). The newest
  * `cap` states are kept, and fewer if together they pass `maxBytes`.
  */
+import { browserStorage } from './browser-storage.js';
 export const REWIND_KEY = 'hotmix.rewind';
 export const REWIND_CAP = 60;
 export const REWIND_MAX_BYTES = 1_500_000;
@@ -25,7 +26,7 @@ function read(storage, key) {
 }
 
 export function createRewind({
-  storage = globalThis.localStorage,
+  storage = browserStorage(),
   key = REWIND_KEY,
   cap = REWIND_CAP,
   maxBytes = REWIND_MAX_BYTES,
