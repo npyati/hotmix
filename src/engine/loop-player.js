@@ -84,7 +84,9 @@ function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'clo
       tone.end = start + duration;
       current.set(midi, tone);
     }
-    const attack = { start, root: event.midi, notes, velocity: noteVelocity(event, loop) };
+    // Ties keep their original level; new attacks balance against the
+    // whole voicing, notes already held included, as the keyboard does.
+    const attack = { start, root: event.midi, notes, velocity: noteVelocity(event, loop), chordSize: chords[index].length };
     // A pattern step (src/dsl/pattern.js): how often it plays, its own
     // values, and a slide into the next step
     if (event.chance != null) attack.chance = event.chance / 100;
@@ -345,8 +347,9 @@ export class LoopPlayer {
     const duration = Math.min(0.6, event.duration * loop.step * 240 / tempo);
     const patch = this.engine.instrumentFor(loop.instrument, loop);
     const output = outputOf(loop, this.engine.store);
-    for (const midi of pitches(event, this.engine.chordTable, shapeOf(this.engine))) {
-      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch, output);
+    const notes = pitches(event, this.engine.chordTable, shapeOf(this.engine));
+    for (const midi of notes) {
+      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch, output, { chordSize: notes.length });
     }
   }
 
@@ -369,7 +372,7 @@ export class LoopPlayer {
     }
   }
 
-  _sound(ids, root, midi, when, end, velocity, patch, output = null, { lock = null, glides = null } = {}) {
+  _sound(ids, root, midi, when, end, velocity, patch, output = null, { lock = null, glides = null, chordSize = 1 } = {}) {
     if (!velocity) return;
     // `output midi`: the note goes to the device; without synth, only there
     if (output?.midi) this.engine.midiOut?.note(ids, output, midi, velocity, when, end);
@@ -377,7 +380,7 @@ export class LoopPlayer {
     const name = midiToNoteName(root);
     for (const playGroup of this.engine._playGroups(name, null, patch)) {
       const id = this.engine.voiceOn(name, midiToFrequency(midi), {
-        when, velocity, patch, playGroup, isSynthetic: (midi - root) % 12 !== 0, lock,
+        when, velocity, patch, playGroup, chordSize, isSynthetic: (midi - root) % 12 !== 0, lock,
       });
       // A slide: the same note glides to the next step's pitch
       for (const glide of glides ?? []) {
@@ -472,6 +475,7 @@ export class LoopPlayer {
           if (release > from + EPSILON) {
             this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch, output, {
               lock: attack.lock ?? null,
+              chordSize: attack.chordSize,
               glides: glides?.filter(g => at + g.at * seconds < release).map(g => ({ ...g, when: at + g.at * seconds })),
             });
           }
