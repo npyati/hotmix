@@ -452,13 +452,13 @@ export function createColorPicker(opts) {
 
     const p = opts.papers?.() || {};
     for (const cell of paperCells) {
-      const paper = p[cell.which] || (cell.which === 'day' ? '#f5f3ee' : '#161513');
+      const paper = p[cell.which] || (cell.which === 'day' ? '#faf9f6' : '#161513');
       const ratio = contrastRatio(rgb, hexToRGB(paper));
       cell.cell.style.background = paper;
       cell.cell.style.color = cell.which === 'day' ? '#000' : '#ece9e2';
       cell.dot.style.background = hex;
       cell.cell.classList.toggle('is-faint', ratio < FAINT_RATIO);
-      cell.word.textContent = `${cell.which} ${ratio.toFixed(1)}${ratio < FAINT_RATIO ? ' faint' : ''}`;
+      cell.word.textContent = `${cell.which} ${ratio.toFixed(1)}${ratio < FAINT_RATIO ? ' too faint' : ''}`;
     }
   }
 
