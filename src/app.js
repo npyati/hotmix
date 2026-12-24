@@ -56,7 +56,9 @@ import { initTray } from './ui/tray.js';
 import { initWriteBar } from './ui/write-bar.js';
 import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
 import { insertBlockAt } from './editor/component-drop.js';
-import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
+import { variableLinks, goToVariable, goToDefinitionCommand, flashLine } from './editor/variable-links.js';
+import { panelQuery, panelLine } from './ui/panel-reveal.js';
+import { playThroughSpeaker } from './audio-session.js';
 import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
 import { inputsOff, setInputOn, learnedPads, saveLearnedPads, learnedKnobs, saveLearnedKnobs } from './midi-inputs.js';
@@ -2327,6 +2329,7 @@ function choosePreference(id, value) {
   else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
   else if (id === 'octave') shiftOctave(value);
   else if (id === 'autosave') setAutosave(value);
+  else if (id === 'panelScrollsText') setPref('panelScrollsText', !!value);
   else if (id.startsWith('midi:')) setMIDIInputOn(id.slice(5), value);
   else if (id.startsWith('pads:')) saveLearnedPads(id.slice(5), []);
   else if (id.startsWith('knobs:')) { saveLearnedKnobs(id.slice(6), null); refreshController(); }
@@ -2334,6 +2337,18 @@ function choosePreference(id, value) {
     updatePref('controllerLearned', (all) => { const next = { ...all }; delete next[id.slice(8)]; return next; });
     refreshController();
   }
+}
+
+// The panel-click preference: a click on a card or control scrolls the
+// text to its line and flashes it, without moving the cursor or focus
+function wirePanelScrollsText() {
+  const container = document.getElementById('oscillators-container');
+  container?.addEventListener('click', (e) => {
+    if (!editorView || !getPref('panelScrollsText')) return;
+    if (!editorView.dom.offsetParent) return; // the text isn't showing
+    const line = panelLine(getSourceMap(), panelQuery(e.target));
+    if (line) flashLine(editorView, line);
+  }, true);
 }
 
 // Autosave off forgets the document this browser kept; back on keeps it again
@@ -2584,6 +2599,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     loadLayout();
 
+    // Before the audio starts: play through the speaker whatever the
+    // phone's silent switch says
+    playThroughSpeaker();
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
 
     initializeNewArchitecture();
@@ -2624,6 +2642,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setInputOn: setMIDIInputOn,
     });
     setupPreferences({ choose: choosePreference, devices: () => connectedMIDI });
+    wirePanelScrollsText();
     setupSpread({
       getText: getDocumentText,
       goToLine: goToDocumentLine,

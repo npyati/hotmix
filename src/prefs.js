@@ -23,6 +23,7 @@ export const PREF_DEFAULTS = Object.freeze({
   layout: { topbar: true },
   octave: 0,              // the computer keyboard's octave shift
   autosave: true,         // keep the open document in this browser
+  panelScrollsText: false, // a click in the panel scrolls the text to that line
   midiOff: [],            // MIDI inputs turned off, by device name
   midiPads: {},           // pads learned for a device with no drawing, by name
   midiKnobs: {},          // knobs and sliders learned for a device with no drawing, by name
