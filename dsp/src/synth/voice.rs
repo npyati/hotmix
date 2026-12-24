@@ -280,11 +280,10 @@ impl Voice {
             let p = &patch.mods[m];
             let mut rate = live.mod_rate(m);
             let mut depth = live.mod_depth(m);
-            for (r, route) in patch.routes.iter().enumerate() {
-                if let Target::Mod(i, param) = route.target {
-                    if i != m {
-                        continue;
-                    }
+            for &r in patch.index.into_mod(m) {
+                let r = r as usize;
+                let route = &patch.routes[r];
+                if let Target::Mod(_, param) = route.target {
                     let v = self.mods[route.source].value * live.amount(r);
                     match param {
                         ModParam::Rate => rate += delta_for(route.unit, v, live.mod_rate(m)),
@@ -357,11 +356,10 @@ impl Voice {
             let mut cutoff = live.osc_cutoff(i);
             let mut resonance = live.osc_resonance(i);
             let mut duty = live.osc_duty(i);
-            for (r, route) in patch.routes.iter().enumerate() {
-                if let Target::Osc(o, param) = route.target {
-                    if o != i {
-                        continue;
-                    }
+            for &r in patch.index.into_osc(i) {
+                let r = r as usize;
+                let route = &patch.routes[r];
+                if let Target::Osc(_, param) = route.target {
                     let v = self.mods[route.source].value * live.amount(r);
                     match param {
                         OscParam::Detune => detune += delta_for(route.unit, v, live.osc_detune(i)),

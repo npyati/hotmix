@@ -234,10 +234,11 @@ impl Synth {
     /// (waves, octaves, envelope times, unison); the live values (detune,
     /// volume, cutoff, resonance, spread, width, rates, depths, amounts)
     /// glide to the new ones when the patch has the same parts, else jump.
-    pub fn set_patch(&mut self, slot: usize, patch: Patch) {
+    pub fn set_patch(&mut self, slot: usize, mut patch: Patch) {
         if slot >= MAX_PATCHES {
             return;
         }
+        patch.index_routes();
         let glide = self.patches[slot].same_shape(&patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
         self.lives[slot].set(&patch, glide);
         // A note started under a patch with fewer parts reads only those
