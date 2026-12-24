@@ -14,7 +14,7 @@ import { versionId, isVersionId, parentOf, withFrom, normalizeText, sha256Hex } 
 import { summarizeDiff, lineDiff } from './diff.js';
 import { handleProblem, nameProblem, blocked } from './words.js';
 import { verifyRegistration, verifyAssertion, randomBase64Url } from './webauthn.js';
-import { listPage, instrumentPage, publishPage, reportsPage, messagePage } from './pages.js';
+import { listPage, instrumentPage, publishPage, reportsPage, messagePage, descendantCounts } from './pages.js';
 import { STARTERS } from './starters.js';
 import { encodeShare } from './share.js';
 
@@ -254,12 +254,18 @@ async function childrenOf(env, id) {
   return results;
 }
 
+/** How many published instruments come from each (descendantCounts) */
+async function familyCounts(env) {
+  const { results } = await env.DB.prepare('SELECT id, parent FROM versions WHERE hidden = 0').all();
+  return descendantCounts(results);
+}
+
 async function listInstruments(request, env) {
   try {
     const { results } = await env.DB.prepare(
       `SELECT ${VERSION_COLUMNS} FROM versions JOIN accounts ON accounts.id = versions.account_id WHERE versions.hidden = 0 ORDER BY versions.created DESC LIMIT 200`
     ).all();
-    return html(listPage({ starters: STARTERS, published: results }));
+    return html(listPage({ starters: STARTERS, published: results, counts: await familyCounts(env) }));
   } catch (e) {
     console.error('listing failed', e);
     return env.ASSETS.fetch(request); // the static list of starters
@@ -285,6 +291,7 @@ async function showInstrument(request, env, id, reported) {
     v,
     line,
     children: await childrenOf(env, v.id),
+    descendants: (await familyCounts(env)).get(v.id) || 0,
     changes,
     play: await playUrl(env, v.text),
     copy: await playUrl(env, withFrom(v.text, v.id)),
@@ -369,7 +376,11 @@ async function route(request, env) {
   if (path.startsWith('/api/')) {
     if (path === '/api/children' && method === 'GET') {
       const of = url.searchParams.get('of') || '';
-      return json({ children: /^[a-z0-9-]{1,80}$/.test(of) ? await childrenOf(env, of) : [] }, 200, { 'cache-control': 'public, max-age=60' });
+      const ok = /^[a-z0-9-]{1,80}$/.test(of);
+      return json({
+        children: ok ? await childrenOf(env, of) : [],
+        descendants: ok ? (await familyCounts(env)).get(of) || 0 : 0,
+      }, 200, { 'cache-control': 'public, max-age=60' });
     }
     if (path === '/api/me' && method === 'GET') {
       const account = await currentAccount(request, env);

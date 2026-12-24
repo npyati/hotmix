@@ -1,5 +1,5 @@
 /**
- * The Instruments pages: the list (starters, then what people published),
+ * The Instruments pages: the list (what people published, then starters),
  * one instrument (its text, Play, where it came from, what changed, what was
  * made from it), publishing, and the reports page. Plain HTML in the
  * homepage's standards-manual look (site.css); no framework.
@@ -61,6 +61,27 @@ export function foldableText(text) {
 /** What a text's `device <name> = <match>` lines name */
 export const controllersOf = (text) => [...String(text).matchAll(/^device\s+[^\s=]+\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);
 
+/**
+ * How many published instruments come from each one, children and their
+ * children: rows are { id, parent } of every published version; a starter's
+ * slug counts too, as a parent. Map of id or slug -> count.
+ */
+export function descendantCounts(rows) {
+  const parentOf = new Map(rows.map((r) => [r.id, r.parent]));
+  const counts = new Map();
+  for (const r of rows) {
+    const seen = new Set([r.id]);
+    for (let p = r.parent; p && !seen.has(p); p = parentOf.get(p)) {
+      seen.add(p);
+      counts.set(p, (counts.get(p) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** "3 made from it", or nothing */
+export const madeFrom = (n) => (n ? `${n} made from it` : '');
+
 function entry({ href, no, name, desc, device }) {
   return `
       <li>
@@ -73,39 +94,61 @@ function entry({ href, no, name, desc, device }) {
       </li>`;
 }
 
-const starterEntry = (s) => entry({ href: `/i/${s.slug}/`, no: s.no, name: s.name, desc: s.description, device: s.controllers.join(', ') });
+const starterEntry = (counts) => (s) => entry({
+  href: `/i/${s.slug}/`,
+  no: s.no,
+  name: s.name,
+  desc: [s.description, madeFrom(counts.get(s.slug))].filter(Boolean).join(' · '),
+  device: s.controllers.join(', '),
+});
 
-const publishedEntry = (v) => entry({
+const publishedEntry = (counts) => (v) => entry({
   href: `/i/${v.id}`,
   no: v.id,
   name: v.name,
-  desc: [v.description, `by ${v.handle}`].filter(Boolean).join(' · '),
+  desc: [v.description, `by ${v.handle}`, madeFrom(counts.get(v.id))].filter(Boolean).join(' · '),
   device: controllersOf(v.text || '').join(', '),
 });
 
-/** /i/: the starters, then published instruments newest first */
-export function listPage({ starters, published = null }) {
-  const pub = published === null ? '' : `
-
-    <section class="cat-head">
-      <h2 class="cat-title">Published</h2>
-      <p class="cat-note">Instruments people wrote, newest first. <a class="under" href="/publish">Publish yours</a> from the instrument: press publish beside save.</p>
-    </section>
-
-    ${published.length
-      ? `<ol class="catalogue rule">${published.map(publishedEntry).join('')}
-    </ol>`
-      : `<p class="empty rule">Nothing published yet.</p>`}`;
-  return head('HOT MIX: instruments', 'Instruments written in HOT MIX, to play, copy and change.', 'https://hotmix.studio/i/')
-    + running('2.0') + `
+/**
+ * /i/: what people published, newest first, then the starters, smaller.
+ * counts: descendantCounts() of everything published. Without published
+ * (the static fallback) it is the starters alone.
+ */
+export function listPage({ starters, published = null, counts = new Map() }) {
+  const starterList = `<ol class="catalogue rule">${starters.map(starterEntry(counts)).join('')}
+    </ol>`;
+  const top = head('HOT MIX: instruments', 'Instruments written in HOT MIX, to play, copy and change.', 'https://hotmix.studio/i/')
+    + running('2.0');
+  if (published === null) {
+    return top + `
 
     <section class="cat-head">
       <h1 class="cat-title">Starters</h1>
       <p class="cat-note">The instruments HOT MIX opens with, to play and copy. Every published instrument grows from one of these.</p>
     </section>
 
-    <ol class="catalogue rule">${starters.map(starterEntry).join('')}
-    </ol>${pub}
+    ${starterList}
+` + foot;
+  }
+  return top + `
+
+    <section class="cat-head">
+      <h1 class="cat-title">Published</h1>
+      <p class="cat-note">Instruments people wrote, newest first. <a class="under" href="/publish">Publish yours</a> from the instrument: press publish beside save.</p>
+    </section>
+
+    ${published.length
+      ? `<ol class="catalogue rule">${published.map(publishedEntry(counts)).join('')}
+    </ol>`
+      : `<p class="empty rule">Nothing published yet.</p>`}
+
+    <section class="cat-head minor">
+      <h2 class="cat-title">Starters</h2>
+      <p class="cat-note">The instruments HOT MIX opens with. Every published instrument grows from one of these.</p>
+    </section>
+
+    <div class="minor-list">${starterList}</div>
 ` + foot;
 }
 
@@ -125,10 +168,11 @@ function diffTable(ops) {
 
 /**
  * One published instrument. v: { id, name, description, handle, created,
- * text, version }; line: root first, ending with v; children; changes:
+ * text, version }; line: root first, ending with v; children; descendants,
+ * how many published instruments come from it in all; changes:
  * { parentLabel, summary: [...], ops: [...] } or null; play and copy URLs.
  */
-export function instrumentPage({ v, line, children, changes, play, copy, reported = false }) {
+export function instrumentPage({ v, line, children, descendants = children.length, changes, play, copy, reported = false }) {
   const device = controllersOf(v.text);
   const deviceLine = device.length ? `\n        <p class="device">Controller: <span class="mono">${e(device.join(', '))}</span></p>` : '';
   const desc = v.description || `An instrument by ${v.handle}.`;
@@ -158,6 +202,7 @@ export function instrumentPage({ v, line, children, changes, play, copy, reporte
       </div>
       <div class="family-col">
         <h2 class="made-title">Made from it</h2>
+        ${descendants ? `<p class="made-count">${e(descendants === 1 ? '1 published instrument comes from it.' : `${descendants} published instruments come from it.`)}</p>` : ''}
         ${children.length
           ? `<ol class="family">${children.map((c) => familyItem({ kind: 'version', ...c }, v.id)).join('')}</ol>`
           : `<p class="muted">Nothing yet. Copy it to your instrument, change it, and publish.</p>`}

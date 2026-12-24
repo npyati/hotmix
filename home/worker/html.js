@@ -1,7 +1,8 @@
 /**
  * The frame every Instruments page shares, static or rendered by the Worker:
- * the head, the running header (Section 2, Instruments) and the foot with the
- * licence published instruments carry.
+ * the head, the running header (the HOT MIX wordmark, linking home, and
+ * Section 2, Instruments) and the foot with the licence published
+ * instruments carry.
  */
 
 export const escapeHtml = (s) => String(s ?? '')
@@ -32,7 +33,7 @@ export const head = (title, description, url) => `<!doctype html>
 
 export const running = (no) => `
     <header class="running rule-heavy">
-      <a class="strong" href="/">HOT MIX</a>
+      <a class="mark" href="/"><img src="/hotmix.svg" alt="HOT MIX" width="122" height="24"></a>
       <span class="muted">Section 2, Instruments</span>
       <span class="mono">${escapeHtml(no)}</span>
     </header>`;

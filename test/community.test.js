@@ -9,7 +9,7 @@ import {
   decodeCbor, parseAuthData, coseToJwk, derToRaw, verifyRegistration, verifyAssertion,
   toBase64Url, fromBase64Url,
 } from '../home/worker/webauthn.js';
-import { listPage, instrumentPage, publishPage } from '../home/worker/pages.js';
+import { listPage, instrumentPage, publishPage, descendantCounts } from '../home/worker/pages.js';
 import worker from '../home/worker/index.js';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
@@ -255,13 +255,47 @@ describe('passkeys', () => {
 describe('pages', () => {
   const starter = { slug: 'drift', no: '2.10', name: 'Drift', description: 'Long swells.', controllers: [], doc: 'oscillator a' };
 
-  it('lists starters, then what was published', () => {
+  it('lists what was published first, then the starters, smaller', () => {
     const page = listPage({ starters: [starter], published: [{ id: 'abcdef0123', name: 'Drift <b>', description: '', handle: 'nick', text: '' }] });
     expect(page).toContain('href="/i/drift/"');
     expect(page).toContain('href="/i/abcdef0123"');
     expect(page).toContain('Drift &lt;b&gt;');
     expect(page).toContain('CC BY 4.0');
-    expect(listPage({ starters: [starter] })).not.toContain('Published</h2>');
+    expect(page.indexOf('href="/i/abcdef0123"')).toBeLessThan(page.indexOf('href="/i/drift/"'));
+    expect(page).toContain('<h1 class="cat-title">Published</h1>');
+    expect(page).toContain('class="cat-head minor"');
+    expect(listPage({ starters: [starter] })).not.toContain('Published</h1>');
+  });
+
+  it('puts the wordmark at the top of every page, linking home', () => {
+    const page = listPage({ starters: [starter] });
+    expect(page).toMatch(/<header class="running[^"]*">\s*<a class="mark" href="\/"><img src="\/hotmix.svg" alt="HOT MIX"/);
+  });
+
+  it('counts every published instrument that comes from one, through its children', () => {
+    const rows = [
+      { id: 'a000000001', parent: 'drift' },
+      { id: 'a000000002', parent: 'a000000001' },
+      { id: 'a000000003', parent: 'a000000002' },
+      { id: 'a000000004', parent: 'a000000001' },
+      { id: 'a000000005', parent: null },
+    ];
+    const counts = descendantCounts(rows);
+    expect(counts.get('drift')).toBe(4);
+    expect(counts.get('a000000001')).toBe(3);
+    expect(counts.get('a000000002')).toBe(1);
+    expect(counts.get('a000000003')).toBeUndefined();
+    const page = listPage({ starters: [starter], published: [{ id: 'a000000001', name: 'One', description: '', handle: 'nick', text: '' }], counts });
+    expect(page).toContain('by nick · 3 made from it');
+    expect(page).toContain('Long swells. · 4 made from it');
+  });
+
+  it('says how many come from an instrument on its page', () => {
+    const v = { id: 'abcdef0123', name: 'Drift, brighter', description: '', handle: 'nick', created: 0, text: 'oscillator a', version: 1 };
+    const args = { v, line: [{ kind: 'version', ...v }], children: [{ id: 'b000000001', name: 'x', handle: 'n' }], changes: null, play: 'p', copy: 'c' };
+    expect(instrumentPage({ ...args, descendants: 5 })).toContain('5 published instruments come from it.');
+    expect(instrumentPage({ ...args, descendants: 1 })).toContain('1 published instrument comes from it.');
+    expect(instrumentPage({ ...args, children: [], descendants: 0 })).not.toContain('made-count');
   });
 
   it('shows where an instrument came from and what changed', () => {
