@@ -20,6 +20,7 @@ import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGI
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
+import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
 import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
@@ -497,12 +498,14 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   updateNoteDisplay();
 }
 
-function stopNote(inputId) {
+function stopNote(inputId, tap) {
   if (heldNotes.has(inputId)) sequencer?.release(inputId);
   heldNotes.delete(inputId);
   const handle = noteHandles.get(inputId);
   if (handle) {
-    handle.off();
+    // A screen tap gets a short minimum gate on the audio clock (src/ui/tap.js)
+    if (tap) handle.off({ when: tapRelease(tap.readyAt, audioContext.currentTime, tap.locked) });
+    else handle.off();
     noteHandles.delete(inputId);
     updateNoteDisplay();
   }
@@ -1328,7 +1331,7 @@ function pressKey(key) {
   return true;
 }
 
-function releaseKey(key) {
+function releaseKey(key, tap) {
   if (!audioEngine || keyToNote[key] === undefined) return;
   activeKeys.delete(key);
 
@@ -1340,7 +1343,7 @@ function releaseKey(key) {
     return;
   }
 
-  stopNote(`kb-${key}`);
+  stopNote(`kb-${key}`, tap);
 }
 
 // Keys are tracked by physical key (e.code): with Shift held, or Shift
@@ -1397,7 +1400,16 @@ document.addEventListener('keyup', (e) => {
 });
 
 // Click/touch playing: pointer down on a key plays it until release
-const pointerKeys = new Map(); // pointerId -> key
+const pointerKeys = new Map(); // pointerId -> { key, locked, readyAt }
+
+// A phone's first touch: audio may start only when the finger lifts
+// (locked). The first strike can also spend longer than the minimum gate
+// preparing a patch, so count the gate from when the start can be sent.
+function pointerStrike(play) {
+  const locked = !!audioContext && audioContext.state !== 'running';
+  play();
+  return { locked, readyAt: audioContext?.currentTime ?? 0 };
+}
 
 document.addEventListener('pointerdown', (e) => {
   const keyElement = e.target.closest('.key-label');
@@ -1406,45 +1418,38 @@ document.addEventListener('pointerdown', (e) => {
   const keyboard = document.getElementById('virtual-keyboard');
   if (keyboard) keyboard.focus();
   const key = keyElement.dataset.key;
-  pointerKeys.set(e.pointerId, key);
-  // A phone's first touch: browsers let audio start only when the finger
-  // lifts, so remember that this note began in silence
-  if (audioContext && audioContext.state !== 'running') lockedPointers.add(e.pointerId);
-  pressKey(key);
+  pointerKeys.set(e.pointerId, { key, ...pointerStrike(() => pressKey(key)) });
 });
 
 // The phone's hear strip (shape mode): hold for c4 on the instrument
 {
   const strip = document.getElementById('hear-strip');
   const HEAR = 'hear-strip';
+  let strike = null;
   strip?.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     try { strip.setPointerCapture(e.pointerId); } catch { /* a pointer the page did not see start */ }
     strip.classList.add('active');
     if (audioContext && audioContext.state !== 'running') audioContext.resume().catch(() => {});
-    startNote(HEAR, 60);
+    strike = pointerStrike(() => startNote(HEAR, 60));
   });
   for (const type of ['pointerup', 'pointercancel']) {
-    strip?.addEventListener(type, () => { strip.classList.remove('active'); stopNote(HEAR); });
+    strip?.addEventListener(type, () => {
+      strip.classList.remove('active');
+      stopNote(HEAR, type === 'pointerup' ? strike : null);
+      strike = null;
+    });
   }
 }
 
-// Pointers whose key went down before audio was allowed to start
-const lockedPointers = new Set();
-
+// The release is booked on the note itself, never by a timer keyed on
+// the pointer ID, which a browser can reuse for the next strike
 document.addEventListener('pointerup', (e) => {
-  const key = pointerKeys.get(e.pointerId);
-  if (key !== undefined) {
-    pointerKeys.delete(e.pointerId);
-    if (lockedPointers.delete(e.pointerId)) {
-      // The lift starts the audio: let the note sound before releasing
-      // it, so one tap on a phone is heard
-      audioContext.resume().catch(() => {});
-      setTimeout(() => { if (!pointerKeys.has(e.pointerId)) releaseKey(key); }, 350);
-      return;
-    }
-    releaseKey(key);
-  }
+  const strike = pointerKeys.get(e.pointerId);
+  if (!strike) return;
+  pointerKeys.delete(e.pointerId);
+  if (strike.locked) audioContext.resume().catch(() => {});
+  releaseKey(strike.key, strike);
 });
 
 // Any tap or click lets the audio start (a phone allows it on touch end)
@@ -1455,12 +1460,10 @@ for (const type of ['pointerup', 'touchend', 'keydown']) {
 }
 
 document.addEventListener('pointercancel', (e) => {
-  const key = pointerKeys.get(e.pointerId);
-  lockedPointers.delete(e.pointerId);
-  if (key !== undefined) {
-    pointerKeys.delete(e.pointerId);
-    releaseKey(key);
-  }
+  const strike = pointerKeys.get(e.pointerId);
+  if (!strike) return;
+  pointerKeys.delete(e.pointerId);
+  releaseKey(strike.key);
 });
 
 // Leaving the playing keyboard releases the computer-keyboard notes only:
