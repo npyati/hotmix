@@ -23,7 +23,7 @@
  *     brightness 6000
  *     tone.resonance 4
  */
-import { CHORD_DEFINITIONS } from './chords.js';
+import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { scoreIdentifier } from './loop.js';
 
@@ -183,8 +183,16 @@ function readStep(words, line, error) {
     } else if (word === 'velocity') {
       if (!/^\d+$/.test(value) || +value < 1 || +value > 127) return error(line, 'Set velocity to a whole number from 1 to 127.'), null;
       hit.velocity = Number(value);
+    } else if (word === 'chord' && SEMITONE.test(value)) {
+      // semitones above the root: "chord 0 7"
+      let j = i;
+      while (j + 1 < words.length && SEMITONE.test(words[j + 1])) j++;
+      const intervals = semitoneChord(words.slice(i, j + 1));
+      if (!intervals) return error(line, 'Write a chord as up to 8 semitones above the root, from -24 to 36, e.g. "chord 0 7".'), null;
+      hit.chord = intervals.join(' ');
+      i = j;
     } else if (word === 'chord') {
-      if (!chords.has(value)) return error(line, `Unknown chord "${value}". Use a named chord such as "minor" or "major7".`), null;
+      if (!chords.has(value)) return error(line, `Unknown chord "${value}". Use a named chord such as "minor" or "major7", or semitones such as "chord 0 7".`), null;
       hit.chord = value;
     } else {
       const v = valueWord(word, value, line);

@@ -77,3 +77,36 @@ describe('10: a steps modulator can hold each value for bars', () => {
     expect(rate).toBeLessThanOrEqual(schema.max);
   });
 });
+
+describe('6: a chord by semitones, and the power chord', () => {
+  it('a loop note takes semitones above its root, inline or indented', () => {
+    const { result } = parse(['loop riff', '  note c2 chord 0 7 for 2', '  note g2', '    chord 0 7 12 for 2', '  note e2 chord power']);
+    expect(result.errors).toEqual([]);
+    expect(result.loop.events.map(e => [e.pitch, e.chord, e.duration])).toEqual([
+      ['c2', '0 7', 2], ['g2', '0 7 12', 2], ['e2', 'power', 1],
+    ]);
+  });
+
+  it('options after the semitones still read', () => {
+    const { result } = parse(['loop riff', '  note c2 chord 0 7 for 4 velocity 90']);
+    expect(result.errors).toEqual([]);
+    expect(result.loop.events[0]).toMatchObject({ chord: '0 7', duration: 4, velocity: 90 });
+  });
+
+  it('a pattern step takes semitones too', () => {
+    const { result, store } = parse(['oscillator a', 'pattern riff', '  1 c2 chord 0 7 accent', '  5 g2 chord power']);
+    expect(result.errors).toEqual([]);
+    expect(store.patterns.get('riff').hits.map(h => [h.chord, h.accent])).toEqual([['0 7', true], ['power', false]]);
+  });
+
+  it('says what is wrong with a chord past its range', () => {
+    const { result } = parse(['loop riff', '  note c2 chord 0 99']);
+    expect(result.errors[0].message).toMatch(/semitones/);
+  });
+
+  it('the power chord is a root, a fifth and an octave, and keys know it', () => {
+    const { result, store } = parse(['key 1', '  chord power']);
+    expect(clean(result)).toEqual({ errors: [], warnings: [] });
+    expect(SchemaUtils.getTriggerAttributeSchema('key', 'chord').values).toContain('power');
+  });
+});

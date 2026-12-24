@@ -69,6 +69,7 @@ export const LOOPS = [
   ['loop evening\n  track keys\n    instrument felt\n    note c4 for 2\n\ninstrument felt\n  oscillator soft\n    wave triangle\n    volume 20', 'a track can play its own instrument, defined at the left margin with at least one oscillator'],
   ['loop evening\n  track keys\n    send echo 40\n    into bus\n    note c4 for 2\n\ndelay echo\n  mix 100\n\nmix bus\n\noscillator soft\n  wave triangle', 'a track sends a share of itself to an effect or mix, and can go into a mix'],
   ['loop a\n  note c4 chord major7 for 4', 'a named chord for four steps'],
+  ['loop a\n  note c2 chord 0 7 for 2\n  note e2 chord power', 'a chord by semitones above the root, in a loop or a pattern step too; power is a root, fifth and octave'],
   ['loop a\n  note g3\n    chord sus4 for 2\n    chord dominant7 for 2', 'hold the shared notes through a chord change; the lengths add up'],
   ['loop a\n  rest for 2', 'two silent steps; notes, chords and rests last one step unless given a length'],
   ['loop a\n  quantize 50\n  length 2 bars\n  note c4 at 5 late 0.2 for 1.5 velocity 90', 'timing as played: at a step (notes can overlap), a little late or early, part of a step long, how hard; quantize 0 to 100 pulls it onto the grid'],
