@@ -177,9 +177,10 @@ describe('a filter or effect written where it is used', () => {
     expect(store.getComponent(name).attributes.time.value).toBe(200);
   });
 
-  it('a named component under an oscillator is still an unknown setting there', () => {
-    const { result } = parse(['oscillator lead', '  lowpass tone']);
-    expect(result.warnings.map(w => w.message)).toEqual([expect.stringMatching(/Unknown attribute "lowpass"/)]);
+  it('a named component under an oscillator is defined and used there (CL-91)', () => {
+    const { result, store } = parse(['oscillator lead', '  lowpass tone']);
+    expect(clean(result)).toEqual({ errors: [], warnings: [] });
+    expect(store.getComponent('lead').attributes.filter.value).toEqual(ref('tone', 'lowpass'));
   });
 });
 

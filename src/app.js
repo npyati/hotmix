@@ -426,7 +426,10 @@ window.updateTextFromUIChange = function(componentOrTrigger, name, attribute, va
     if (line > doc.lines) return false;
     // Only the value changes: comments, indent, a variable's range and the
     // caret stay where they are (CodeMirror maps the selection through)
-    const kind = componentOrTrigger === 'variable' ? 'variable' : 'attribute';
+    const node = sourceMap.lineToNode?.(line);
+    const kind = componentOrTrigger === 'variable' ? 'variable'
+      : node?.kind === 'component' && node.main ? (node.auto ? 'header' : 'named-header')
+      : 'attribute';
     change = writeBackChange(doc.line(line), kind, value, doc.length);
     if (!change) return false;
     if (editorView.state.sliceDoc(change.from, change.to) === change.insert) return true;

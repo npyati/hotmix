@@ -110,3 +110,42 @@ describe('6: a chord by semitones, and the power chord', () => {
     expect(SchemaUtils.getTriggerAttributeSchema('key', 'chord').values).toContain('power');
   });
 });
+
+describe('3: a short-form component can carry a name, so scenes and steps reach it', () => {
+  it('under an oscillator, with or without its main setting', () => {
+    const { result, store } = parse([
+      'variable cutoff = 600 [100, 4000]',
+      'oscillator lead', '  wave sawtooth', '  lowpass tone cutoff', '    resonance 4',
+      'oscillator pad', '  highpass air 300',
+      'pattern riff', '  1 c2 tone.resonance 12', '  5 c3 air.frequency 900',
+      'scene open', '  tone.resonance 8', '  air.frequency 120',
+    ]);
+    expect(clean(result)).toEqual({ errors: [], warnings: [] });
+    expect(result.autoNames).toEqual([]);
+    expect(store.getComponent('lead').attributes.filter.value).toMatchObject({ value: 'tone' });
+    expect(store.getComponent('tone').attributes.frequency.value).toEqual({ type: 'variable_ref', value: 'cutoff' });
+    expect(store.getComponent('pad').attributes.filter.value).toMatchObject({ value: 'air' });
+    expect(store.getComponent('air').attributes.frequency.value).toBe(300);
+  });
+
+  it('under master, with its main setting', () => {
+    const { result, store } = parse(['oscillator a', 'master', '  reverb hall 3s', '    mix 40', 'scene wet', '  hall.mix 80']);
+    expect(clean(result)).toEqual({ errors: [], warnings: [] });
+    expect(store.getTriggerAttribute('master', 'effect')).toMatchObject({ value: 'hall' });
+    expect(store.getComponent('hall').attributes.decay.value).toBe(3000);
+  });
+
+  it('a slider writes the main setting after the name, and the name stays', async () => {
+    const { writeBackLine, writeBackQuery, writeBackChange } = await import('../src/ui/write-back.js');
+    const text = ['oscillator lead', '  lowpass tone 800 # warm'];
+    const { result } = parse(text);
+    const line = writeBackLine(result.sourceMap.lines, writeBackQuery('lowpass', 'tone', 'frequency', Object.keys(TRIGGER_SCHEMAS)));
+    expect(line).toBe(2);
+    const node = result.sourceMap.lineToNode(2);
+    expect(node).toMatchObject({ kind: 'component', name: 'tone', main: 'frequency' });
+    const change = writeBackChange({ from: 0, to: text[1].length, text: text[1] }, 'named-header', 1200);
+    expect(text[1].slice(0, change.from) + change.insert + text[1].slice(change.to)).toBe('  lowpass tone 1200 # warm');
+    const cleared = writeBackChange({ from: 0, to: text[1].length, text: text[1] }, 'named-header', null);
+    expect(text[1].slice(0, cleared.from) + cleared.insert + text[1].slice(cleared.to)).toBe('  lowpass tone # warm');
+  });
+});

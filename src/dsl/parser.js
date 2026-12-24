@@ -478,16 +478,23 @@ class Parser {
    */
   _scanDeclaredNames(lines) {
     const ctx = this.context;
-    const types = new Set(this.schemas.SchemaUtils.getAllComponentTypes());
-    for (const raw of lines) {
-      const words = stripComment(raw).trim().split(/\s+/);
-      if (words[0] === 'variable') {
-        const name = /^variable\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(stripComment(raw).trim())?.[1];
-        if (name) {
-          ctx.declaredNames.add(name);
-          ctx.declaredVariables.add(name);
-        }
-      } else if (types.has(words[0]) && words.length === 2 && IDENTIFIER.test(words[1])) {
+    const utils = this.schemas.SchemaUtils;
+    const types = new Set(utils.getAllComponentTypes());
+    const rows = lines.map(raw => stripComment(raw).trim().split(/\s+/));
+    for (const [i, words] of rows.entries()) {
+      if (words[0] !== 'variable') continue;
+      const name = /^variable\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(stripComment(lines[i]).trim())?.[1];
+      if (name) {
+        ctx.declaredNames.add(name);
+        ctx.declaredVariables.add(name);
+      }
+    }
+    for (const words of rows) {
+      if (!types.has(words[0]) || !IDENTIFIER.test(words[1] || '')) continue;
+      // `lowpass tone`, or a named short form with its main setting:
+      // `lowpass tone 800`
+      if (words.length === 2) ctx.declaredNames.add(words[1]);
+      else if (utils.getComponentSchema(words[0])?.main && !ctx.declaredVariables.has(words[1])) {
         ctx.declaredNames.add(words[1]);
       }
     }
@@ -518,7 +525,11 @@ class Parser {
     if (!rest) return { auto: true };
     const main = this.schemas.SchemaUtils.getComponentSchema(type)?.main;
     if (!main) return { name: rest };
-    if (IDENTIFIER.test(rest) && !this.context.declaredVariables.has(rest)) return { name: rest };
+    const isName = (word) => IDENTIFIER.test(word) && !this.context.declaredVariables.has(word);
+    if (isName(rest)) return { name: rest };
+    // A name, then the main setting: `lowpass tone 800`
+    const [first, ...more] = rest.split(/\s+/);
+    if (more.length && isName(first)) return { name: first, main, value: more.join(' ') };
     return { auto: true, main, value: rest };
   }
 
@@ -541,16 +552,15 @@ class Parser {
 
   /**
    * Is this line, inside component `c`, a component written in place (the
-   * short form: `lowpass 800` under an oscillator)? Only a word that isn't
-   * one of the component's own settings, with no name of its own, where
-   * the component has a setting to take it.
+   * short form: `lowpass 800` under an oscillator, or with a name of its
+   * own, `lowpass tone 800`)? Only a word that isn't one of the
+   * component's own settings, where the component has a setting to take it.
    */
   _isInlineComponent(words) {
     const c = this.context.currentComponent;
     const utils = this.schemas.SchemaUtils;
     const type = words[0];
     if (!this._isComponentType(type) || utils.getAttributeSchema(c.type, type)) return false;
-    if (!this._readHeader(type, words.slice(1).join(' ')).auto) return false;
     return !!this._slotFor(this._currentOwner(), type);
   }
 
@@ -1047,7 +1057,12 @@ class Parser {
     // The short form (CL-65): with no name, written under what it applies
     // to (an oscillator, master), it is used there in one go. It becomes an
     // ordinary component at the margin plus the setting that names it.
-    const user = header.auto ? this._currentOwner() : null;
+    // With a name of its own too, so scenes and pattern steps can reach it
+    // (tone.resonance): under a component, `lowpass tone` or `lowpass tone
+    // 800`; under master only with its main setting, `reverb hall 3s`,
+    // since `lowpass tone` there keeps the long form (`filter tone` uses it)
+    const inline = header.auto || !!host || (ctx.currentTrigger?.type === 'master' && header.value !== undefined);
+    const user = inline ? this._currentOwner() : null;
     const slot = user ? this._slotFor(user, componentType) : null;
     const componentName = header.auto ? this._autoName() : header.name;
 
@@ -1106,6 +1121,7 @@ class Parser {
       parent: host,
     };
     const node = { kind: 'component', type: componentType, name: componentName, scopeKey: slot ? null : currentScope.key };
+    if (slot) node.inline = true;
     if (header.auto) {
       node.auto = true;
       ctx.autoNames.push({ line: ctx.lineNumber, name: componentName, type: componentType });

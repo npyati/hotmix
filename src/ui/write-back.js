@@ -42,7 +42,8 @@ function trimEnd(text, from, to) {
 /**
  * The value's span within one line of text, as offsets into the line.
  * kind 'variable': `variable name = <value> [min, max] # comment`
- * kind 'attribute': `<indent><attribute> <value> # comment`
+ * kind 'attribute': `<indent><attribute> <value> # comment` (and 'header',
+ * a component header carrying its main setting: `lowpass 800`)
  * Returns { from, to, pad } where pad is text to put before an inserted
  * value (an attribute written with no value yet), or null if the line
  * isn't the expected shape.
@@ -57,7 +58,9 @@ export function valueSpan(lineText, kind) {
     if (range !== -1) end = from + range;
     return { from, to: trimEnd(lineText, from, end), pad: '' };
   }
-  const m = /^(\s*)(\S+)/.exec(lineText);
+  // kind 'named-header': `<indent><type> <name> <value>`, a component
+  // header carrying its name and its main setting
+  const m = (kind === 'named-header' ? /^(\s*)\S+[ \t]+\S+/ : /^(\s*)(\S+)/).exec(lineText);
   if (!m) return null;
   const afterName = m[0].length;
   const ws = /^[ \t]+/.exec(lineText.slice(afterName));
@@ -78,6 +81,14 @@ export function valueSpan(lineText, kind) {
 export function writeBackChange(line, kind, value, docLength = Infinity) {
   if (value === null || value === undefined || value === '') {
     if (kind === 'variable') return null; // a variable always has a value
+    if (kind === 'header' || kind === 'named-header') {
+      // A header keeps its line: only the main setting on it goes
+      const span = valueSpan(line.text, kind);
+      if (!span || span.from === span.to) return null;
+      let from = span.from;
+      while (from > 0 && /[ \t]/.test(line.text[from - 1])) from--;
+      return { from: line.from + from, to: line.from + span.to, insert: '' };
+    }
     const to = line.to < docLength ? line.to + 1 : line.to;
     const from = to === line.to && line.from > 0 ? line.from - 1 : line.from;
     return { from, to, insert: '' };
