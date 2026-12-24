@@ -46,11 +46,13 @@ import { readoutHTML, chordHTML, fitChordSize } from './ui/readout.js';
 import { setupMediaSession } from './ui/media-session.js';
 import { tempoOf } from './engine/resolve.js';
 import { initTheme, themeIsDark, currentTheme, onThemeApplied, nightOn, setNight } from './ui/themes.js';
+import { setClassicLook } from './ui/classic-look.js';
 import { sectionColors } from './ui/section-colors.js';
 import { sectionColorHighlight, refreshSectionColors } from './editor/section-colors.js';
 import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
+import { initWriteBar } from './ui/write-bar.js';
 import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
 import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
@@ -73,6 +75,7 @@ import { setupTouchControls, refreshTouchControls } from './ui/touch-controls.js
 import { setupPlayMode, togglePlayMode, refreshPlayMode } from './ui/play-mode.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
+let writeBar = null; // the phone's write bar, which follows it too (src/ui/write-bar.js)
 
 // ============================================================================
 // BOOTSTRAP
@@ -99,6 +102,8 @@ function initializeNewArchitecture() {
   }
   const tray = document.getElementById('component-tray');
   if (tray) palette = initTray(tray, () => editorView, { onTake: takePiece, onCloseSource: () => setRemixSource(null) });
+  const leftPane = document.querySelector('.left-pane');
+  if (leftPane) writeBar = initWriteBar(leftPane, () => editorView);
   // The parser resets its store on every keystroke. The engine keeps its
   // own, so a half-typed score can't change the patch a loop is playing
   const engine = initializeAudioEngine(audioContext, new InstanceStore());
@@ -263,6 +268,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
   if (editorView) editorView.dispatch({ effects: refreshSectionColors.of(null) });
 
   markDefinedKeys();
+  setClassicLook(result.look === 'classic');
   visualizer?.configure(instanceStore);
 
   // With a loop in the document, only a clean parse reaches the engine, so
@@ -1133,7 +1139,7 @@ const CHORD_ABBR = {
 };
 
 // On a phone the chord keys sit four across, as many rows as they need,
-// above the sharps and the naturals (style.css reads these variables)
+// above the piano octave (style.css reads these variables)
 const NUMBER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const CHORDS_ACROSS = 4;
 function spreadChordKeys() {
@@ -1148,9 +1154,10 @@ function spreadChordKeys() {
     el.style.setProperty('--chord-row', String(Math.floor(i / CHORDS_ACROSS) + 1));
   });
   const rows = Math.ceil(keys.length / CHORDS_ACROSS);
+  // The sharps share the naturals' row and hang over their top, as on a piano
   layout?.style.setProperty('--sharp-row', String(rows + 1));
-  layout?.style.setProperty('--white-row', String(rows + 2));
-  layout?.style.setProperty('--key-rows', `${rows ? `repeat(${rows}, 52px) ` : ''}minmax(52px, 1fr) minmax(88px, 1.6fr)`);
+  layout?.style.setProperty('--white-row', String(rows + 1));
+  layout?.style.setProperty('--key-rows', `${rows ? `repeat(${rows}, 44px) ` : ''}minmax(140px, 1fr)`);
 }
 
 function markDefinedKeys() {
@@ -1504,6 +1511,7 @@ function onDocChanged(update) {
 
 function onCursorLine(lineNumber, update) {
   palette?.refresh();
+  writeBar?.refresh();
   const fromPanel = update.transactions.some(tr => tr.annotation(uiEditAnnotation));
   if (fromPanel) return;
   if (update.docChanged) return; // scheduleSync's full sync rebuilds the panel
@@ -2277,7 +2285,6 @@ function choosePreference(id, value) {
   if (id === 'night') setNight(value === null ? null : value === 'on');
   else if (id === 'engine') chooseEngine(value);
   else if (id === 'topbar') { layout.topbar = value; applyLayout(); }
-  else if (id === 'sheet') { layout.sheet = value; applyLayout(); }
   else if (id === 'fontSize' && editorView) changeFontSize(editorView, value);
   else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
   else if (id === 'octave') shiftOctave(value);
@@ -2300,10 +2307,10 @@ function setAutosave(on) {
 }
 
 // ============================================================================
-// LAYOUT PREFERENCES (top bar on/off, open sheet vs ruled panes)
+// LAYOUT PREFERENCES (top bar on/off)
 // ============================================================================
 
-const layout = { topbar: true, sheet: 'open' };
+const layout = { topbar: true };
 
 function loadLayout() {
   Object.assign(layout, getPref('layout'));
@@ -2313,8 +2320,7 @@ function loadLayout() {
 function applyLayout() {
   const root = document.documentElement;
   root.dataset.topbar = layout.topbar ? 'on' : 'off';
-  root.dataset.sheet = layout.sheet === 'ruled' ? 'ruled' : 'open';
-  setPref('layout', { ...layout });
+  setPref('layout', { topbar: layout.topbar });
   // Canvas sizes follow their boxes
   window.dispatchEvent(new Event('resize'));
 }
@@ -2325,11 +2331,6 @@ function layoutCommands() {
       name: 'Toggle Top Bar',
       description: 'Show or hide the bar with the wordmark and links (the pane headers come back when it is hidden)',
       run: () => { layout.topbar = !layout.topbar; applyLayout(); },
-    },
-    {
-      name: 'Toggle Ruled Panes',
-      description: 'Switch between one open sheet and three panes divided by rules',
-      run: () => { layout.sheet = layout.sheet === 'ruled' ? 'open' : 'ruled'; applyLayout(); },
     },
   ];
 }

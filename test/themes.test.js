@@ -37,7 +37,9 @@ describe('one look: ruled (CL-80)', () => {
   it('keeps no styles for the old looks, and none of their fonts', () => {
     expect(css + ruledCss).not.toMatch(/data-theme="(riso|dark|light)"|data-egg|not\(\[data-theme="ruled"\]\)/);
     expect(css + ruledCss).not.toMatch(/Archivo|Fredoka|Pixelify|Silkscreen/);
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(['@fontsource/inter', '@fontsource/jetbrains-mono']);
+    // the one-bit easter egg's two pixel fonts (Dec 24) live in src/ui/classic.css,
+    // loaded only when the egg is on
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(['@fontsource/inter', '@fontsource/jetbrains-mono', '@fontsource/pixelify-sans', '@fontsource/silkscreen']);
   });
 
   it('text reads on the paper, by day and by night', () => {
