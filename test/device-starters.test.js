@@ -196,7 +196,7 @@ describe('CL-82: starters that are whole devices', () => {
   it('drone box: FM, noise, random, steps, an lfo with a phase, tape and chorus, a freeze from a key, feedback in a mix', () => {
     const { doc } = starter('Drone box');
     for (const line of [/^\s+modulation op \*/, /^\s+wave noise/, /^random \w+/, /^steps \w+/, /^\s+phase \d+/,
-      /^\s+tape$/, /^\s+chorus$/, /^\s+freeze frozen$/, /^mix \w+/, /^\s+feedback \w+/, /^\s+variable frozen = on$/]) {
+      /^\s+tape\b/, /^\s+chorus\b/, /^\s+freeze frozen$/, /^mix \w+/, /^\s+feedback \w+/, /^\s+variable frozen = on$/]) {
       expect(has(doc, line), String(line)).toBe(true);
     }
   });

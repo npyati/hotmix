@@ -30,7 +30,7 @@
         <p class="starter-desc">Acid box: a 303-style bass.</p>
       </div>
       <div class="actions">
-        <a class="play" href="https://play.hotmix.studio/#doc=z.fVTBjtsgEL3zFSPl0krbFIyd7FbqoX-w99UeCCYxWgIu4GTz952BxHG32h4sw8ybmccbhhX80raHXXj_AQokl99SvjgDO5XSGp6jSQkE5AApq5ghDwac9QaU76Ehu-p7srIVDPYwoD2dTYQvY4lUB2V9jQ4jGKWHr2uQEEbjU8m1ty6b-AAtpGHKCWxeY6Znpy4QTpjHZgi-VjUZkfBmLukBQoQ8RQ9vPuwSbNtCZysIq0AHn2NwzsQ1YycVrdrhgfSUw34PP6FtOLyIjj_gaTl_vSN2Nhv0ixZe0Nl0r4yFpK1zKofIAM7qZCCpcw4hD7g_BTcdDbQdrl04j6gYrgD20fyejNeXa81iBDiGfsJUFjkm9Ds9FAfqFLzyutZnzPiTcSjQAtQbjXo0Dcd1mrARqCkv9jEP0HHO2FElVAdt2RzHAKLZ4FrlrPQbNHMK8bhM0dEmGmdUwlOUhBb7FAtF2ZUoaoT8Ljb1YMb0O8ooedkf7TumZGxU1BqP6hu0H5ztDWwJIkA3oLQ2PuNO4g5_LfSrBhKhcNeBlvjbVt8jHBYBT9UoBKhFhGgw5A7Cdh0KqoP9ArShKndqdFv-x62ppSSlvuVoqWyhOJOafRssVmj3BfJ0T3a7aKLlvJKvEKS95Cdn1nS2D9mRPaoyk68zVTm3d854cLnQsV-1lUkLeigXquM39eRSvYOssmHALRlzAedT4UtAVyhSj2nKS5cX3Z2_q5wVSXNfkNeB2PC_4q7sWcJKpow-um8ibYpIZfLwel8x9BTcMfIOEQjBBwAETZzKZTjKu5QqXfI1__oKQfLRwRc0yNTOplKVaY3PCRWvj0i6zTDZxdJep3VU_adsyPcZG_J9YEOmD2z-AA">Play</a>
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fVTBbtswDL3rKwjksgFdJll20g7YYX_Qe9GDIjOxEMXyLDlp_36klDheh-5g2CIfyacnPa_gl3Ut7MLbDzCgpf4W07tH2JkY1_A8YoygIAWIyYwJUofgXY9g-hYqjpu25ahYQecOHcXjBUf4MuRKczCuL9VhADS2-7oGDWHAPuZee-cTjg9QQ-ymFMGlNXV69uYdwpn6uAShL1MxERKO-B4fIIyQprGHYx92EbZ1prNVjDVgQ5_G4D2OayHOZnRmRxuyUwr7PfyEupLwohr5QLuV8vWO2LmElFc1vFCyal6FCNE6700KowC4mDNCNJcUQupofQ5-OiHUDX37cBlIsesUCgCcQjtRqSNO8feE3nY5TLqE3vS2zBMC-zN6EmQBatHS_qtK0necSHjSUOb4kDpopBTiZCKpQbGEpyGAqjb0bVIy9gjV3EI9Lls0vBjRo4nEOjd0dC5jpqibXMXC6-9qk6nuEdsdd9Sy7Mi9UUshBsNH0ZPaSPGDdy3CliEKbAXGWuwTrTSt6FVDu6ogMopWDVhNr23JPcJhUfBUgkqBWVSoikruIDqeQ0Y1sF-ANjzlTo1vx_-4VWWU5ta3HjWPzRRnUnNuQ8My7TZDnu7NbhdL1VIW8gVCtJf89Mya9_ahO7EnVWbyxUOFc33nTBvXCx3bVV2Y1GC7fKEaeVNPL9U76CIbFdyaCR_Ij4acz1do5DNmV-dTXpzu_FzlLEj2eUZeDbCRf9Vd2YtIkzBbndI3kTZZpOw0ut5XDFv_jtF3iCIIGR4UO8ykbI78H4qFLueqf3OZIOd44wsaHKrnUJ4qrKXfBw8vP43ZwRxXy3hx62DaT9lw7jM2nPvAhkMf2PwB">Play</a>
         <button class="copy" type="button">Copy text</button>
         <a class="back mono" href="/i/">All starters</a>
       </div>
@@ -47,9 +47,8 @@ variable bite = 14 [0, 25]
 oscillator
   wave sawtooth
   volume 45
-  lowpass
-    frequency cutoff
-      modulation squelch
+  lowpass cutoff
+    modulation squelch
     resonance bite
 
 envelope squelch
