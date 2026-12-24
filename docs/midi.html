@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MIDI and controllers · HOT MIX docs</title>
-  <meta name="description" content="Play HOT MIX from a MIDI keyboard, map knobs to variables with cc, and hold pads for chords.">
+  <meta name="description" content="Play HOT MIX from a MIDI keyboard, map knobs to variables by their place (knob 1) or number (cc), and hold pads for chords.">
   <meta name="theme-color" content="#f5f3ee">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="../style.css">
@@ -62,8 +62,36 @@ lowpass tone
 
   <p>Press harder on a held key and the filter opens.</p>
 
-  <h2 id="knobs">Knobs: cc</h2>
-  <p>A <code>cc</code> section maps a knob or fader to a variable. Turning the knob from one end to the other runs the variable across its <code>[min, max]</code> range. The new value is written into the text as you turn.</p>
+  <h2 id="knobs">Knobs: knob 1, slider 1, wheel</h2>
+  <p>A <code>knob</code> section maps a controller's knob to a variable. Turning the knob from one end to the other runs the variable across its <code>[min, max]</code> range. The new value is written into the text as you turn.</p>
+  <p>A knob is named by its place, not by the number it sends: <code>knob 1</code> is the first knob of whatever controller is plugged in, <code>slider 1</code> its first fader, and <code>wheel</code> its mod wheel or strip. So an instrument you share works on someone else's controller too. A controller HOT MIX has a drawing for already knows which knob is which. For any other, open <strong>Controller</strong>, choose <strong>learn knobs</strong> and move knob 1, then knob 2, and so on: this browser remembers them.</p>
+
+  <pre class="hotmix">
+variable cutoff = 2000 [200, 8000]
+variable space = 30 [0, 100]
+
+oscillator lead
+  wave sawtooth
+  volume 40
+
+lowpass tone
+  frequency cutoff
+
+reverb room
+  mix space
+
+master
+  filter tone
+  effect room
+
+knob 1
+  controls cutoff
+knob 2
+  controls space
+</pre>
+
+  <h3 id="raw-cc">By its number: cc</h3>
+  <p>A <code>cc</code> section names a control by the number it sends instead, for a part that isn't a knob, slider or wheel (a pedal, a button), or to pin one controller's exact number.</p>
 
   <pre class="hotmix">
 variable cutoff = 2000 [200, 8000]
@@ -90,6 +118,26 @@ cc 76
 </pre>
 
   <p>To find a knob's number, turn it and read the readout under <strong>playing</strong>: it shows <code>cc 74 · 63</code>, the number and the value. Numbers run from 0 to 127. Many keyboards send <code>cc 1</code> from the mod wheel.</p>
+
+  <h3 id="two-things">One knob, two things</h3>
+  <p>A knob moves one variable, and any number of settings can read that variable, each scaled its own way. Here knob 1 makes the wobble both faster and deeper:</p>
+
+  <pre class="hotmix">
+variable motion = 50 [0, 100]
+
+oscillator lead
+  wave sawtooth
+  volume 40
+  pitch 0
+    modulation wobble
+
+lfo wobble
+  rate motion / 10
+  depth motion
+
+knob 1
+  controls motion
+</pre>
 
   <h2 id="pads">Pads</h2>
   <p>Drum pads that send on MIDI channel 10 are pads 1 to 16, starting from note 36. A <code>pad</code> section works like a <a href="./chords.html#chord-keys">chord key</a>: hold the pad and play roots on the keys. A pad without a section plays its note. A pad can also <a href="./chords.html#hold-a-setting">hold a setting</a>: a variable set in its section takes that value while the pad is down, for every note sounding. Or a tap can change a variable for good: <code>cycles pattern</code> steps through its choices, <code>sets pattern down</code> gives it one; see <a href="./variables.html#choices">choices</a>.</p>
@@ -160,7 +208,7 @@ pad 3
 </pre>
 
   <h3 id="sources">A knob or a pad as a modulation source</h3>
-  <p>Any knob can be a <a href="./modulation.html">modulation</a> source by its number: <code>modulation cc74</code> follows the knob that sends CC 74, from 0 to 1. A pad's pressure is one too: <code>modulation pad3</code> follows how hard pad 3 was struck, then its aftertouch, and is 0 once it is up.</p>
+  <p>Any knob can be a <a href="./modulation.html">modulation</a> source: <code>modulation knob1</code> follows the first knob, from 0 to 1, as do <code>slider1</code> and <code>wheel</code>; <code>modulation cc74</code> follows the knob that sends CC 74. A pad's pressure is one too: <code>modulation pad3</code> follows how hard pad 3 was struck, then its aftertouch, and is 0 once it is up.</p>
 
   <pre class="hotmix">
 oscillator keys
@@ -170,7 +218,7 @@ oscillator keys
 
 lowpass tone
   frequency 600
-    modulation cc74
+    modulation knob1
   resonance 4
     modulation pad1 * 0.5
 </pre>
@@ -192,7 +240,7 @@ cc 20
   chord minor7
 </pre>
 
-  <p>The <strong>MIDI Controller</strong> starter, in <strong>starters</strong>, sets up chords on pads, knobs on four variables and vibrato on the mod wheel. Change its <code>cc</code> numbers to match your controller.</p>
+  <p>The <strong>MIDI Controller</strong> starter, in <strong>starters</strong>, sets up chords on pads, knobs on four variables and vibrato on the mod wheel. Its knobs are <code>knob 1</code> to <code>knob 3</code> and <code>wheel</code>, so it works on any controller.</p>
 
   <h2 id="devices">Several devices: device and from</h2>
   <p>A <code>device</code> line at the left margin gives a device a name, found by a piece of its name as the readout under <strong>playing</strong> shows it: <code>device pads = launchpad</code> is any device whose name contains “launchpad”. A <code>pad</code>, <code>cc</code> or MIDI <code>key</code> section with <code>from pads</code> answers that device only. A section without <code>from</code> answers every device, as before.</p>
@@ -298,7 +346,7 @@ oscillator keys
   <h2 id="controllers">Controller drawings</h2>
   <p>Choose <strong>Controller</strong> in the commands, or the <strong>controller</strong> link under <strong>playing</strong> once a device is connected. HOT MIX draws your controller. Click a part of the drawing to choose what it drives, and HOT MIX writes it into the text:</p>
   <ul>
-    <li>a knob, fader, strip or pedal writes a <code>cc</code> section with <code>controls</code>, ready for you to name a variable;</li>
+    <li>a knob, fader or mod strip writes a <code>knob</code>, <code>slider</code> or <code>wheel</code> section with <code>controls</code>, ready for you to name a variable; a pedal or other cc part writes a <code>cc</code> section;</li>
     <li>a pad writes a <code>pad</code> section;</li>
     <li>a key writes a <code>note</code> section, such as <code>note c4</code>;</li>
     <li>the pitch strip or wheel sets master's <code>bend</code>.</li>

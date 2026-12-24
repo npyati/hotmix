@@ -4,7 +4,9 @@
  * so the drawing (src/ui/controller-view.js) and the tests share them.
  *
  * Bindings use the language as it is:
- *   a knob, strip or pedal (cc)   ->  cc 74 / controls brightness
+ *   a knob, slider or mod strip   ->  knob 1 / controls brightness (by its
+ *                                     place, so it works on any controller)
+ *   another cc part (a pedal)     ->  cc 64 / controls brightness
  *   a pad (channel 10, 36-51)     ->  pad 3 / chord minor
  *   a key                         ->  note c4 / chord major
  *   the pitch strip (bend)        ->  master / bend 2
@@ -51,6 +53,18 @@ export function targetOf(message) {
   return null;
 }
 
+/**
+ * A drawn part by its place (CL-69): `knob 1`, `slider 2`, `wheel`, so the
+ * binding works on any controller. `portable` is { word, number } from
+ * src/midi-knobs.js portableOf; `cc` the number it sends here, kept as
+ * `legacy` so a document written `cc 74` still shows on it.
+ */
+export function portableTarget(portable, cc) {
+  const header = portable.number == null ? portable.word : `${portable.word} ${portable.number}`;
+  const scopeKey = portable.number == null ? portable.word : `${portable.word}_${portable.number}`;
+  return { kind: 'cc', portable: true, number: cc, header, scopeKey, title: header, legacy: cc == null ? null : `cc_${cc}` };
+}
+
 const plain = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
 
 /**
@@ -76,6 +90,14 @@ export function bindingOf(target, store) {
     return { ...any, own: false };
   }
   if (target.kind === 'cc') {
+    // A knob by its place shows a document's `cc 74` for it too, until it has its own
+    if (target.portable && !triggers[target.scopeKey] && target.legacy) {
+      const legacyKey = target.from ? `${target.legacy} from ${target.from}` : target.legacy;
+      if (triggers[legacyKey]) {
+        const old = plain(store.getTriggerAttribute(legacyKey, 'controls'));
+        return { bound: !!old, scopeKey: legacyKey, label: old || '', value: old || null, legacy: true };
+      }
+    }
     const name = plain(store.getTriggerAttribute(target.scopeKey, 'controls'));
     return triggers[target.scopeKey]
       ? { bound: !!name, scopeKey: target.scopeKey, label: name || '', value: name || null }
@@ -284,10 +306,10 @@ export function freeName(base, taken) {
  * Bind cc `n` to a component's setting: a variable takes the setting's
  * value and range, the setting reads the variable, and `cc n` controls it.
  */
-export function wireSetting(text, { cc, type, component, attribute, value, min, max, name, from }) {
+export function wireSetting(text, { cc, header, type, component, attribute, value, min, max, name, from }) {
   let out = setAttribute(text, `${type} ${component}`, attribute, name);
   out = addVariable(out, name, value, min, max);
-  return setAttribute(out, `cc ${cc}`, 'controls', name, from);
+  return setAttribute(out, header || `cc ${cc}`, 'controls', name, from);
 }
 
 // ---------------------------------------------------------------------------

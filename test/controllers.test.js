@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { CONTROLLERS, matchController, genericController, withLearned } from '../src/controllers/index.js';
 import { validateController, keyGeometry, controlMatches, readMessage, messageOf, KINDS } from '../src/controllers/spec.js';
 import {
-  targetOf, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting, freeName, ccChoices,
+  targetOf, portableTarget, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting, freeName, ccChoices,
 } from '../src/ui/controller-bind.js';
 import * as schemas from '../src/dsl/schemas.js';
 import { InstanceStore } from '../src/dsl/instance-store.js';
@@ -150,7 +150,8 @@ describe('binding a part writes the language', () => {
 
   it('reads what the MIDI Controller starter binds', () => {
     const { store } = parse(starter);
-    expect(bindingOf(targetOf({ type: 'cc', number: 74 }), store)).toMatchObject({ bound: true, label: 'brightness', scopeKey: 'cc_74' });
+    expect(bindingOf(portableTarget({ word: 'knob', number: 1 }, 74), store)).toMatchObject({ bound: true, label: 'brightness', scopeKey: 'knob_1' });
+    expect(bindingOf(portableTarget({ word: 'wheel', number: null }, 1), store)).toMatchObject({ bound: true, label: 'vibrato_depth', scopeKey: 'wheel' });
     expect(bindingOf(targetOf({ type: 'note', number: 38, channel: 10 }), store)).toMatchObject({ bound: true, label: 'dominant7' });
     expect(bindingOf(targetOf({ type: 'note', number: 46, channel: 10 }), store)).toMatchObject({ bound: true, label: 'major arp' });
     expect(bindingOf(targetOf({ type: 'note', number: 50, channel: 10 }), store).bound).toBe(false);
@@ -158,18 +159,18 @@ describe('binding a part writes the language', () => {
     expect(bindingOf(targetOf({ type: 'note', number: 60, channel: 1 }), store).bound).toBe(false);
   });
 
-  it('a knob on a new cc adds a cc section after the others, and it parses', () => {
+  it('a part on a new cc adds a cc section, and it parses', () => {
     const next = setAttribute(starter, 'cc 18', 'controls', 'space');
-    expect(next).toContain('cc 76\n  controls space\ncc 18\n  controls space\n');
+    expect(next).toContain('cc 18\n  controls space\n');
     const { store, result } = parse(next);
     expect(result.errors).toEqual([]);
     expect(bindingOf(targetOf({ type: 'cc', number: 18 }), store).label).toBe('space');
   });
 
   it('rebinding a knob changes only its value', () => {
-    const next = setAttribute(starter, 'cc 74', 'controls', 'bite');
+    const next = setAttribute(starter, 'knob 1', 'controls', 'bite');
     expect(next.split('\n').length).toBe(starter.split('\n').length);
-    expect(next).toContain('cc 74\n  controls bite');
+    expect(next).toContain('knob 1\n  controls bite');
   });
 
   it('a pad takes a chord and a play mode; removing it takes the section out', () => {

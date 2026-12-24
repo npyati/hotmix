@@ -212,7 +212,8 @@ impl Synth {
     }
 
     /// A knob or pad, 0..1, for modulators that read it directly: cc 0..127
-    /// at its number, pad n at 127 + n
+    /// at its number, pad n at 127 + n, knob n at 191 + n, slider n at
+    /// 255 + n, the wheel at 320
     pub fn set_control(&mut self, index: usize, value: f64) {
         if index < CONTROLS && value.is_finite() {
             self.controls[index] = value.clamp(0.0, 1.0);

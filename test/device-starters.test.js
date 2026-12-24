@@ -190,7 +190,7 @@ describe('CL-82: starters that are whole devices', () => {
       /^\s+mode (strum|arp)$/, /^\s+controls brightness$/, /^\s+controls space$/, /^\s+send hall \w+/, /^reverb hall$/]) {
       expect(has(doc, line), String(line)).toBe(true);
     }
-    expect(has(doc, /^cc \d+/)).toBe(true);
+    expect(has(doc, /^knob \d+/)).toBe(true);
   });
 
   it('drone box: FM, noise, random, steps, an lfo with a phase, tape and chorus, a freeze from a key, feedback in a mix', () => {

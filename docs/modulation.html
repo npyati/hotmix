@@ -165,7 +165,7 @@ lfo wobble
 </pre>
 
   <h2 id="controllers">A knob or a pad, read directly</h2>
-  <p>A controller's knob moves a modulation directly as <code>cc</code> and its number: <code>modulation cc74</code> reads knob 74, 0 to 1. A pad's pressure is <code>pad</code> and its number: <code>modulation pad3</code> reads how hard pad 3 is pressed, 0 to 1, and falls to 0 as it lifts. Both count as depth 100. Unlike a <a href="./midi.html">cc section</a>, the text doesn't change as the knob moves.</p>
+  <p>A controller's knob moves a modulation directly by its place, <code>modulation knob1</code> (also <code>slider1</code> and <code>wheel</code>), or as <code>cc</code> and its number: <code>modulation cc74</code> reads the knob that sends CC 74, 0 to 1. A pad's pressure is <code>pad</code> and its number: <code>modulation pad3</code> reads how hard pad 3 is pressed, 0 to 1, and falls to 0 as it lifts. Both count as depth 100. Unlike a <a href="./midi.html">cc section</a>, the text doesn't change as the knob moves.</p>
 
   <pre class="hotmix">
 oscillator lead

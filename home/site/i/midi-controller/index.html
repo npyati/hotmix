@@ -30,7 +30,7 @@
         <p class="starter-desc">Hold a pad for a chord (top row) or a way of playing it (bottom row), then play roots on the keys.</p>
       </div>
       <div class="actions">
-        <a class="play" href="https://play.hotmix.studio/#doc=z.fVQ9b9swEN35Kw7OkgCOqzj-SAp0SodmKNAhW1AUFHmyWFM8laTs-t_3SKm25ALdju_evfsieQNfyGqQ0EoNFXm2VE1ew22kFjwd7yCDR3kCqqC18mTcDkyE25JipCZz5uIGYo0u-xmhGIBcgmCPp7CAN7ZaE1UNIXrTQolOh3kmNKQHUGodWOhgSi8jzUG6VFjoQpSGpVFLCzVXG8BRxLBg7lvnHXP2jspMT4IepaYuQuc0epgNJc8g1HQMXHkApcB1TYn-I0uoWrod5kjGrXEYuDxLR4gEjUw1n6jzoMhFT9aiz4kpAQ5VZMV5mhkFhNnLgH19_fw6g8rzfLIwNQ2XF-D2pdEfXqK399_uFkIcpDeytAilN7s6cuoAn2C5Kgp4XxbFHJ6Kovg-opmITHiEd_Ytx55haD80trFmSpEpmzEltFLl6N73kJQFBWWs5UgPJemTAN70gbnyGHmLNZ8PZLsGYVWw3Uof-_vBBxmjVHsug22PFiUPYFNkWt50siCtt2N9w9dhqHGSNHTlOSeP_pJvfc5XyhCEsBWdBTif5EGsF2s2-44n_U8UBa-yZQleZ9avPP7q0KnTaOi5g0BOOtUPWQiPB_RlussNexvzu5-fEI0MEf2l0O36v7OojGX63-RYVel6DKrM0-k1kcthO5OUQa34lB4ILIXIzecpYn5XbJOKqbn7ByH4wm4Te7ibYdxS8j1MfKkvRifgdG4pZjN2Dz2nzyGH5a-hkT_JZ2x5wYwbsMczpolR6eI246tpfA-upwI9uDmD_PZXGdpeRA0zTahRZ8fT2cG_x3OGnq8KHabHf0zX9J0UV2X_y7hudmBI3_b-68ZH_j8">Play</a>
+        <a class="play" href="https://play.hotmix.studio/#doc=z.fVQ9b9wwDN31K4hkaAI4qXO5y8fQKR2aoUCHbEFRyBYdq5FFV-Ld1f--lOz6fFegG_X49Eg-fZzDF3IGNPTaQENBorqlYOCCqYdA-0vI4F4PQA30Tg_Wv4FluKiImbrMKdQ5cIs-5wUhjkA-QfCOQ7yGF4l6y3ULkYPtoUJvYpEJHZkJ1MZEEdrZKmimArRPjcVtZG1FGo120Eq3ETwxxmvhvnuq4AZshIG2AWryHMg5DB8iNDZEHhlJad8iOmk85op5VUiTIqL9sNgJF09zXIxTOdTBZyXpOZlEHlMPYILeexiQL1MzL5RkPNYsZYrkI0WEs6cJ-_r8-fkMmiCepblr6jrpK0q9znx84uCuvomM2ulgdeUQqmDfWvYYI3yC1bos4XVVlgU8lGX5fUGzjEK4hVfJrZaZycgfBntuhVJmyt2SEntd591j7iYpK4q1dU52BqjIDArk9HfC1XuWk21lvSO37RDWpcS9DjzeGVloZl2_SxsSBxTfxIC7MtPy6acI0gFsRd_KFZl6PCoat9Vc03o81NvM9Sodo1KuoVlA6mkxYnO9kXCc-Gj-I0XlaN-LBDBl_Sbgry36eliYnieI5LWvR5OVCrjDUKX73Um2s79H_5TqdGQMh0bvN__1orFO6H-LY9Ok6zGpCs-kFyY3M217s0kZ6rWs0qOBlVJ5-Owi5rcmMdWchru6UWp8EoJNVzouZ8rJ1VEyTZZfwxI9ti7vul3mp7nTp5FL5S-j0z8pZGx1wKyfsNsZMySo9nyf8fXx_hHcHAuM4N0Myp-wztD9QdQK08YWTU48zAn5VR4z9HjS6OSg_D3bbpykPGn7X8bpsBNDh37Mnw6-yP8B">Play</a>
         <button class="copy" type="button">Copy text</button>
         <a class="back mono" href="/i/">All starters</a>
       </div>
@@ -40,8 +40,8 @@
       <pre id="text"># Hold a pad for a chord (top row) or a way of playing it (bottom row),
 # then play roots on the keys. The pitch strip bends, the mod strip adds
 # vibrato, and a sustain pedal holds notes.
-# Turn a knob and the readout under &quot;playing&quot; shows its cc number:
-# change the cc lines below to match your controller.
+# knob 1 is your controller&#39;s first knob and wheel its mod wheel, on
+# any controller (Controller, then learn knobs, for one not drawn yet).
 # To connect it, choose &quot;Connect MIDI&quot; from the commands (Cmd/Ctrl-P).
 
 variable brightness = 2400 [200, 8000]
@@ -89,13 +89,13 @@ bass
   mode root
   octave -1
 
-cc 74
+knob 1
   controls brightness
-cc 71
+knob 2
   controls bite
-cc 1
+wheel
   controls vibrato_depth
-cc 76
+knob 3
   controls space
 
 pad 1

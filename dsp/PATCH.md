@@ -39,7 +39,7 @@ directly.
     // The modulator extension (below):
     { kind: 'random', rate: 4, depth: 10 },                   // a new value each step, held
     { kind: 'steps', rate: 4, depth: 100, values: [0, 700, 1200] }, // rate: steps a second
-    { kind: 'control', source: 'cc74' },                      // a knob (cc0..cc127) or pad (pad1..pad64), 0..1
+    { kind: 'control', source: 'cc74' },                      // a knob (cc0..cc127), pad (pad1..pad64), knob1..knob64, slider1..slider64 or wheel, 0..1
     // and on any modulator: slew (seconds); on an lfo: wave 'down' or
     // 'random', phase (cycles), free (runs freely); on an envelope: delay,
     // hold (seconds), curve (-100..100), repeat
@@ -77,7 +77,7 @@ All numbers are 32-bit floats. Indices and enums are whole numbers.
 | --- | --- | --- |
 | Header | 8 | version (1), oscillators, modulators, routes, drift, bendRange, modulator extension (1 when it follows the routes, else 0), 0 |
 | Oscillator | 16 each | wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 pulse, 5 white noise, 6 pink noise), octave, detune, volume, unison, spread, width, filter mode (0 lowpass, 1 highpass, 2 bandpass, 3 notch, −1 none), cutoff, resonance, attack, decay, sustain, release, field 14 (a sample: its slot + 1, 0 none; a wave: a pulse's duty in percent, 0 reads as 50), sample flags (0 a wave; 1 a sample, +2 looped) |
-| Modulator | 8 each | kind (0 lfo, 1 noise, 2 envelope, 3 velocity, 4 key, 5 bend, 6 pressure, 7 random, 8 steps, 9 control), lfo wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 down, 5 random) or a control's index (cc 0..127 at its number, pad n at 127 + n), rate (steps: steps a second), depth, attack, decay, sustain, release |
+| Modulator | 8 each | kind (0 lfo, 1 noise, 2 envelope, 3 velocity, 4 key, 5 bend, 6 pressure, 7 random, 8 steps, 9 control), lfo wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 down, 5 random) or a control's index (cc 0..127 at its number, pad n at 127 + n, knob n at 191 + n, slider n at 255 + n, wheel 320), rate (steps: steps a second), depth, attack, decay, sustain, release |
 | Route | 8 each | source, target kind (0 oscillator, 1 modulator), target index, param (oscillator: 0 detune, 1 volume, 2 cutoff, 3 resonance, 6 duty, 7 sync; modulator: 0 rate, 1 depth), unit (0 absolute, 1 cents, 2 percentage, 3 frequency, 4 steps), amount, source kind (0 a modulator, 1 an oscillator: see below), 0 |
 
 When the header's field 6 is 1, the modulator extension follows all the routes (after the oscillator routes, the last of them):
