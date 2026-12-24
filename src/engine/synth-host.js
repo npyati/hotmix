@@ -195,10 +195,11 @@ export class SynthHost {
     for (const entry of this.slots.values()) {
       if (entry.live === 0) continue;
       const note = entry.note;
-      // An instrument's notes keep the store they were made from while the
-      // document no longer defines it (as voice.js does)
-      const keep = note.instrumentScope && !store.components?.triggers?.[note.instrumentScope];
-      if (!keep) note.store = note.store?.lock ? lockedStore(store, note.store.lock) : store;
+      // While the document no longer defines a note's instrument, its slot
+      // keeps the last patch it played: rebuilding against the old store
+      // would undo edits made since the strike
+      if (note.instrumentScope && !store.components?.triggers?.[note.instrumentScope]) continue;
+      note.store = note.store?.lock ? lockedStore(store, note.store.lock) : store;
       const built = buildPatch(note);
       if (built) this._sendPatch(entry, encodePatch(this._withSamples(built.patch)));
     }
