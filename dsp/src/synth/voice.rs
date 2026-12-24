@@ -441,30 +441,29 @@ impl Voice {
     ) {
         let n = out_l.len();
         let n_oscs = self.osc_count.min(patch.oscs.len());
-        for s in 0..n {
+        let sr = globals.sample_rate;
+        // A run of samples up to the next control step: each oscillator
+        // renders the whole run into the sums, one after another, so the
+        // sums add up in the same order as one sample at a time would
+        let mut l_run = [0.0f64; CONTROL];
+        let mut r_run = [0.0f64; CONTROL];
+        let mut s = 0;
+        while s < n {
             if self.control_left == 0 {
                 self.control(patch, live, globals);
                 self.control_left = CONTROL;
             }
-            let t = 1.0 - self.control_left as f64 / CONTROL as f64;
-            self.control_left -= 1;
-            let (mut l, mut r) = (0.0, 0.0);
+            // (a glide moves the pitch only at a control step)
+            let freq = self.freq;
+            let left = self.control_left;
+            let run = left.min(n - s);
+            l_run[..run].fill(0.0);
+            r_run[..run].fill(0.0);
             for i in 0..n_oscs {
                 let o = &mut self.oscs[i];
-                // (an oscillator's envelope is always the plain shape: no delay,
-                // hold, curve or repeat)
-                let env = o.envelope.tick_plain();
-                // A layer that has decayed to silence for good adds nothing:
-                // its envelope keeps time (for the note's end), its sound isn't made
-                if o.envelope.silent_for_good() {
-                    continue;
-                }
-                let tremolo = o.tremolo_from + (o.tremolo_to - o.tremolo_from) * t;
                 let level = live.osc_volume(i) / 100.0;
                 let count = o.unison;
-                let (mut xl, mut xr);
-                let freq = self.freq;
-                let sr = globals.sample_rate;
+                let (tremolo_from, tremolo_to) = (o.tremolo_from, o.tremolo_to);
                 // A sample oscillator reads its recording; a wave, its oscillator
                 let recording = o.sample.and_then(|src| src.slot.and_then(|s| samples.get(s)?.as_ref()).map(|b| (b, src.looped)));
                 let is_sample = o.sample.is_some();
@@ -474,6 +473,7 @@ impl Voice {
                     }
                     o.inc_freq = freq;
                 }
+                let filtered = o.filter.is_some();
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if !is_sample {
                         return o.copies[c].tick_inc(o.incs[c]);
@@ -489,40 +489,57 @@ impl Voice {
                     }
                     x
                 };
-                if count == 1 {
-                    let x = tick(o, 0);
-                    xl = x;
-                    xr = x;
-                    if o.filter.is_some() {
-                        xl = o.filters[0].tick(xl);
-                        xr = xl;
+                for k in 0..run {
+                    // (an oscillator's envelope is always the plain shape: no delay,
+                    // hold, curve or repeat)
+                    let env = o.envelope.tick_plain();
+                    // A layer that has decayed to silence for good adds nothing:
+                    // its envelope keeps time (for the note's end), its sound isn't made
+                    if o.envelope.silent_for_good() {
+                        continue;
                     }
-                } else {
-                    xl = 0.0;
-                    xr = 0.0;
-                    for c in 0..count {
-                        let x = tick(o, c);
-                        xl += x * o.pans[c].0;
-                        xr += x * o.pans[c].1;
+                    let t = 1.0 - (left - k) as f64 / CONTROL as f64;
+                    let tremolo = tremolo_from + (tremolo_to - tremolo_from) * t;
+                    let (mut xl, mut xr);
+                    if count == 1 {
+                        let x = tick(o, 0);
+                        xl = x;
+                        xr = x;
+                        if filtered {
+                            xl = o.filters[0].tick(xl);
+                            xr = xl;
+                        }
+                    } else {
+                        xl = 0.0;
+                        xr = 0.0;
+                        for c in 0..count {
+                            let x = tick(o, c);
+                            xl += x * o.pans[c].0;
+                            xr += x * o.pans[c].1;
+                        }
+                        let norm = 1.0 / (count as f64).sqrt();
+                        xl *= norm;
+                        xr *= norm;
+                        if filtered {
+                            xl = o.filters[0].tick(xl);
+                            xr = o.filters[1].tick(xr);
+                        }
                     }
-                    let norm = 1.0 / (count as f64).sqrt();
-                    xl *= norm;
-                    xr *= norm;
-                    if o.filter.is_some() {
-                        xl = o.filters[0].tick(xl);
-                        xr = o.filters[1].tick(xr);
-                    }
+                    let g = env * tremolo * level;
+                    l_run[k] += xl * g;
+                    r_run[k] += xr * g;
                 }
-                let g = env * tremolo * level;
-                l += xl * g;
-                r += xr * g;
             }
-            let g = self.gain * self.fade;
-            if self.fade_step > 0.0 {
-                self.fade = (self.fade - self.fade_step).max(0.0);
+            for k in 0..run {
+                let g = self.gain * self.fade;
+                if self.fade_step > 0.0 {
+                    self.fade = (self.fade - self.fade_step).max(0.0);
+                }
+                out_l[s + k] += (l_run[k] * g) as f32;
+                out_r[s + k] += (r_run[k] * g) as f32;
             }
-            out_l[s] += (l * g) as f32;
-            out_r[s] += (r * g) as f32;
+            self.control_left -= run;
+            s += run;
         }
         if self.done() {
             self.active = false;
