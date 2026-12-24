@@ -41,8 +41,12 @@ changes with it: the text is always the instrument.
 - MIDI works once you choose *Connect MIDI* in the commands (each input can be turned off in the Controller drawing): notes with velocity (its curve set by
   `master` `velocity`), aftertouch (`modulation pressure`), pitch bend (range set by
   `master` `bend`), the sustain pedal, pads (`pad 1`, `pad 2`..., held like chord keys:
-  channel 10 notes 36-51, the EP-133's own pads, or pads learned in the Controller drawing) and knobs (`cc 74` with `controls cutoff`
-  drives a variable across its range). A MIDI key can be a chord key by its
+  channel 10 notes 36-51, the EP-133's own pads, or pads learned in the Controller drawing) and knobs (`knob 1` with `controls cutoff`
+  drives a variable across its range). Knobs, sliders and the mod wheel are
+  named by their place (`knob 1`, `slider 2`, `wheel`), so a shared
+  instrument works on any controller: each drawing says which cc is which,
+  and a controller with no drawing learns them once. `cc 74` names a raw
+  number. A MIDI key can be a chord key by its
   note (`key c1` with `chord minor`), and so can a button that sends a CC
   (`cc 20` with `chord minor7`), so a controller alone can play chords.
 - `device pads = launchpad` names a MIDI device by a piece of its port
@@ -59,7 +63,7 @@ changes with it: the text is always the instrument.
   Drawings are data files anyone can add: see
   [src/controllers/README.md](src/controllers/README.md), and
   [POPULAR.md](src/controllers/POPULAR.md) for which to draw next.
-- Every knob, pad and key the document binds (`cc 74` with `controls`,
+- Every knob, pad and key the document binds (`knob 1` with `controls`,
   `pad 3`, `key c1`) also shows above the keyboard as a control to click or
   touch, so a shared instrument plays with no hardware and on a phone.
   **play** in the top bar (or *Play Mode* in the commands) fills the window
@@ -91,7 +95,7 @@ spaces, and a `modulation` line under an attribute is indented four.
   range of keys (`range c1 b2`) or a MIDI channel (`channel 2`).
 - **Movement:** `lfo`, `envelope`, `noise`, `random` and `steps`, plus the
   built-in sources `velocity`, `key`, `bend` and `pressure`, and a
-  controller's knob or pad read directly (`cc74`, `pad3`). Almost every number can take a `modulation`, at a
+  controller's knob or pad read directly (`knob1`, `wheel`, `cc74`, `pad3`). Almost every number can take a `modulation`, at a
   depth (`modulation vibrato * 0.5`) that can itself be a variable. A delay
   time or lfo rate written in bars or beats (`time 1/8 bar`, `rate 1 beat`)
   follows `master` `tempo`.

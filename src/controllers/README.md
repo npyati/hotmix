@@ -2,8 +2,11 @@
 
 HOT MIX can draw your MIDI controller and let you click a part of it (a
 knob, a pad, a key, a strip) to choose what it drives. The choice is
-written into the document as ordinary HOT MIX text (`cc 74`, `pad 3`,
-`note c4`, master `bend`), so the text stays the instrument.
+written into the document as ordinary HOT MIX text (`knob 1`, `pad 3`,
+`note c4`, master `bend`), so the text stays the instrument. Knobs,
+faders and the mod strip are written by their place (`knob 1`, `slider 2`,
+`wheel`), not their cc number, so the same document works on any
+controller that has them: each file here says which cc is which.
 
 Each controller is one file in this folder: plain data, no drawing code.
 The drawing is made from the data by `src/ui/controller-view.js`, the same
@@ -73,6 +76,7 @@ export default {
 | `from`, `to` | For `keys` only: the lowest and highest MIDI note (middle C is 60). |
 | `channel` | Optional, 1 to 16 as manuals number them. Leave it out to accept any channel. |
 | `bank` | Optional: the `id` of the bank it belongs to. |
+| `knob`, `slider` | Optional, for a `knob` or `fader`: its number in the document (`knob 3`, `slider 2`), 1 to 64. Left out, knobs are numbered in the order this file lists them, and faders likewise; list them in the order printed on the hardware. A `strip` that sends cc 1 (or is labelled `mod`) is the document's `wheel`. |
 | `pad` | Optional, for a `pad` only: its number in the document (`pad 13`), 1 to 64. Use it when the pads don't send the usual channel 10, notes 36-51 (the EP-133 sends channel 1, notes 36-83). |
 
 Kinds, and what they must send:

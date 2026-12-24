@@ -78,6 +78,10 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
     const n = countOf(pads);
     if (n) midi.push({ id: `pads:${name}`, label: `${name} pads`, kind: 'forget', text: `${n} learned` });
   }
+  for (const [name, rec] of Object.entries(prefs.midiKnobs || {})) {
+    const n = (rec?.knobs?.length || 0) + (rec?.sliders?.length || 0);
+    if (n) midi.push({ id: `knobs:${name}`, label: `${name} knobs`, kind: 'forget', text: `${n} learned` });
+  }
   for (const [drawing, learned] of Object.entries(prefs.controllerLearned)) {
     const n = countOf(learned);
     if (n) midi.push({ id: `learned:${drawing}`, label: `${drawing} controls`, kind: 'forget', text: `${n} learned` });

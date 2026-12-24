@@ -106,6 +106,8 @@ export function validateController(c) {
     if (k.kind === 'pad' && k.note === undefined) errors.push(`${at}: a pad sends a note`);
     if (k.pad !== undefined && (k.kind !== 'pad' || !isInt(k.pad, 1, PAD_MAX))) errors.push(`${at}: pad must be a pad's number, 1 to ${PAD_MAX}`);
     if ((k.kind === 'knob' || k.kind === 'fader' || k.kind === 'pedal') && k.cc === undefined) errors.push(`${at}: a ${k.kind} sends a cc`);
+    if (k.knob !== undefined && (k.kind !== 'knob' || !isInt(k.knob, 1, PAD_MAX))) errors.push(`${at}: knob must be a knob's number, 1 to ${PAD_MAX}`);
+    if (k.slider !== undefined && (k.kind !== 'fader' || !isInt(k.slider, 1, PAD_MAX))) errors.push(`${at}: slider must be a fader's number, 1 to ${PAD_MAX}`);
   }
 
   // Overlaps: rectangles that share area, unless they're in different banks

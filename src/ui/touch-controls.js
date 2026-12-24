@@ -1,6 +1,6 @@
 /**
- * On-screen controls for the document's bindings: every `cc N` that
- * controls a variable gets a knob, every `cc N` that holds a chord or taps
+ * On-screen controls for the document's bindings: every `knob N`,
+ * `slider N`, `wheel` or `cc N` that controls a variable gets a knob, every `cc N` that holds a chord or taps
  * a variable a button, every `pad N` a pad and every MIDI key section
  * (`key c1`, or a `note c4` with a chord) a key. Clicking or touching one
  * does what the hardware part would, so a shared device plays with no
@@ -17,6 +17,9 @@ const NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
 const MIDI_KEY = /^key_([a-g]#?)(-?\d)$/;
 const NOTE_KEY = /^note_([a-g]#?)(-?\d)$/;
 const CC = /^cc_(\d+)$/;
+// Controls by their place (CL-69): knob_1, slider_2, wheel
+const PORTABLE = /^(knob|slider)_(\d+)$|^(wheel)$/;
+const PORTABLE_ORDER = { knob: 0, slider: 1000, wheel: 2000 };
 const PAD = /^pad_(\d+)$/;
 
 const plain = (v) => (v && typeof v === 'object' && 'value' in v ? v.value : v);
@@ -65,7 +68,7 @@ function heldLabel(store, scope) {
 
 /**
  * Every binding in the document that a hand can play, in a stable order:
- * knobs by cc, then buttons, pads and keys.
+ * knobs (by place, then by cc), then buttons, pads and keys.
  * [{ kind: 'knob' | 'button' | 'pad' | 'key', id, number, scope, name, label,
  *    fraction (knobs: 0-1 or null) }]
  * A knob's `number` is its cc; a button's its cc; a pad's its pad number;
@@ -85,7 +88,22 @@ export function touchBindings(store) {
     const tag = device ? `@${device}` : '';
     const named = (name) => (device ? `${name} · ${device}` : name);
     let m;
-    if ((m = CC.exec(base))) {
+    if ((m = PORTABLE.exec(base))) {
+      const word = m[1] || m[3];
+      const place = m[2] ? Number(m[2]) : null;
+      const name = place === null ? word : `${word} ${place}`;
+      const id = `${word}${place === null ? '' : `-${place}`}${tag}`;
+      // A knob's number orders knobs: by place, sliders after knobs, the wheel last
+      const number = PORTABLE_ORDER[word] + (place ?? 0);
+      const variable = plain(store.getTriggerAttribute(scope, 'controls'));
+      if (variable) {
+        const meta = store.getVariableMetadata?.(variable) || null;
+        knobs.push({ kind: 'knob', word, place, id, number, device, scope, name: named(name), label: String(variable), fraction: variableFraction(meta) });
+      } else {
+        const label = heldLabel(store, scope);
+        if (label || store.holdsSettings?.(scope)) buttons.push({ kind: 'button', word, place, id, number, device, scope, name: named(name), label });
+      }
+    } else if ((m = CC.exec(base))) {
       const cc = Number(m[1]);
       if (cc > 127) continue;
       const variable = plain(store.getTriggerAttribute(scope, 'controls'));
@@ -113,16 +131,22 @@ export function touchBindings(store) {
       }
     }
   }
-  const by = (a, b) => a.number - b.number;
+  // Knobs by their place come before knobs by cc number
+  const by = (a, b) => (!!b.word - !!a.word) || a.number - b.number;
   return [...knobs.sort(by), ...buttons.sort(by), ...pads.sort(by), ...keys.sort(by)];
 }
 
 /** A knob's cc value (0-127) from its place in its variable's range */
 export const ccOf = (fraction) => Math.round(Math.min(1, Math.max(0, fraction ?? 0)) * 127);
 
-/** The message a press or a turn sends: { kind: 'cc' | 'pad' | 'note', number, down, value } */
+/** The message a press or a turn sends: { kind: 'cc' | 'knob' | 'slider' | 'wheel' | 'pad' | 'note', number, down, value } */
 export function messageFor(item, { down = true, value } = {}) {
   const from = item.device ? { device: item.device } : {};
+  // A control by its place: { kind: 'knob' | 'slider' | 'wheel', number, value }
+  if (item.word) {
+    const v = item.kind === 'knob' ? Math.round(value) : (down ? 127 : 0);
+    return { kind: item.word, number: item.place, value: v, ...(item.kind === 'button' ? { down } : {}), ...from };
+  }
   if (item.kind === 'knob') return { kind: 'cc', number: item.number, value: Math.round(value), ...from };
   if (item.kind === 'button') return { kind: 'cc', number: item.number, value: down ? 127 : 0, down, ...from };
   if (item.kind === 'pad') return { kind: 'pad', number: item.number, down, ...from };

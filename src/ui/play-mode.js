@@ -7,9 +7,10 @@
  * Toggled from the top bar or the command palette; Esc leaves.
  */
 import { attachTouch, touchBindings, ccOf } from './touch-controls.js';
-import { showDrawingIn, drawingControl } from './controller-view.js';
+import { showDrawingIn, drawingControl, playController } from './controller-view.js';
 import { messageOf } from '../controllers/spec.js';
 import { targetOf } from './controller-bind.js';
+import { portableOf } from '../midi-knobs.js';
 
 const DRAG_PX = 160;
 
@@ -35,9 +36,16 @@ function wireDrawing(host) {
     if (target.kind === 'note') return { kind: 'note', number: target.note };
     if (target.kind === 'cc') {
       const turns = k.kind === 'knob' || k.kind === 'fader' || k.kind === 'strip';
-      return { kind: 'cc', number: target.number, turns };
+      // A knob by its place too (knob 1, CL-69), for a document written that way
+      return { kind: 'cc', number: target.number, turns, portable: portableOf(k, playController()) };
     }
     return null; // pitch bend: the hardware's own
+  };
+
+  // A cc part plays its cc, and its place if it has one (knob 1, wheel)
+  const sendCC = (m, value, down) => {
+    deps.send({ kind: 'cc', number: m.number, value, ...(down === undefined ? {} : { down }) });
+    if (m.portable) deps.send({ kind: m.portable.word, number: m.portable.number, value });
   };
 
   host.addEventListener('pointerdown', (e) => {
@@ -49,10 +57,11 @@ function wireDrawing(host) {
     try { g.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
     g.classList.add('lit');
     // A knob starts from where its variable is
-    const knob = m.kind === 'cc' && touchBindings(deps.getStore()).find(i => i.kind === 'knob' && i.number === m.number);
+    const knob = m.kind === 'cc' && touchBindings(deps.getStore()).find(i => i.kind === 'knob'
+      && (m.portable ? i.word === m.portable.word && (i.place ?? null) === (m.portable.number ?? null) : !i.word && i.number === m.number));
     const start = knob ? ccOf(knob.fraction) : 64;
     held.set(e.pointerId, { m, g, startY: e.clientY, start, value: start });
-    if (m.kind === 'cc' && !m.turns) deps.send({ kind: 'cc', number: m.number, value: 127, down: true });
+    if (m.kind === 'cc' && !m.turns) sendCC(m, 127, true);
     else if (m.kind !== 'cc') deps.send({ kind: m.kind, number: m.number, down: true });
   });
   host.addEventListener('pointermove', (e) => {
@@ -61,14 +70,14 @@ function wireDrawing(host) {
     const value = Math.round(Math.min(127, Math.max(0, h.start + ((h.startY - e.clientY) / DRAG_PX) * 127)));
     if (value === h.value) return;
     h.value = value;
-    deps.send({ kind: 'cc', number: h.m.number, value });
+    sendCC(h.m, value);
   });
   const up = (e) => {
     const h = held.get(e.pointerId);
     if (!h) return;
     held.delete(e.pointerId);
     h.g.classList.remove('lit');
-    if (h.m.kind === 'cc' && !h.m.turns) deps.send({ kind: 'cc', number: h.m.number, value: 0, down: false });
+    if (h.m.kind === 'cc' && !h.m.turns) sendCC(h.m, 0, false);
     else if (h.m.kind !== 'cc') deps.send({ kind: h.m.kind, number: h.m.number, down: false });
   };
   host.addEventListener('pointerup', up);

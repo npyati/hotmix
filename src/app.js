@@ -56,11 +56,12 @@ import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand } from './editor/variable-links.js';
 import { createSequencer } from './ui/sequencer.js';
 import { setupController, toggleController, refreshController, controllerMIDI, controllerDevices } from './ui/controller-view.js';
-import { inputsOff, setInputOn, learnedPads, saveLearnedPads } from './midi-inputs.js';
+import { inputsOff, setInputOn, learnedPads, saveLearnedPads, learnedKnobs, saveLearnedKnobs } from './midi-inputs.js';
 import { padFor } from './midi-pads.js';
 import { sectionFor, devicesForPort, ccSends } from './midi-devices.js';
 import { MidiOut, ClockOut, ClockIn } from './midi-out.js';
-import { matchController } from './controllers/index.js';
+import { matchController, withLearned } from './controllers/index.js';
+import { portableFor, portableScope, portableSource, portableName } from './midi-knobs.js';
 import { newStepLine } from './ui/step-row.js';
 import { getPref, setPref, updatePref } from './prefs.js';
 import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
@@ -601,7 +602,9 @@ const sustainedNotes = new Set(); // inputIds released while the pedal is down
 // mapped variable across its [min, max] range, writing back into the text
 // like any panel edit
 function handleMIDIControlChange(ccNumber, ccValue, scope = `cc_${ccNumber}`) {
-  if (ccNumber === 64) {
+  if (ccNumber === null) {
+    // A portable part (knob 1, wheel): only its section, no sustain or all-off
+  } else if (ccNumber === 64) {
     setSustain(ccValue >= 64);
   } else if (ccNumber === 120 || ccNumber === 123) {
     stopAllNotes();
@@ -686,6 +689,27 @@ function deviceScope(base, portName) {
 }
 function padScope(pad, portName = '') {
   return pad ? deviceScope(`pad_${pad}`, portName) : null;
+}
+
+// The portable words a device's cc is (CL-69, src/midi-knobs.js): its
+// drawing says which cc is knob 1, or knobs learned for it in this browser
+function portableWords(cc, channel, portName) {
+  const drawn = portName ? matchController(portName) : null;
+  const controller = drawn ? withLearned(drawn, getPref('controllerLearned')?.[drawn.id]) : null;
+  return portableFor({ controller, learned: !drawn && portName ? learnedKnobs(portName) : null, cc, channel });
+}
+
+// A knob 1 / slider 2 / wheel moved: its section (as a cc section would)
+// and its modulation source (`modulation knob1`)
+function playPortable(word, value, portName) {
+  const scope = deviceScope(portableScope(word), portName);
+  if (scope && (isChordScope(scope) || instanceStore.hasTaps(scope))) {
+    const down = value >= 64;
+    if (down !== activeModifierScopes.has(scope) || (down && isLatch(scope))) holdModifier(scope, down);
+  }
+  if (scope) handleMIDIControlChange(null, value, scope);
+  if (audioEngine) audioEngine.setControl(portableSource(word), value / 127);
+  return scope;
 }
 
 // A `key c1` section turns that MIDI key into a chord key
@@ -841,7 +865,10 @@ function handleMIDIMessage(message, portName = '') {
     handleMIDIControlChange(data1, data2, ccScope);
     // Any knob is a modulation source too (`modulation cc74`)
     if (audioEngine) audioEngine.setControl(`cc${data1}`, data2 / 127);
-    showMIDIActivity(`cc ${data1} · ${data2}`);
+    // And by its place on the controller: knob 1, slider 2, wheel (CL-69)
+    const words = portableWords(data1, channel + 1, portName);
+    for (const word of words) playPortable(word, data2, portName);
+    showMIDIActivity(words.length ? `${portableName(words[0])} · cc ${data1} · ${data2}` : `cc ${data1} · ${data2}`);
   } else if (kind === 0xd0 || kind === 0xa0) {
     // Aftertouch: channel pressure moves every note, poly pressure one key's
     // (`modulation pressure`)
@@ -873,6 +900,12 @@ function playOnScreen({ kind, number, value, down, device = null }) {
   const portName = device ? (instanceStore.devices?.get(device)?.match || '') : '';
   if (kind === 'cc') {
     handleMIDIMessage({ data: [0xb0, number, value] }, portName);
+    return;
+  }
+  if (kind === 'knob' || kind === 'slider' || kind === 'wheel') {
+    const word = { word: kind, number: kind === 'wheel' ? null : number };
+    playPortable(word, value, portName);
+    showMIDIActivity(`${portableName(word)} · ${value}`);
     return;
   }
   if (kind === 'pad') {
@@ -2284,6 +2317,7 @@ function choosePreference(id, value) {
   else if (id === 'autosave') setAutosave(value);
   else if (id.startsWith('midi:')) setMIDIInputOn(id.slice(5), value);
   else if (id.startsWith('pads:')) saveLearnedPads(id.slice(5), []);
+  else if (id.startsWith('knobs:')) { saveLearnedKnobs(id.slice(6), null); refreshController(); }
   else if (id.startsWith('learned:')) {
     updatePref('controllerLearned', (all) => { const next = { ...all }; delete next[id.slice(8)]; return next; });
     refreshController();

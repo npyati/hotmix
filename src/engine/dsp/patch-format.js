@@ -14,13 +14,15 @@ const MOD_EXT_FIELDS = 8;
 /** Values a steps modulator holds at most */
 export const SYNTH_MAX_STEPS = 64;
 
-/** A knob or pad's index in the synth: cc 0..127, pad n at 127 + n; null for any other name */
+/** A control's index in the synth: cc 0..127, pad n at 127 + n, knob n at 191 + n, slider n at 255 + n, wheel 320; null for any other name */
 export function controlIndex(name) {
-  const m = /^(cc|pad)(\d+)$/.exec(String(name));
+  if (String(name) === 'wheel') return 320;
+  const m = /^(cc|pad|knob|slider)(\d+)$/.exec(String(name));
   if (!m) return null;
   const n = parseInt(m[2], 10);
   if (m[1] === 'cc') return n <= 127 ? n : null;
-  return n >= 1 && n <= 64 ? 127 + n : null;
+  if (n < 1 || n > 64) return null;
+  return { pad: 127, knob: 191, slider: 255 }[m[1]] + n;
 }
 
 /** Whether a modulator needs the extension (dsp/PATCH.md): anything past the first form */

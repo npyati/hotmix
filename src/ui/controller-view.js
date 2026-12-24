@@ -19,15 +19,16 @@ import './controller.css';
 import { CONTROLLERS, matchController, genericController, withLearned, GENERIC_ID } from '../controllers/index.js';
 import { messageOf, keyGeometry, controlMatches, readMessage } from '../controllers/spec.js';
 import {
-  targetOf, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting,
+  targetOf, portableTarget, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting,
   freeName, ccChoices, QUICK_CHORDS, BEND_RANGES, fromDevice, addDevice, deviceFor, sectionBounds,
 } from './controller-bind.js';
 import { devicesForPort } from '../midi-devices.js';
 import { mergeUpdate } from '../editor/doc-merge.js';
 import { holdFocus } from './dialog.js';
-import { learnedPads, saveLearnedPads } from '../midi-inputs.js';
+import { learnedPads, saveLearnedPads, learnedKnobs, saveLearnedKnobs } from '../midi-inputs.js';
 import { getPref, setPref } from '../prefs.js';
 import { learnPad } from '../midi-pads.js';
+import { portableOf, learnPortable } from '../midi-knobs.js';
 
 const SPEC_URL = 'https://github.com/npyati/hotmix/blob/main/src/controllers/README.md';
 const CHORD_ABBR = {
@@ -39,6 +40,7 @@ let deps = null;            // { getView, getStore, getSourceMap, getColors }
 let devices = [];           // connected input port names
 let devicesOff = new Set(); // of those, the ones turned off
 let learningPads = false;   // the next notes become pad 1, 2... for their device
+let learningKnobs = null;   // 'knob' | 'slider': the next ccs become knob 1, 2... for their device
 let chosenId = null;        // a drawing picked in the view (null: follow the device)
 let bank = null;
 let dialog = null;
@@ -72,7 +74,10 @@ export function currentController() {
     for (const name of devicesOn()) { base = matchController(name); if (base) break; }
     if (!base && !devices.length) base = CONTROLLERS[0];
   }
-  if (!base) return genericController({ ccs: [...seen.ccs], pads: [...seen.pads], learnedPads: learnedPads(undrawnDevice()) });
+  if (!base) {
+    const device = undrawnDevice();
+    return genericController({ ccs: [...seen.ccs], pads: [...seen.pads], learnedPads: learnedPads(device), learnedKnobs: device ? learnedKnobs(device) : null });
+  }
   return withLearned(base, loadLearned()[base.id]);
 }
 
@@ -87,8 +92,18 @@ function colorOf(binding) {
   return deps.getColors().get(`trigger:${binding.scopeKey}`)?.css || 'var(--accent)';
 }
 
-function bindingFor(message) {
-  return bindingOf(deviceTarget(targetOf(message)).target, deps.getStore());
+function bindingFor(message, control = null) {
+  return bindingOf(deviceTarget(partTarget(message, control)).target, deps.getStore());
+}
+
+/**
+ * The section a part drives: a knob, slider or mod strip by its place
+ * (`knob 1`, CL-69) when the drawing can say which it is, else by its
+ * message (`cc 64`, `pad 3`, `note c4`)
+ */
+function partTarget(message, control) {
+  const portable = control ? portableOf(control, currentController()) : null;
+  return portable ? portableTarget(portable, control.cc) : targetOf(message);
 }
 
 /** The port the drawing on show is for: the connected device it matched, or '' */
@@ -120,6 +135,17 @@ function deviceTarget(target) {
   return { target: fromDevice(target, name), create: { name, match: wanted.match } };
 }
 
+/** The knobs and sliders the document names by place: [{ word, number }], highest first */
+function portableWanted() {
+  const triggers = deps.getStore()?.components?.triggers || {};
+  const most = { knob: 0, slider: 0 };
+  for (const scope of Object.keys(triggers)) {
+    const m = /^(knob|slider)_(\d+)/.exec(scope);
+    if (m) most[m[1]] = Math.max(most[m[1]], Number(m[2]));
+  }
+  return Object.entries(most).filter(([, n]) => n).map(([word, number]) => ({ word, number }));
+}
+
 function styleFor(color) {
   return color ? ` style="--sec:${esc(color)}"` : '';
 }
@@ -138,10 +164,11 @@ function drawControl(k) {
   const cls = (extra = '') => `ctl ctl-${k.kind}${extra}${picker?.controlId === k.id && picker.note === undefined ? ' picked' : ''}${lit.has(k.id) ? ' lit' : ''}`;
   if (k.kind === 'keys') return drawKeys(k);
   const message = messageOf(k);
-  const binding = bindingFor(message);
+  const binding = bindingFor(message, k);
   const color = colorOf(binding);
   const bound = color ? ' bound' : '';
-  const name = message.type === 'cc' ? `cc ${message.number}` : '';
+  const portable = portableOf(k, currentController());
+  const name = portable ? '' : message.type === 'cc' ? `cc ${message.number}` : '';
   const caption = binding.label || name;
   const attrs = `data-id="${esc(k.id)}"${styleFor(color)} role="button" tabindex="0" aria-label="${esc(`${k.kind} ${k.label || k.id}${caption ? `, ${caption}` : ''}`)}"`;
   const { x, y, w, h } = k;
@@ -223,7 +250,11 @@ function deviceLine(controller) {
   }
   const names = devicesOn().join(', ') || 'every input is off';
   if (controller.id === GENERIC_ID && !chosenId) {
-    return `${names} isn't drawn yet: move its knobs and pads to add them here, or <a href="${SPEC_URL}" target="_blank" rel="noopener">draw it for everyone</a>.`;
+    const wants = portableWanted();
+    const device = undrawnDevice();
+    const missing = wants.find(w => (learnedKnobs(device)[`${w.word}s`].length < w.number));
+    const ask = missing ? ` This instrument uses ${missing.word} ${missing.number}: choose learn ${missing.word}s, then move ${missing.word} 1, ${missing.word} 2… in order.` : '';
+    return `${names} isn't drawn yet: move its knobs and pads to add them here, or <a href="${SPEC_URL}" target="_blank" rel="noopener">draw it for everyone</a>.${esc(ask)}`;
   }
   return `connected: ${esc(names)}`;
 }
@@ -241,6 +272,14 @@ function inputsHTML(controller) {
     const count = learnedPads(device).length;
     parts.push(`<button type="button" data-pads="learn" aria-pressed="${learningPads}">${learningPads ? 'done learning pads' : 'learn pads'}</button>`);
     if (count && !learningPads) parts.push(`<button type="button" data-pads="forget">forget ${count === 1 ? 'its pad' : `its ${count} pads`}</button>`);
+    // Knobs and sliders by their place (CL-69): move knob 1, then 2...
+    for (const word of ['knob', 'slider']) {
+      const on = learningKnobs === word;
+      parts.push(`<button type="button" data-knobs="${word}" aria-pressed="${on}">${on ? `done learning ${word}s` : `learn ${word}s`}</button>`);
+    }
+    const k = learnedKnobs(device);
+    const n = k.knobs.length + k.sliders.length;
+    if (n && !learningKnobs) parts.push(`<button type="button" data-knobs="forget">forget its ${n === 1 ? 'knob' : `${n} knobs and sliders`}</button>`);
   }
   return parts.join(' ');
 }
@@ -316,6 +355,7 @@ export function closeController({ restore = true } = {}) {
   dialog = null;
   picker = null;
   learningPads = false;
+  learningKnobs = null;
   status = '';
   document.removeEventListener('keydown', onKey, true);
   release?.({ restore });
@@ -373,6 +413,25 @@ export function openController() {
       deps.setInputOn?.(input.dataset.input, devicesOff.has(input.dataset.input));
       return;
     }
+    const knobs = e.target.closest('[data-knobs]');
+    if (knobs) {
+      const device = undrawnDevice();
+      const word = knobs.dataset.knobs;
+      if (word === 'forget') {
+        saveLearnedKnobs(device, null);
+        status = `${device}'s knobs and sliders are forgotten.`;
+      } else {
+        learningKnobs = learningKnobs === word ? null : word;
+        learningPads = false;
+        const next = learnedKnobs(device)[`${word}s`].length + 1;
+        status = learningKnobs
+          ? `Move ${word} ${next} on your controller, then ${word} ${next + 1}, in order.`
+          : `${learnedKnobs(device)[`${word}s`].length} ${word}s learned for ${device}, in this browser.`;
+      }
+      closePicker();
+      render();
+      return;
+    }
     const pads = e.target.closest('[data-pads]');
     if (!pads) return;
     const device = undrawnDevice();
@@ -381,6 +440,7 @@ export function openController() {
       status = `${device}'s pads are forgotten: its notes play as notes.`;
     } else {
       learningPads = !learningPads;
+      learningKnobs = null;
       status = learningPads
         ? 'Hit each pad on your controller, in order: the first becomes pad 1. Notes aren\'t played while learning.'
         : `${learnedPads(device).length} pads learned for ${device}, in this browser.`;
@@ -444,7 +504,7 @@ function pickerTarget() {
   const message = k.kind === 'keys'
     ? { type: 'note', number: picker.note, channel: k.channel ?? 1 }
     : messageOf(k);
-  const { target, create } = deviceTarget(targetOf(message));
+  const { target, create } = deviceTarget(k.kind === 'keys' ? targetOf(message) : partTarget(message, k));
   return { control: k, message, target, create };
 }
 
@@ -598,7 +658,7 @@ function onPick(e) {
     const s = ccChoices(store, deps.getSourceMap()).settings[Number(value)];
     if (!s) return;
     const name = freeName(`${s.component}_${s.attribute}`, taken);
-    applyText(wireSetting(text, { cc: target.number, ...s, name, from }));
+    applyText(wireSetting(text, { cc: target.number, header: target.header, ...s, name, from }));
   } else if (action === 'bend') applyText(setAttribute(text, 'master', 'bend', Number(value)));
   else if (action === 'chord') applyText(setAttribute(text, target.header, 'chord', value, from));
   else if (action === 'mode') {
@@ -652,6 +712,10 @@ export function controllerMIDI(data, portName = '') {
     if (m.type === 'note') learnPadFrom(portName || undrawnDevice(), m);
     return true;
   }
+  if (learningKnobs && dialog && m.type === 'cc') {
+    learnKnobFrom(portName || undrawnDevice(), m);
+    return false;
+  }
   const isPad = m.type === 'note' && m.channel === 10;
   const isNew = (m.type === 'cc' && !seen.ccs.has(m.number)) || (isPad && !seen.pads.has(m.number));
   if (m.type === 'cc') seen.ccs.add(m.number);
@@ -684,6 +748,24 @@ export function controllerMIDI(data, portName = '') {
   return false;
 }
 
+function learnKnobFrom(device, m) {
+  if (!device || !learningKnobs) return;
+  const word = learningKnobs;
+  const before = learnedKnobs(device);
+  const after = learnPortable(before, word, m.number);
+  const list = after[`${word}s`];
+  const known = list.indexOf(m.number) + 1;
+  if (after !== before) {
+    saveLearnedKnobs(device, after);
+    status = `${word} ${known} learned: cc ${m.number}. Move ${word} ${known + 1}, or choose done.`;
+    render();
+  } else if (known) {
+    // (a knob sends many messages as it turns: only the first one says so)
+    const said = `that's ${word} ${known}. Move ${word} ${list.length + 1}, or choose done.`;
+    if (status !== said && !status.startsWith(`${word} ${known} learned`)) { status = said; render(); }
+  }
+}
+
 function learnPadFrom(device, m) {
   if (!device) return;
   const before = learnedPads(device);
@@ -700,7 +782,7 @@ function learnPadFrom(device, m) {
 export function controllerDevices(names, off = new Set()) {
   devices = names.slice();
   devicesOff = new Set(off);
-  if (!undrawnDevice()) learningPads = false;
+  if (!undrawnDevice()) { learningPads = false; learningKnobs = null; }
   const open = document.getElementById('controller-open');
   if (open) open.hidden = !devices.length;
   if (dialog) render();

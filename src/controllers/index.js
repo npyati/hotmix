@@ -62,13 +62,27 @@ export const GENERIC_ID = 'generic';
  * knob or pad it has sent since the page opened, so it can still be
  * mapped by moving things. `seen` is { ccs: number[], pads: number[] }.
  */
-export function genericController({ ccs = [], pads = [], learnedPads = [] } = {}) {
+export function genericController({ ccs = [], pads = [], learnedPads = [], learnedKnobs = null } = {}) {
   const controls = [];
   let y = 10;
-  const shownCCs = [...new Set(ccs)].filter(cc => cc !== 64).slice(0, 12).sort((a, b) => a - b);
-  shownCCs.forEach((cc, i) => controls.push({
-    id: `cc-${cc}`, kind: 'knob', cc, x: 14 + i * 28, y, w: 16, h: 16,
+  // Knobs and sliders learned for this device (src/midi-knobs.js): knob 1, 2...
+  const knobs = (learnedKnobs?.knobs || []).slice(0, 12);
+  const sliders = (learnedKnobs?.sliders || []).slice(0, 12);
+  knobs.forEach((cc, i) => controls.push({
+    id: `knob-${i + 1}`, kind: 'knob', label: String(i + 1), knob: i + 1, cc, x: 14 + i * 28, y, w: 16, h: 16,
   }));
+  if (knobs.length) y += 26;
+  sliders.forEach((cc, i) => controls.push({
+    id: `slider-${i + 1}`, kind: 'fader', label: String(i + 1), slider: i + 1, cc, x: 17 + i * 28, y, w: 10, h: 40,
+  }));
+  if (sliders.length) y += 50;
+  // Any other cc it has sent: by its number only, until it is learned
+  const learnedCCs = new Set([...knobs, ...sliders]);
+  // (cc 1 is the mod wheel on every keyboard: drawn as the `wheel` strip)
+  const shownCCs = [...new Set(ccs)].filter(cc => cc !== 64 && !learnedCCs.has(cc)).slice(0, 12).sort((a, b) => a - b);
+  shownCCs.forEach((cc, i) => controls.push(cc === 1
+    ? { id: 'mod', kind: 'strip', label: 'mod', cc, x: 17 + i * 28, y, w: 10, h: 16 }
+    : { id: `cc-${cc}`, kind: 'knob', cc, raw: true, x: 14 + i * 28, y, w: 16, h: 16 }));
   if (shownCCs.length) y += 26;
   const shownPads = [...new Set(pads)].slice(0, 12).sort((a, b) => a - b);
   shownPads.forEach((note, i) => controls.push({
