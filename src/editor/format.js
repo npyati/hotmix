@@ -108,6 +108,7 @@ export function formatDocument(text) {
 
   let section = null;   // the level-0 header above: { kind }, or null
   let component = null; // a component inside a section: { type, pad }
+  let inner = null;     // a filter or effect written under that component: { type, raw, line }
   let eventLevel = 0;   // inside a loop: where event rows sit
   let stack = [];       // open lines: { raw, level }
   let prevCode = null;
@@ -126,6 +127,7 @@ export function formatDocument(text) {
       if (headers.has(kind)) {
         section = { kind };
         component = null;
+        inner = null;
         eventLevel = kind === 'loop' ? 1 : 0;
         if (kind !== 'variable') e.role = 'header';
       } else {
@@ -138,7 +140,7 @@ export function formatDocument(text) {
           .some(x => kindOf(x.content) !== 'modulation');
         const tucked = section && !hasBody && tuck(kind);
         if (tucked) level = tucked;
-        else { section = null; component = null; eventLevel = 0; e.role = 'stray'; }
+        else { section = null; component = null; inner = null; eventLevel = 0; e.role = 'stray'; }
       }
     } else {
       // Where the row goes by what it is (applied in a ragged block only)
@@ -163,8 +165,14 @@ export function formatDocument(text) {
         // is that oscillator's own)
         const nested = component && e.raw > component.raw && !ownSetting
           && SchemaUtils.getComponentSchema(kind)?.role === 'processor' && takesInline(component.type, kind);
-        if (nested) {
+        // (a setting of that filter or effect, typed deeper than it, is its
+        // own: `resonance 3` under an instrument oscillator's `highpass 1200`)
+        const innerSetting = inner && e.raw > inner.raw && isAttributeOf(inner.type, kind);
+        if (innerSetting) {
+          guess = 3;
+        } else if (nested) {
           guess = 2;
+          inner = { type: kind, raw: e.raw, line: e };
         } else if (holder && componentTypes.has(kind) && !isAttributeOf(section.kind, kind) && !ownSetting) {
           component = { type: kind, pad: e.pad, raw: e.raw };
           e.role = 'header';
@@ -185,6 +193,8 @@ export function formatDocument(text) {
       if (!e.ragged) level = base + e.rank;
       else if (guess != null) level = guess;
       if (component && e.role !== 'header' && level <= 1) component = null;
+      // (a row back at the component's own settings closes the filter)
+      if (inner && inner.line !== e && kind !== 'modulation' && level <= 2) inner = null;
     }
     e.level = level;
     if (e.raw === 0) base = level;

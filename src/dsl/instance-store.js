@@ -578,9 +578,11 @@ class InstanceStore {
     const stops = attr('stops');
     const goes = attr('goes');
     if (!starts && !stops && !goes) return null;
+    const [track, only] = typeof starts === 'string' ? starts.split(/\s+/) : [];
     return {
-      starts: typeof starts === 'string' ? starts : null,
-      stops: typeof stops === 'string' ? (stops === 'on' ? 'all' : stops) : null,
+      starts: track || null,
+      only: only === 'only',
+      stops: typeof stops === 'string' ? (stops === 'on' ? 'all' : stops.split(/\s+/)) : null,
       goes: typeof goes === 'string' ? goes.replace(/^to\s+/, '') : null,
     };
   }

@@ -551,10 +551,10 @@ const COMPONENT_SCHEMAS = {
         hardMax: 16,
         type: AttributeType.NUMBER,
         min: 0.03125,
-        max: 1,
+        max: 4,
         step: 0.03125,
         default: 0.125,
-        description: 'How long each value lasts, as a fraction of a bar at master tempo (1/16, 1/8, 1/4...)',
+        description: 'How long each value lasts, in bars at master tempo (1/16, 1/8, 1/4... up to 4)',
         ui: { control: 'slider' },
         canReference: [AttributeType.VARIABLE_REF],
         modulationUnit: 'percentage',
@@ -707,6 +707,7 @@ const COMPONENT_SCHEMAS = {
   // an lfo of their own
   chorus: {
     role: ComponentRole.PROCESSOR,
+    main: 'rate', // the setting a header can carry: `chorus <value>`
     description: 'Chorus: copies of the sound, slightly delayed and swaying, left and right',
     attributes: {
       rate: fxRate(0.8, 'How fast the copies sway'),
@@ -717,6 +718,7 @@ const COMPONENT_SCHEMAS = {
 
   flanger: {
     role: ComponentRole.PROCESSOR,
+    main: 'rate', // the setting a header can carry: `flanger <value>`
     description: 'Flanger: a very short delay swept up and down, the jet-plane whoosh',
     attributes: {
       rate: fxRate(0.25, 'How fast the sweep goes up and down'),
@@ -727,6 +729,7 @@ const COMPONENT_SCHEMAS = {
 
   phaser: {
     role: ComponentRole.PROCESSOR,
+    main: 'rate', // the setting a header can carry: `phaser <value>`
     description: 'Phaser: notches swept up and down the spectrum',
     attributes: {
       rate: fxRate(0.4, 'How fast the notches sweep'),
@@ -737,6 +740,7 @@ const COMPONENT_SCHEMAS = {
 
   crush: {
     role: ComponentRole.PROCESSOR,
+    main: 'bits', // the setting a header can carry: `crush <value>`
     description: 'Bit crusher: fewer bits and a lower sample rate, for a gritty, lo-fi sound',
     attributes: {
       bits: {
@@ -786,6 +790,7 @@ const COMPONENT_SCHEMAS = {
 
   tape: {
     role: ComponentRole.PROCESSOR,
+    main: 'wobble', // the setting a header can carry: `tape <value>`
     description: 'Tape: the slow pitch wobble, fast flutter, hiss and warm saturation of a tape machine',
     attributes: {
       wobble: fxPercent(20, 'Slow drift of pitch, as a stretched tape'),
@@ -797,6 +802,7 @@ const COMPONENT_SCHEMAS = {
 
   shift: {
     role: ComponentRole.PROCESSOR,
+    main: 'pitch', // the setting a header can carry: `shift <value>`
     description: 'Pitch shift: the sound moved up or down without changing its speed',
     attributes: {
       pitch: {
@@ -1839,8 +1845,8 @@ const TRIGGER_SCHEMAS = {
         values: [],
         default: undefined,
         allowCustom: true,
-        validate: nameRule('a track of the loop, like bass'),
-        description: 'A tap starts that track of the loop, starting the loop if it is stopped (tracks a pad starts wait for their pad)',
+        validate: (value) => (/^[a-zA-Z_][\w-]*(?:\s+only)?$/.test(value) ? null : 'a track of the loop, like bass, or "bass only" to stop the others'),
+        description: 'A tap starts that track of the loop, starting the loop if it is stopped, and a second tap stops it (tracks a pad starts wait for their pad); starts bass only stops the other tracks',
       },
       stops: {
         type: AttributeType.ENUM,
@@ -1849,8 +1855,8 @@ const TRIGGER_SCHEMAS = {
         default: undefined,
         allowCustom: true,
         flag: true,
-        validate: nameRule('a track of the loop, like bass, or nothing to stop the loop'),
-        description: 'A tap stops that track of the loop; written on its own, it stops the loop',
+        validate: (value) => (/^[a-zA-Z_][\w-]*(?:\s+[a-zA-Z_][\w-]*)*$/.test(value) ? null : 'tracks of the loop, like bass or bass keys, or nothing to stop the loop'),
+        description: 'A tap stops those tracks of the loop (stops bass keys); written on its own, it stops the loop',
       },
       goes: {
         type: AttributeType.ENUM,

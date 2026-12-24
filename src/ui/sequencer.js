@@ -146,6 +146,9 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   let score = null, loop = null, shown = null, sourceMap, tempo = 100, valid = false;
   let pending = false, wasRunning = false;
   const tracks = () => score?.tracks ?? (score ? [score] : []);
+  // Tracks a pad or key took out (or kept waiting), as opposed to muted by
+  // hand: the play button brings these back
+  const padMuted = new Set();
   // A selection for each track survives visits to other tracks and to its
   // instrument definition. The editor owns these choices, not the transport.
   const choices = new Map();
@@ -514,6 +517,10 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     flush();
     if (player.running) return stop();
     if (!loop || !valid || el('play').disabled) return;
+    // CL-91: the play button (Space) plays the whole loop, every track,
+    // whatever pads took out or kept waiting; mutes set by hand stay
+    for (const name of padMuted) player.setMuted(name, false);
+    padMuted.clear();
     writing = false;
     player.start(playbackScore(), tempo);
     refresh();
@@ -565,11 +572,21 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const named = tracks().some(t => t.name === name);
     if (!player.running) {
       if (el('play').disabled) return;
-      if (score.tracks) for (const t of score.tracks) if (waiting.includes(t.name) && t.name !== name) player.setMuted(t.name, true);
+      if (score.tracks) {
+        for (const t of score.tracks) {
+          if (waiting.includes(t.name) && t.name !== name) {
+            player.setMuted(t.name, true);
+            padMuted.add(t.name);
+          }
+        }
+      }
       writing = false;
       player.start(playbackScore(), tempo);
     }
-    if (named) player.setMuted(name, false);
+    if (named) {
+      player.setMuted(name, false);
+      padMuted.delete(name);
+    }
     refresh();
     updateDisplay();
   }
@@ -579,8 +596,14 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     if (name === 'all' || !score?.tracks || name === score.name) return stop();
     if (!tracks().some(t => t.name === name)) return;
     player.setMuted(name, true);
+    padMuted.add(name);
     refresh();
     updateDisplay();
+  }
+
+  // Is that track sounding now (the loop running and the track not muted)
+  function playing(name) {
+    return player.running && tracks().some(t => t.name === name) && !player.isMuted(name);
   }
 
   // A pad's `goes to chorus`: the song goes to that row (its name, or
@@ -597,6 +620,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   }
 
   function toggleMute(name) {
+    padMuted.delete(name);
     player.setMuted(name, !player.isMuted(name));
     refresh();
     updateDisplay();
@@ -893,6 +917,8 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     launch,
     halt,
     goTo,
+    playing,
+    get trackNames() { return score?.tracks ? score.tracks.map(t => t.name) : []; },
     get instrument() { return loop?.instrument; },
     get running() { return player.running; },
     // The tempo and downbeat of what is playing, for MIDI clock out

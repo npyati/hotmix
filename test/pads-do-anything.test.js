@@ -82,10 +82,10 @@ describe('starts, stops and goes to', () => {
   it('reads what each pad does to the loop', () => {
     const { store, result } = setup(DOC);
     expect(result.errors).toEqual([]);
-    expect(store.transportAction('pad_1')).toEqual({ starts: 'bass', stops: null, goes: null });
-    expect(store.transportAction('pad_2')).toEqual({ starts: null, stops: 'drums', goes: null });
-    expect(store.transportAction('pad_3')).toEqual({ starts: null, stops: 'all', goes: null });
-    expect(store.transportAction('pad_4')).toEqual({ starts: null, stops: null, goes: 'chorus' });
+    expect(store.transportAction('pad_1')).toEqual({ starts: 'bass', only: false, stops: null, goes: null });
+    expect(store.transportAction('pad_2')).toEqual({ starts: null, only: false, stops: ['drums'], goes: null });
+    expect(store.transportAction('pad_3')).toEqual({ starts: null, only: false, stops: 'all', goes: null });
+    expect(store.transportAction('pad_4')).toEqual({ starts: null, only: false, stops: null, goes: 'chorus' });
     expect(store.transportAction('pad_5').goes).toBe('2');
     expect(store.hasTaps('pad_1')).toBe(true);
   });

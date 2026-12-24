@@ -91,6 +91,33 @@ loop groove
     pattern line line line fill
 </pre>
 
+  <h2 id="banks">Choosing a pattern from a key</h2>
+  <p>A track's pattern line can name a variable instead, whose value is a pattern's name. A key or pad that <code>sets</code> the variable switches the pattern, as a drum machine's pattern buttons do, and the text shows which one is playing.</p>
+
+  <pre class="hotmix">
+oscillator acid
+  wave square
+
+variable bank = line [line, fill]
+
+pattern line
+  1 c2
+  5 g2 slide
+
+pattern fill
+  1 c3 accent
+  3 a#2
+
+loop groove
+  track bass
+    pattern bank
+
+key 1
+  sets bank line
+key 2
+  sets bank fill
+</pre>
+
   <h2 id="scenes">Scenes</h2>
   <p>A <code>scene</code> sets many values at once. A pad, key or controller button with <code>scene verse</code> recalls it: every value is written into the document, so the text shows what you hear.</p>
 

@@ -1,4 +1,4 @@
-import { CHORD_DEFINITIONS } from './chords.js';
+import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { patternEvents } from './pattern.js';
 import { parseOutput } from './output.js';
@@ -160,14 +160,27 @@ const stepCount = /^\d+(?:\.\d+)?$/;
 
 // A note's options after its pitch, in any order: "chord minor for 2 at 5
 // late 0.3 velocity 80". Returns null when a word or value is unknown.
+// A chord can be semitones above the root, several numbers: "chord 0 7".
 function noteOptions(words) {
   const options = {};
   for (let i = 0; i < words.length; i += 2) {
     const [word, value] = [words[i], words[i + 1]];
     if (!['chord', 'for', 'at', 'late', 'velocity'].includes(word) || value == null || word in options) return null;
+    if (word === 'chord' && SEMITONE.test(value)) {
+      let j = i + 1;
+      while (j < words.length && SEMITONE.test(words[j])) j++;
+      options.chord = words.slice(i + 1, j).join(' ');
+      i = j - 2;
+      continue;
+    }
     options[word] = value;
   }
   return options;
+}
+
+/** The intervals of a chord written by name or as semitones, or null */
+function chordIntervals(chord) {
+  return chords.get(chord) ?? semitoneChord(chord.split(' '));
 }
 
 function readEvents(part, rows, error, kind, patterns = new Map()) {
@@ -202,11 +215,13 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
     if (start + duration > MAX_LOOP_STEPS) {
       return error(line, `Shorten this ${kind} to at most ${MAX_LOOP_STEPS} steps.`);
     }
-    if (chord && !chords.has(chord)) {
-      return error(line, `Unknown chord "${chord}". Use a named chord such as "major7" or "minor".`);
+    if (chord && !chordIntervals(chord)) {
+      return error(line, SEMITONE.test(chord.split(' ')[0])
+        ? `Write a chord as up to 8 semitones above the root, from -24 to 36, e.g. "chord 0 7".`
+        : `Unknown chord "${chord}". Use a named chord such as "major7" or "minor", or semitones such as "chord 0 7".`);
     }
     const { midi, pitch } = root;
-    if (chord && chords.get(chord).some(interval => midi + interval > 127)) {
+    if (chord && chordIntervals(chord).some(interval => midi + interval > 127 || midi + interval < 0)) {
       return error(line, 'This chord exceeds MIDI note 127. Lower the root.');
     }
     const event = { midi, pitch, chord, start, duration, line, groupLine };
@@ -232,7 +247,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       continue;
     }
     if (indent > level) {
-      const match = /^chord\s+(\S+)(?:\s+for\s+(\S+))?$/.exec(text);
+      const match = /^chord\s+((?:-?\d+\s+)*-?\d+|\S+)(?:\s+for\s+(\S+))?$/.exec(text);
       if (!held || indent !== held.indent || !match) {
         error(line, 'Indent only chord changes under a bare note, e.g. "note g3" then "chord sus4 for 2".');
       } else {
@@ -327,7 +342,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       for (const name of names) {
         const pattern = patterns.get(name);
         if (!pattern) {
-          error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}".`);
+          error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}", or name a variable whose value is a pattern.`);
           continue;
         }
         // A part with no step of its own and nothing in it yet takes the

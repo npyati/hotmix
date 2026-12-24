@@ -91,7 +91,9 @@ function browserNotes(engine) {
   const freqs = [];
   const envelopes = [];
   for (const voice of voices) {
-    for (const entry of voice.oscillators) {
+    for (const [index, entry] of voice.oscillators.entries()) {
+      // (an oscillator at volume 0 only drives others: nothing to hear)
+      if (voice._liveOscs?.[index]?.levelOf?.() === 0) continue;
       for (const { osc } of entry.copies) {
         if (osc.kind !== 'oscillator') continue; // a recording
         freqs.push(osc.frequency.value * 2 ** (osc.detune.value / 1200));
@@ -104,16 +106,20 @@ function browserNotes(engine) {
 
 /** The synth engine's commands for the note, run on the Rust synth, rendered */
 function synthSound(engine, seconds) {
-  const host = engine._synthHost;
-  const synth = new Synth(SR, 1);
   const l = new Float32Array(Math.round(seconds * SR));
   const r = new Float32Array(l.length);
-  if (host) {
+  // Every synth: the bus's, and one for each route a routed note takes
+  // (CL-91), summed as their outputs reach the master chain
+  for (const host of engine._noteHosts.values()) {
+    const synth = new Synth(SR, 1);
+    const hl = new Float32Array(l.length);
+    const hr = new Float32Array(l.length);
     host.flush();
     for (const c of host.node.port.messages.flat()) runSynthCommand(synth, c);
-    synth.render(l, r);
+    synth.render(hl, hr);
+    synth.free();
+    for (let i = 0; i < l.length; i++) { l[i] += hl[i]; r[i] += hr[i]; }
   }
-  synth.free();
   const notes = [...engine.voices.values()].filter(v => v instanceof SynthVoice).length;
   return { l, r, notes };
 }
