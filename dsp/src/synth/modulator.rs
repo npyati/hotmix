@@ -191,6 +191,20 @@ impl Envelope {
         matches!(self.stage, Stage::Done | Stage::Idle)
     }
 
+    /// Silent from here on, whatever happens until the note ends: finished,
+    /// holding a sustain of zero, or releasing from zero. A note never
+    /// climbs out of these (only a new start does), so an oscillator under
+    /// such an envelope can stop computing its sound and still end on time.
+    #[inline]
+    pub fn silent_for_good(&self) -> bool {
+        self.value == 0.0 && match self.stage {
+            Stage::Done | Stage::Idle => true,
+            Stage::Sustain => self.sustain == 0.0 && !self.repeat,
+            Stage::Release => self.from == 0.0,
+            _ => false,
+        }
+    }
+
     pub fn value(&self) -> f64 {
         self.value
     }
