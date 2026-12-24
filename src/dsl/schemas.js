@@ -1845,8 +1845,8 @@ const TRIGGER_SCHEMAS = {
         values: [],
         default: undefined,
         allowCustom: true,
-        validate: nameRule('a track of the loop, like bass'),
-        description: 'A tap starts that track of the loop, starting the loop if it is stopped (tracks a pad starts wait for their pad)',
+        validate: (value) => (/^[a-zA-Z_][\w-]*(?:\s+only)?$/.test(value) ? null : 'a track of the loop, like bass, or "bass only" to stop the others'),
+        description: 'A tap starts that track of the loop, starting the loop if it is stopped, and a second tap stops it (tracks a pad starts wait for their pad); starts bass only stops the other tracks',
       },
       stops: {
         type: AttributeType.ENUM,
@@ -1855,8 +1855,8 @@ const TRIGGER_SCHEMAS = {
         default: undefined,
         allowCustom: true,
         flag: true,
-        validate: nameRule('a track of the loop, like bass, or nothing to stop the loop'),
-        description: 'A tap stops that track of the loop; written on its own, it stops the loop',
+        validate: (value) => (/^[a-zA-Z_][\w-]*(?:\s+[a-zA-Z_][\w-]*)*$/.test(value) ? null : 'tracks of the loop, like bass or bass keys, or nothing to stop the loop'),
+        description: 'A tap stops those tracks of the loop (stops bass keys); written on its own, it stops the loop',
       },
       goes: {
         type: AttributeType.ENUM,

@@ -342,7 +342,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       for (const name of names) {
         const pattern = patterns.get(name);
         if (!pattern) {
-          error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}".`);
+          error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}", or name a variable whose value is a pattern.`);
           continue;
         }
         // A part with no step of its own and nothing in it yet takes the

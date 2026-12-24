@@ -372,7 +372,7 @@ class Parser {
         if (isLoop && loop) this.context.addError('Only one loop is allowed. Put parallel parts in separate tracks inside it.');
         if (!isLoop && song) this.context.addError('Only one song is allowed. Put the sections in order under one song.');
         this._closeBlocks();
-        const context = { errors: this.context.errors, sourceMap: this.context.sourceMap, patterns };
+        const context = { errors: this.context.errors, sourceMap: this.context.sourceMap, patterns: this._choosablePatterns(lines, patterns) };
         const block = (isLoop ? parseLoop : parseSong)(lines, i, this._getIndent, context);
         if (isLoop) loop ??= block;
         else song ??= block;
@@ -498,6 +498,21 @@ class Parser {
         ctx.declaredNames.add(words[1]);
       }
     }
+  }
+
+  /**
+   * The patterns a track's pattern line can name: each pattern, and each
+   * variable at the left margin whose value is a pattern's name (CL-91:
+   * `variable bank = one [one, turn]`, then `pattern bank` in a track and
+   * `sets bank turn` on a key switches it, as a 303's pattern banks do)
+   */
+  _choosablePatterns(lines, patterns) {
+    const choosable = new Map(patterns);
+    for (const raw of lines) {
+      const m = /^variable\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][\w-]*)\s*(?:\[|$)/.exec(stripComment(raw).trimEnd());
+      if (m && !patterns.has(m[1]) && patterns.has(m[2])) choosable.set(m[1], patterns.get(m[2]));
+    }
+    return choosable;
   }
 
   /** The next name from the pool that nothing else has */
@@ -2054,8 +2069,14 @@ class Parser {
         case 'starts':
         case 'stops':
           if (value === 'on' && node.attribute === 'stops') break;
-          if (!loop) error(`"${node.attribute} ${value}" needs a loop: write one with a track named "${value}".`);
-          else if (!tracks.has(value)) error(`No track named "${value}" in the loop (it has ${[...tracks].join(', ')}).`);
+          {
+            // starts bass, starts bass only, stops bass keys
+            const names = node.attribute === 'starts' ? [value.split(/\s+/)[0]] : value.split(/\s+/);
+            if (!loop) error(`"${node.attribute} ${value}" needs a loop: write one with a track named "${names[0]}".`);
+            else for (const name of names) {
+              if (!tracks.has(name)) error(`No track named "${name}" in the loop (it has ${[...tracks].join(', ')}).`);
+            }
+          }
           break;
         case 'goes': {
           const target = value.replace(/^to\s+/, '');

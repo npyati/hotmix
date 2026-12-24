@@ -71,6 +71,7 @@ import { registerServiceWorker } from './pwa.js';
 import { startPerfLine } from './ui/perf-line.js';
 import { setupTouchControls, refreshTouchControls } from './ui/touch-controls.js';
 import { setupPlayMode, togglePlayMode, refreshPlayMode } from './ui/play-mode.js';
+import { transportSteps } from './ui/transport-taps.js';
 
 let palette = null; // the component palette, which follows the cursor (src/ui/tray.js)
 
@@ -724,7 +725,7 @@ function holdModifier(scope, down) {
   instanceStore.setHeldScopes(activeModifierScopes);
   // Pads that start, stop or move the loop (a latched one undoes it when let go)
   const action = instanceStore.transportAction(scope);
-  if (action && (down || latch)) transportTap(action, down);
+  if (action) transportTap(action, down, latch);
   // A word (an arpeggio's direction) is put in when the text is read
   if (instanceStore.holdsWords(scope)) syncStoreFromText();
   else if (instanceStore.holdsSettings(scope) || instanceStore.getTriggerAttribute(scope, 'turns')) audioEngine?.applySnapshot();
@@ -745,19 +746,18 @@ function markLatched(scope, on) {
 
 // A pad's starts, stops and goes to (Nick, CL-62): tracks a pad starts
 // wait for their pad when a pad starts the loop
-function transportTap({ starts, stops, goes }, down) {
+function transportTap(action, down, latch) {
   if (!sequencer) return;
   const waiting = () => Object.keys(instanceStore.components.triggers)
     .map(scope => instanceStore.transportAction(scope)?.starts).filter(Boolean);
-  if (starts) {
-    if (down) sequencer.launch(starts, waiting());
-    else sequencer.halt(starts);
+  const steps = transportSteps(action, {
+    down, latch, playing: (name) => sequencer.playing(name), tracks: sequencer.trackNames,
+  });
+  for (const { op, name } of steps) {
+    if (op === 'launch') sequencer.launch(name, waiting());
+    else if (op === 'halt') sequencer.halt(name);
+    else sequencer.goTo(name);
   }
-  if (stops) {
-    if (down) sequencer.halt(stops);
-    else if (stops !== 'all') sequencer.launch(stops, waiting());
-  }
-  if (goes && down) sequencer.goTo(goes);
 }
 
 // A scene's setting, written on its own line (tone.cutoff 6000)

@@ -149,3 +149,67 @@ describe('3: a short-form component can carry a name, so scenes and steps reach 
     expect(text[1].slice(0, cleared.from) + cleared.insert + text[1].slice(cleared.to)).toBe('  lowpass tone # warm');
   });
 });
+
+describe('7: switching patterns', () => {
+  const doc = (more) => [
+    'oscillator a', 'variable bank = one [one, turn]',
+    'pattern one', '  1 c2', 'pattern turn', '  1 g2', '  2 a#2',
+    'loop acid', '  track line', '    pattern bank', '  track high', '    pattern one',
+    ...more,
+  ];
+
+  it('a track\'s pattern line takes a variable whose value is a pattern', () => {
+    const { result } = parse(doc(['key 1', '  sets bank turn']));
+    expect(result.errors).toEqual([]);
+    const line = result.loop.tracks.find(t => t.name === 'line');
+    expect(line.events.map(e => e.pitch)).toEqual(['c2']);
+    const switched = parse(doc([]).map(l => l.replace('bank = one', 'bank = turn'))).result;
+    expect(switched.loop.tracks.find(t => t.name === 'line').events.map(e => e.pitch)).toEqual(['g2', 'a#2']);
+  });
+
+  it('a variable that names no pattern is still an error', () => {
+    const { result } = parse(['oscillator a', 'variable bank = up [up, down]', 'pattern one', '  1 c2', 'loop l', '  track t', '    pattern bank']);
+    expect(result.errors.map(e => e.message)).toEqual([expect.stringMatching(/No pattern named "bank"/)]);
+  });
+
+  it('one key starts a track and stops others: starts a only, stops b c', () => {
+    const { result, store } = parse(doc(['key 1', '  starts line only', 'key 2', '  starts high', '  stops line', 'pad 1', '  stops line high']));
+    expect(result.errors).toEqual([]);
+    expect(store.transportAction('key_1')).toMatchObject({ starts: 'line', only: true, stops: null });
+    expect(store.transportAction('key_2')).toMatchObject({ starts: 'high', only: false, stops: ['line'] });
+    expect(store.transportAction('pad_1')).toMatchObject({ stops: ['line', 'high'] });
+  });
+
+  it('names a missing track in a stops list', () => {
+    const { result } = parse(doc(['pad 1', '  stops line keys']));
+    expect(result.errors.map(e => e.message)).toEqual([expect.stringMatching(/No track named "keys"/)]);
+  });
+});
+
+describe('8: starts and stops are taps; a second tap on starts stops it', async () => {
+  const { transportSteps } = await import('../src/ui/transport-taps.js');
+  const tracks = ['line', 'high'];
+
+  it('a tap starts a track, the next tap stops it, letting go does nothing', () => {
+    expect(transportSteps({ starts: 'line' }, { down: true, tracks, playing: () => false })).toEqual([{ op: 'launch', name: 'line' }]);
+    expect(transportSteps({ starts: 'line' }, { down: true, tracks, playing: () => true })).toEqual([{ op: 'halt', name: 'line' }]);
+    expect(transportSteps({ starts: 'line' }, { down: false, tracks })).toEqual([]);
+  });
+
+  it('only stops the others and stays on when tapped again', () => {
+    expect(transportSteps({ starts: 'line', only: true }, { down: true, tracks, playing: () => true }))
+      .toEqual([{ op: 'halt', name: 'high' }, { op: 'launch', name: 'line' }]);
+  });
+
+  it('a latched section undoes it when let go', () => {
+    expect(transportSteps({ starts: 'line' }, { down: true, latch: true, tracks, playing: () => true })).toEqual([{ op: 'launch', name: 'line' }]);
+    expect(transportSteps({ starts: 'line' }, { down: false, latch: true, tracks })).toEqual([{ op: 'halt', name: 'line' }]);
+    expect(transportSteps({ stops: ['line', 'high'] }, { down: false, latch: true, tracks }))
+      .toEqual([{ op: 'launch', name: 'line' }, { op: 'launch', name: 'high' }]);
+  });
+
+  it('stops alone stops the loop, goes to moves the song', () => {
+    expect(transportSteps({ stops: 'all' }, { down: true, tracks })).toEqual([{ op: 'halt', name: 'all' }]);
+    expect(transportSteps({ goes: 'chorus' }, { down: true, tracks })).toEqual([{ op: 'goTo', name: 'chorus' }]);
+  });
+});
