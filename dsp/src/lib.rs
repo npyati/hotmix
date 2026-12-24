@@ -10,6 +10,7 @@
 //! - `drive`: the distortion curve at four times the sample rate
 //! - `crush`: fewer bits and a lower sample rate
 //! - `shift`: pitch shift by two crossfaded read heads
+//! - `limiter`: a stereo-linked lookahead limiter for master peaks
 //! - `oscillator`: band-limited sine, square, sawtooth and triangle
 //! - `tone`: one oscillator of a note, with its filter, envelope and level
 //! - `synth`: every note of a sound in one place, modulation included
@@ -21,6 +22,7 @@ pub mod crush;
 pub mod drive;
 pub mod ffi;
 pub mod filter;
+pub mod limiter;
 pub mod oscillator;
 pub mod reverb;
 pub mod shift;
@@ -30,6 +32,7 @@ pub mod tone;
 pub use crush::Crush;
 pub use drive::{drive_curve, Drive};
 pub use filter::{resonance_to_q, soft_clip, Mode, SvFilter};
+pub use limiter::Limiter;
 pub use oscillator::{Oscillator, Wave};
 pub use reverb::FdnReverb;
 pub use shift::Shift;

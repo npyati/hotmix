@@ -1453,7 +1453,7 @@ const TRIGGER_SCHEMAS = {
         type: AttributeType.ENUM,
         values: ['off', 'on'],
         default: 'off',
-        description: 'on: a limiter before the output catches peaks near full scale, so loud chords never clip',
+        description: 'on: a limiter last before the output, after master volume modulation, looks 5 ms ahead so no peak leaves above -1 dB',
         ui: { control: 'select' }
       },
       balance: {

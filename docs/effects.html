@@ -254,7 +254,7 @@ pan wide
 
   <h2 id="chain">Master's chain</h2>
   <p>Everything you play goes through master in this order:</p>
-  <p><strong>notes → compressor → filters → effects → limiter → out</strong></p>
+  <p><strong>notes → compressor → filters → effects → volume modulation → limiter → out</strong></p>
   <p>Master takes one <code>compressor</code>, and as many filters and effects as you like, each heard in the order you write them. Name several on one line, <code>effect grit echo room</code> or <code>filter warm thin</code>, or give each its own line. A component nothing names does nothing, and the editor says so.</p>
 
   <pre class="hotmix">
@@ -286,6 +286,8 @@ master
 </pre>
 
   <p>To send part of a sound to an effect, or to give a group of sounds effects of their own, see <a href="./routing.html">sends, mixes and feedback</a>.</p>
+
+  <p><code>limiter on</code> comes last, after any modulation of master's <code>volume</code>, so a tremolo can't push a peak past it. It looks 5 ms ahead and turns both sides down together, so no sample leaves above -1 dB.</p>
 
   <p>The sound changes at once when you edit an effect. Change its name or add one and HOT MIX crossfades to the new chain, so held notes carry on.</p>
 </main>

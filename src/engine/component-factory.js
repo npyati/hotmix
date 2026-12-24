@@ -1590,11 +1590,41 @@ export function ringsOut(componentType) {
   return !!COMPONENT_SCHEMAS[componentType]?.ringsOut;
 }
 
+// Match dsp/src/limiter.rs. The engine pre-rolls a replacement chain.
+const LIMITER_LOOKAHEAD = 0.005;
+
+/** Which limiter the chain holds: the engine rebuilds when this changes */
+export function limiterSignature(ctx) {
+  return usesNewEngine(ctx) ? 'limiter|worklet' : 'limiter|classic';
+}
+
 /**
- * The output limiter (`limiter on` under master): a fast, hard-kneed
- * compressor that only acts near full scale.
+ * The output limiter (`limiter on` under master). With HOT MIX's own
+ * processors loaded: a stereo-linked limiter that looks 5 ms ahead, so no
+ * sample leaves above -1 dBFS (after Corey Bricker's ccd6fbc). Otherwise
+ * (the classic engine, or while loading): a fast, hard-kneed compressor
+ * that only acts near full scale.
  */
 export function createLimiter(ctx) {
+  if (usesNewEngine(ctx)) {
+    const limiter = workletNode(ctx, 'hotmix-limiter', { outputChannelCount: [2] });
+    return {
+      input: limiter,
+      output: limiter,
+      params: {},
+      signature: 'limiter',
+      latency: LIMITER_LOOKAHEAD,
+      refresh() {},
+      retrigger() {},
+      release() {},
+      stop() {},
+      tail: () => 0,
+      dispose() {
+        limiter.stopProcessing();
+        try { limiter.disconnect(); } catch (e) { /* fine */ }
+      },
+    };
+  }
   const threshold = -2;
   const ratio = 20;
   const comp = ctx.createDynamicsCompressor();

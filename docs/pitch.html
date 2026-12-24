@@ -32,7 +32,7 @@ master
 </pre>
 
   <h3 id="balance">Balance and the limiter</h3>
-  <p>A five-note chord is louder than one note. With <code>balance on</code>, the default, HOT MIX turns bigger chords down so they don't swamp single notes. <code>balance off</code> plays every note at full level. <code>limiter on</code> catches peaks before they clip.</p>
+  <p>A five-note chord is louder than one note. With <code>balance on</code>, the default, HOT MIX turns bigger chords down so they don't swamp single notes. <code>balance off</code> plays every note at full level. <code>limiter on</code> catches peaks before they clip: it looks 5 ms ahead, so a loud chord can briefly turn down a soft note that follows it.</p>
 
   <pre class="hotmix">
 oscillator pad

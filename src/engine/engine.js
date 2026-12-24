@@ -11,8 +11,8 @@
  * note can no longer strand voices.
  *
  * Node topology:
- *   voices -> busIn -> head -> [compressor?] -> [filters, in order] -> [effects, in order] -> [limiter?]
- *          -> [tremolo?] -> chainOut -> masterGain -> destination
+ *   voices -> busIn -> head -> [compressor?] -> [filters, in order] -> [effects, in order] -> [tremolo?]
+ *          -> [limiter?] -> chainOut -> masterGain -> destination
  *   routed voices -> mix and send inputs -> mixes, sends, feedback (routing.js) -> head
  * busIn and masterGain are permanent (voices connect to busIn; the
  * visualizer taps masterGain). When the chain's structure changes (a
@@ -25,7 +25,7 @@ import { instrumentOutput } from '../dsl/output.js';
 import { Voice, playGroupOf } from './voice.js';
 import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
-import { createProcessor, createModulatorFor, createLimiter, processorSignature, roleOf } from './component-factory.js';
+import { createProcessor, createModulatorFor, createLimiter, limiterSignature, processorSignature, roleOf } from './component-factory.js';
 import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.js';
 import { resolveAttr, resolveNumeric, reachOrder, reachScope, isFirst } from './resolve.js';
 import { smoothSet } from './param.js';
@@ -339,8 +339,8 @@ export class AudioEngine {
       const component = name && this.store.getComponent(name);
       if (component && roleOf(component.type) === ComponentRole.PROCESSOR) parts.push(processorSignature(component, this.store, this.audioContext));
     }
-    if (this._masterSetting('limiter') === 'on') parts.push('limiter');
     for (const mod of this._masterVolumeModulations()) parts.push(`volume<${mod.value}*${amountKey(mod)}`);
+    if (this._masterSetting('limiter') === 'on') parts.push(limiterSignature(this.audioContext));
     // Mixes, sends and feedback (nothing written: nothing added)
     const routing = routingSignature(this.store, this.audioContext);
     if (routing) parts.push(`routing{${routing}}`);
@@ -363,7 +363,7 @@ export class AudioEngine {
     const refs = this._masterRefs();
     const chain = { processors: [], modulators: [], signature: this._chainSignature() };
 
-    // busIn -> head -> [compressor] -> [filters…] -> [effects…] -> [limiter] -> [tremolo] -> out
+    // busIn -> head -> [compressor] -> [filters…] -> [effects…] -> [tremolo] -> [limiter] -> out
     // (mixes and sends play into head too, so master finishes every sound)
     chain.head = ctx.createGain();
     this.busIn.connect(chain.head);
@@ -383,7 +383,6 @@ export class AudioEngine {
       const processor = createProcessor(ctx, this.store, component, null, { when: t, env: this._masterEnv() });
       if (processor) append(name, processor);
     }
-    if (this._masterSetting('limiter') === 'on') append(null, createLimiter(ctx));
 
     const mods = this._masterVolumeModulations();
     if (mods.length) {
@@ -399,6 +398,9 @@ export class AudioEngine {
       tail = tremolo;
       chain.tremolo = tremolo;
     }
+
+    // Master modulation can raise a peak above full scale: limit after it
+    if (this._masterSetting('limiter') === 'on') append(null, createLimiter(ctx));
 
     // Crossfade: the new chain fades in as the old one fades out
     chain.out = ctx.createGain();

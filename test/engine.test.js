@@ -518,6 +518,17 @@ describe('Filter sweeps', () => {
     expect(engine._chain.tremolo).toBeTruthy();
     expect(engine._chain.modulators).toHaveLength(1);
   });
+
+  it('limits after master tremolo, so the tremolo cannot push a peak past it', () => {
+    const doc = lines('oscillator a', 'lfo wob', '  rate 2', '  depth 100',
+      'master', '  volume 80', '    modulation wob', '  limiter on');
+    const { engine } = setup(doc);
+    const { tremolo } = engine._chain;
+    const limiter = engine.busProcessors.at(-1).processor;
+    expect(limiter.signature).toBe('limiter');
+    expect(tremolo.connections).toContain(limiter.input);
+    expect(limiter.output.connections).toContain(engine._chain.out);
+  });
 });
 
 describe('Starters', () => {
