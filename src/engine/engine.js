@@ -1317,6 +1317,9 @@ export class AudioEngine {
       host = new SynthHost(this.audioContext, this.busIn, chosen.make(this.audioContext, this.busIn));
       host.engineName = chosen.name;
       this._noteHosts.set(chosen.name, host);
+      // A controller may already be in use before the first synth note
+      if (this._bend) host.setBend(this._bend);
+      if (this._pressure) host.setPressure(this._pressure);
     }
     return host;
   }
