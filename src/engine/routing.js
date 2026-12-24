@@ -19,7 +19,7 @@
  * way. Values (a mix's volume, a send's share, feedback) follow the
  * document live.
  */
-import { createProcessor, createModulatorFor, processorSignature, roleOf } from './component-factory.js';
+import { createProcessor, createModulatorFor, processorSignature, roleOf, currentComponent } from './component-factory.js';
 import { modulationRefs, amountOf, amountKey } from './modulation.js';
 import { resolveNumeric } from './resolve.js';
 import { smoothSet } from './param.js';
@@ -109,6 +109,42 @@ export function routesVoice(store, components, instrumentScope = null, patchRout
     if (route.into || route.sends.length) return true;
   }
   return false;
+}
+
+/**
+ * Where a note the synth engine plays goes, when it is routed (CL-91): the
+ * one route every oscillator it sounds shares (an oscillator at volume 0,
+ * which only drives others, goes along with them). The synth renders the
+ * whole note into one output, so the engine gives each route a synth of
+ * its own, whose output goes into the mix and to the sends.
+ *
+ * `oscs`: the oscillators the note sounds. Returns null when nothing is
+ * routed, false when its oscillators go different ways (browser nodes play
+ * it, as before), or { key, into, sends: [{ name, mix }], share(store, name) }.
+ */
+export function synthRoute(store, oscs, instrumentScope = null, patchRouting = null, scopeKey = null) {
+  const level = (osc) => resolveNumeric(store, currentComponent(store, osc).attributes?.volume, scopeKey, 50);
+  const audible = oscs.filter(osc => level(osc) !== 0);
+  const routes = (audible.length ? audible : oscs).map(osc => ({ osc, ...oscillatorRouting(store, osc, instrumentScope, patchRouting) }));
+  if (!routes.length || routes.every(r => !r.into && !r.sends.length)) return null;
+  const shares = (r) => r.sends.map(s => `${s.name}:${s.mix ? 'mix' : 'send'}:${shareOf(store, s.amount, scopeKey)}`).sort().join(',');
+  const first = routes[0];
+  if (routes.some(r => r.into !== first.into || shares(r) !== shares(first))) return false;
+  const lead = first.osc.name;
+  return {
+    // (whose lines set it, so notes of two instruments that send different
+    // amounts don't share a synth)
+    key: `into:${first.into ?? ''}|${first.sends.map(s => `${s.name}:${s.mix ? 'mix' : 'send'}`).sort().join(',')}`
+      + `|${instrumentScope ?? ''}|${JSON.stringify(patchRouting ?? null)}|${lead}`,
+    into: first.into,
+    sends: first.sends.map(({ name, mix }) => ({ name, mix })),
+    // A send's share now, re-read from the document as it changes
+    share(now, name) {
+      const osc = now.getComponent(lead) ?? first.osc;
+      const send = oscillatorRouting(now, osc, instrumentScope, patchRouting).sends.find(x => x.name === name);
+      return shareOf(now, send ? send.amount : 0, scopeKey);
+    },
+  };
 }
 
 /** Every mix in the document, at the margin or inside an instrument */

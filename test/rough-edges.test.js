@@ -230,3 +230,85 @@ describe('11: Format Document places settings under a short-form filter inside a
     expect(store(out)).toBe(store(text));
   });
 });
+
+describe('1: notes routed into a mix or to a send play on the Rust synth', async () => {
+  const { vi, beforeAll, afterAll } = await import('vitest');
+  const { AudioEngine } = await import('../src/engine/engine.js');
+  const { Voice } = await import('../src/engine/voice.js');
+  const { SynthVoice } = await import('../src/engine/synth-voice.js');
+  const { _markLoaded, _setChosen } = await import('../src/engine/dsp/next.js');
+  const { fakeContext, manualTransport, installFakeWorklet } = await import('./helpers/fake-audio.js');
+
+  let uninstall;
+  beforeAll(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    uninstall = installFakeWorklet();
+  });
+  afterAll(() => {
+    uninstall();
+    _setChosen('synth');
+    vi.restoreAllMocks();
+  });
+
+  function play(doc, midi = 60) {
+    _setChosen('synth');
+    const { store, result } = parse(doc);
+    const ctx = fakeContext();
+    _markLoaded(ctx);
+    const engine = new AudioEngine(ctx, store);
+    engine.setTransport(manualTransport(ctx));
+    engine.applySnapshot();
+    engine.noteOn(midi, { velocity: 100 });
+    const voices = [...engine.voices.values()];
+    return { engine, store, result, synth: voices.filter(v => v instanceof SynthVoice).length, browser: voices.filter(v => v instanceof Voice).length };
+  }
+  const reaches = (node, target, seen = new Set()) => {
+    if (node === target) return true;
+    if (!node || seen.has(node)) return false;
+    seen.add(node);
+    return (node.connections || []).some(n => reaches(n, target, seen));
+  };
+
+  it('into a mix: a synth of its own, its output into the mix', () => {
+    const { engine, synth, browser } = play(['mix drift', '  feedback 30', 'oscillator', '  wave sine', '  into drift']);
+    expect({ synth, browser }).toEqual({ synth: 1, browser: 0 });
+    const routed = [...engine._noteHosts.entries()].find(([k]) => k.includes('into:drift'));
+    expect(routed, 'a synth for the route').toBeTruthy();
+    expect(reaches(routed[1].routeOut, engine._routeInput('mix:drift'))).toBe(true);
+    expect(reaches(routed[1].routeOut, engine.busIn)).toBe(false);
+  });
+
+  it('a send: the bus, and a share to the send that follows the document', () => {
+    const doc = ['variable space = 30 [0, 100]', 'reverb hall', '  mix 100', 'oscillator', '  wave sine', '  send hall space'];
+    const { engine, store, synth } = play(doc);
+    expect(synth).toBe(1);
+    const [, host] = [...engine._noteHosts.entries()].find(([k]) => k.includes('hall'));
+    const send = engine._routeInput('send:hall');
+    expect(reaches(host.routeOut, engine.busIn)).toBe(true);
+    const gain = host.routeOut.connections.find(n => n.connections.includes(send));
+    expect(gain.gain.value).toBeCloseTo(0.3);
+    // the variable moves: the share follows
+    const moved = parse(doc.map(l => l.replace('space = 30', 'space = 80'))).store;
+    engine.store = moved;
+    host.refresh(moved);
+    expect(gain.gain.lastTarget).toBeCloseTo(0.8);
+  });
+
+  it('an FM operator at volume 0 goes along with the carriers it drives', () => {
+    const { synth, browser } = play(['mix drift', '  feedback 20', 'oscillator', '  wave sine', '  pitch 0', '    modulation op * 2', '  into drift',
+      'oscillator op', '  wave sine', '  volume 0', '  pitch 1200']);
+    expect({ synth, browser }).toEqual({ synth: 1, browser: 0 });
+  });
+
+  it('oscillators that go different ways stay on browser voices', () => {
+    const { synth, browser } = play(['mix drift', '  feedback 20', 'oscillator', '  wave sine', '  into drift', 'oscillator', '  wave square', '  volume 30']);
+    expect(synth).toBe(0);
+    expect(browser).toBe(1);
+  });
+
+  it('an oscillator with an effect of its own still plays on browser voices', () => {
+    const { synth, browser } = play(['oscillator', '  wave sawtooth', '  distortion 30']);
+    expect({ synth, browser }).toEqual({ synth: 0, browser: 1 });
+  });
+});
