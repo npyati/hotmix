@@ -48,7 +48,6 @@ export const APP_COMMANDS = [
     ['Increase Line Spacing', 'More space between lines. Cmd/Ctrl + ].'],
     ['Decrease Line Spacing', 'Less space between lines. Cmd/Ctrl + [.'],
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
-    ['Toggle Ruled Panes', 'One open sheet, or three panes divided by rules.'],
     ['Night', 'Light ink on dark paper, or back to day. Also the day/night button in the top bar.'],
     ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
     ['Preferences', 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs and learned pads, autosave, text size.'],

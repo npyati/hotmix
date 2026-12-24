@@ -33,14 +33,10 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
     title: 'look',
     rows: [
       {
-        id: 'night', label: 'night', kind: 'choice', value: prefs.night,
-        options: [{ value: 'off', label: 'day' }, { value: 'on', label: 'night' }, { value: null, label: 'as the system' }],
+        id: 'night', label: 'look', kind: 'choice', value: prefs.night,
+        options: [{ value: 'off', label: 'day' }, { value: 'on', label: 'night' }, { value: null, label: 'system' }],
       },
       { id: 'topbar', label: 'top bar', kind: 'choice', value: prefs.layout.topbar !== false, options: onOff },
-      {
-        id: 'sheet', label: 'panes', kind: 'choice', value: prefs.layout.sheet === 'ruled' ? 'ruled' : 'open',
-        options: [{ value: 'open', label: 'one sheet' }, { value: 'ruled', label: 'ruled' }],
-      },
       { id: 'fontSize', label: 'text size', kind: 'step', value: prefs.editor.fontSize, text: `${prefs.editor.fontSize} px`, min: 8, max: 32 },
       {
         id: 'lineHeight', label: 'line spacing', kind: 'step', value: prefs.editor.lineHeight,

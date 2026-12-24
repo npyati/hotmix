@@ -1,0 +1,116 @@
+/* ==========================================================================
+   The one-bit look (src/ui/classic-look.js): Ruled with every colour taken
+   out. Pure white paper, black ink, 2px rules, Pixelify Sans for text and
+   Silkscreen for names, a dither wherever a colour was. Everything hangs off
+   data-egg="classic", so taking the line out puts the app back as it was.
+   The custom properties are !important because src/ui/themes.js sets the
+   ruled tokens inline.
+   ========================================================================== */
+
+:root[data-egg="classic"] {
+  --paper: #ffffff !important;
+  --ink: #000000 !important;
+  --spot: #000000 !important;
+  --spot-blend: normal !important;
+  --cyan: #000000 !important;
+  --magenta: #000000 !important;
+  --yellow: #000000 !important;
+  --bg-deep: #ffffff !important;
+  --bg-surface: #ffffff !important;
+  --bg-raised: #ffffff !important;
+  --border: #000000 !important;
+  --border-strong: #000000 !important;
+  --edge: #000000 !important;
+  --text: #000000 !important;
+  --text-body: #000000 !important;
+  --text-muted: #000000 !important;
+  --text-faint: #000000 !important;
+  --text-off: #000000 !important;
+  --accent: #000000 !important;
+  --accent-soft: rgba(0, 0, 0, 0.12) !important;
+  --accent-warm: #000000 !important;
+  --accent-warm-bright: #000000 !important;
+  --accent-warm-soft: rgba(0, 0, 0, 0.12) !important;
+  --syntax-keyword: #000000 !important;
+  --syntax-number: #000000 !important;
+  --syntax-string: #000000 !important;
+  --syntax-name: #000000 !important;
+  --syntax-comment: #000000 !important;
+  --syntax-link: #000000 !important;
+  --syntax-attr: #000000 !important;
+  --module-source: #000000 !important;
+  --module-modulator: #000000 !important;
+  --module-processor: #000000 !important;
+  --module-trigger: #000000 !important;
+  --module-variable: #000000 !important;
+  --spray-yellow: #000000 !important;
+  --spray-blue: #000000 !important;
+  --spray-green: #000000 !important;
+  --spray-red: #000000 !important;
+  --spray-pink: #000000 !important;
+  --spray-orange: #000000 !important;
+  --sec: #000000 !important;
+  --font-mono: 'Pixelify Sans', ui-monospace, monospace !important;
+  --font-ui: 'Pixelify Sans', ui-monospace, monospace !important;
+  --classic-title: 'Silkscreen', 'Pixelify Sans', monospace;
+  --classic-dither: radial-gradient(#000 1px, transparent 1.2px) 0 0 / 4px 4px;
+  --rule: 2px solid #000 !important;
+  color-scheme: light !important;
+}
+
+:root[data-egg="classic"] *,
+:root[data-egg="classic"] .cm-editor .cm-content {
+  font-family: 'Pixelify Sans', ui-monospace, monospace !important;
+  border-radius: 0 !important;
+  text-shadow: none !important;
+}
+:root[data-egg="classic"] body { background: #fff; color: #000; }
+:root[data-egg="classic"] ::selection { background: #000; color: #fff; }
+:root[data-egg="classic"] .cm-editor .cm-selectionBackground,
+:root[data-egg="classic"] .cm-editor.cm-focused .cm-selectionBackground { background: #000 !important; }
+:root[data-egg="classic"] .cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground { opacity: 0.25; }
+
+/* The logo in ink only */
+:root[data-egg="classic"] .logo-cell img,
+:root[data-egg="classic"] [data-wordmark] svg { filter: grayscale(1) contrast(100); }
+
+/* Names in the title face */
+:root[data-egg="classic"] .pane-header,
+:root[data-egg="classic"] .controls-section h2 .module-name,
+:root[data-egg="classic"] .module-card h2 .module-name,
+:root[data-egg="classic"] .note-chord {
+  font-family: var(--classic-title) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0;
+}
+
+/* Where a colour was: dither */
+:root[data-egg="classic"] .cm-line.has-section-color::before,
+:root[data-egg="classic"] .swatch:not(.swatch-custom),
+:root[data-egg="classic"] .colour-chip {
+  background: #fff var(--classic-dither) !important;
+  border: 1px solid #000;
+}
+
+/* Sliders: a dither fill up to the value, a black bar for the thumb */
+:root[data-egg="classic"] input[type="range"] {
+  border: 2px solid #000 !important;
+  background:
+    linear-gradient(to right, transparent var(--fill, 50%), #fff var(--fill, 50%)),
+    var(--classic-dither) !important;
+}
+:root[data-egg="classic"] input[type="range"]::-webkit-slider-thumb { background: #000 !important; border: 0 !important; width: 4px; }
+:root[data-egg="classic"] input[type="range"]::-moz-range-thumb { background: #000 !important; border: 0 !important; width: 4px; }
+
+/* Keys: framed in 2px, held ones solid. On a phone the sharps stay solid
+   ink and the letters stay hidden, as in Ruled. */
+:root[data-egg="classic"] #virtual-keyboard .key-label { border: 2px solid #000 !important; background: #fff !important; }
+:root[data-egg="classic"]:not([data-layout="player"]) #virtual-keyboard .key-label { color: #000 !important; }
+:root[data-egg="classic"][data-layout="player"] #virtual-keyboard .key-label:is([data-key="f"], [data-key="h"], [data-key="l"], [data-key="q"], [data-key="e"]) { background: #000 !important; }
+:root[data-egg="classic"] #virtual-keyboard .key-label.active { background: #000 !important; }
+:root[data-egg="classic"]:not([data-layout="player"]) #virtual-keyboard .key-label.active,
+:root[data-egg="classic"]:not([data-layout="player"]) #virtual-keyboard .key-label.active * { color: #fff !important; }
+:root[data-egg="classic"][data-layout="player"] #virtual-keyboard .key-label.active::after { color: #fff !important; }
+
+:root[data-egg="classic"],
+:root[data-egg="classic"] * { scrollbar-color: #000 #fff; }

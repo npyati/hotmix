@@ -103,9 +103,9 @@ describe('the Preferences dialog', () => {
 
   it('shows every setting', () => {
     const sections = preferenceSections(PREF_DEFAULTS);
-    expect(ids(sections)).toEqual(expect.arrayContaining(['night', 'engine', 'octave', 'autosave', 'fontSize', 'lineHeight', 'topbar', 'sheet']));
+    expect(ids(sections)).toEqual(expect.arrayContaining(['night', 'engine', 'octave', 'autosave', 'fontSize', 'lineHeight', 'topbar']));
     const night = sections[0].rows.find(r => r.id === 'night');
-    expect(night.options.find(o => o.value === night.value).label).toBe('as the system');
+    expect(night.options.find(o => o.value === night.value).label).toBe('system');
   });
 
   it('lists MIDI inputs connected or turned off, and what was learned', () => {

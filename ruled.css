@@ -406,8 +406,7 @@
 :root[data-theme="ruled"] .panel-filter-list li:hover,
 :root[data-theme="ruled"] .panel-filter-list li.is-active { background: none; text-decoration: underline 2px; text-underline-offset: 3px; }
 :root[data-theme="ruled"] .middle-pane .panel-scroll { overflow-x: hidden; }
-:root[data-theme="ruled"] .middle-pane #oscillators-container,
-:root[data-theme="ruled"][data-sheet="open"] .middle-pane #oscillators-container {
+:root[data-theme="ruled"] .middle-pane #oscillators-container {
   display: block;
   columns: auto;
   padding: 0;
@@ -982,6 +981,43 @@
 /* keys: an even gap, with the outer edges on the page's margin */
 :root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .keyboard-layout { margin: 0 -4px; }
 :root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label { margin: 0 4px; }
+/* the octave as one piano: naturals side by side on shared hairlines, the
+   sharps hanging over their top edge with a paper gap around them */
+:root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label:is([data-key="d"], [data-key="g"], [data-key="j"], [data-key="k"], [data-key=";"], [data-key="w"], [data-key="r"], [data-key="t"]) {
+  margin: 0 0 0 -1px;
+}
+:root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label[data-key="d"] { margin-left: 4px; }
+:root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label[data-key="t"] { margin-right: 4px; }
+:root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label:is([data-key="f"], [data-key="h"], [data-key="l"], [data-key="q"], [data-key="e"]) {
+  margin: 0;
+  box-shadow: 0 0 0 3px var(--paper);
+}
+/* chord keys: a compact row of words, not tall boxes */
+:root[data-theme="ruled"][data-layout="player"] #virtual-keyboard .key-label:is([data-key="1"], [data-key="2"], [data-key="3"], [data-key="4"], [data-key="5"], [data-key="6"], [data-key="7"], [data-key="8"], [data-key="9"], [data-key="0"])::after {
+  left: 12px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  font-size: 15px;
+}
+
+/* the menu behind ···: one link a row, two columns, on rules */
+:root[data-theme="ruled"][data-layout="player"][data-links="open"] .topbar-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+  padding: 0 0 12px;
+  border-top: var(--rule);
+}
+:root[data-theme="ruled"][data-layout="player"][data-links="open"] .topbar-links :is(button, a) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: 17px;
+  text-align: left;
+  border-bottom: 1px solid var(--edge);
+}
 :root[data-theme="ruled"][data-layout="player"] .player-starters { scrollbar-width: none; }
 :root[data-theme="ruled"][data-layout="player"] .player-starters::-webkit-scrollbar { display: none; }
 
@@ -1202,3 +1238,49 @@
 .colour-model button:hover { color: var(--ink, currentColor); }
 :root[data-theme="ruled"] .slider-container .colour-picker[data-model="rgb"] .colour-hsl,
 :root[data-theme="ruled"] .slider-container .colour-picker[data-model="hsl"] .colour-rgb { display: none; }
+
+/* --------------------------------------------------------------------------
+   The phone's write bar (src/ui/write-bar.js): along the bottom of write
+   mode, so it rides on top of the on-screen keyboard. The keys a phone
+   keyboard hides, a rule, then what can be written at the cursor, in a row
+   that scrolls sideways. Words on hairlines, no boxes.
+   -------------------------------------------------------------------------- */
+.write-bar { display: none; }
+:root[data-layout="player"][data-mode="write"] .write-bar {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  border-top: var(--rule);
+  background: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.write-bar button {
+  flex: none;
+  min-width: 44px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.write-bar button:active { background: var(--ink); color: var(--paper); }
+.write-bar-keys { flex: none; display: flex; border-right: 1px solid var(--edge); }
+.write-bar-keys button:last-child { border-right: 0; }
+.write-bar-items {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.write-bar-items::-webkit-scrollbar { display: none; }

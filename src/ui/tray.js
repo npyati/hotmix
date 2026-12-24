@@ -42,7 +42,7 @@ const SCORE_TITLES = {
   song: 'The order the loop\'s tracks play in, once through',
 };
 
-function kindGroups() {
+export function kindGroups() {
   const groups = ['sound', 'motion', 'filters', 'effects'].map(name => ({ name, ink: KIND_INK[name], items: [] }));
   for (const kind of componentKinds()) {
     const item = { label: kind, act: { type: 'kind', kind }, title: `Drag a new ${kind} into the document, or click to add one at the cursor` };
@@ -69,6 +69,40 @@ function titleOf(item, ctx) {
     case 'modulate': return `Move it with ${item.act.source}: click, or drag it onto a number`;
     default: return item.label;
   }
+}
+
+/**
+ * Write a palette item where the cursor is: a kind's block at the cursor
+ * (or, for a section there can be only one of, go to it), any other item
+ * by its change. The phone's write bar (src/ui/write-bar.js) uses it too.
+ */
+export function writeItem(view, item) {
+  const text = view.state.doc.toString();
+  if (item.act.type === 'kind') {
+    const block = blockFor(item.act.kind, text);
+    if (block && !goToSingle(view, block)) {
+      const { from, insert, caret } = sectionInsertion(text, view.state.selection.main.head, block.lines);
+      apply(view, { changes: { from, insert }, caret });
+    }
+  } else {
+    apply(view, actChange(text, item.act));
+  }
+}
+
+// A section there can only be one of: go to it rather than add a copy
+function goToSingle(view, block) {
+  if (!block.single) return false;
+  const at = findSection(view.state.doc.toString().split('\n'), block.lines[0]);
+  if (at < 0) return false;
+  view.dispatch({ selection: { anchor: view.state.doc.line(at + 1).to }, scrollIntoView: true });
+  view.focus();
+  return true;
+}
+
+function apply(view, change) {
+  if (!change) return;
+  view.dispatch({ changes: change.changes, selection: { anchor: change.caret }, scrollIntoView: true, userEvent: 'input.complete' });
+  view.focus();
 }
 
 const DRAG_START = 5; // px of movement before a press becomes a drag
@@ -248,35 +282,10 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
     const item = itemOf(piece);
     const view = getView();
     if (!item || !view) return;
-    const text = view.state.doc.toString();
     if (item.act.type === 'close-source') { setSource(null); onCloseSource(); return; }
     if (item.act.type === 'take') { onTake(item.act.key, { head: view.state.selection.main.head }); return; }
-    if (item.act.type === 'kind') {
-      const block = blockFor(item.act.kind, text);
-      if (block && !goToSingle(view, block)) {
-        const { from, insert, caret } = sectionInsertion(text, view.state.selection.main.head, block.lines);
-        apply(view, { changes: { from, insert }, caret });
-      }
-    } else {
-      apply(view, actChange(text, item.act));
-    }
+    writeItem(view, item);
   });
-
-  // A section there can only be one of: go to it rather than add a copy
-  function goToSingle(view, block) {
-    if (!block.single) return false;
-    const at = findSection(view.state.doc.toString().split('\n'), block.lines[0]);
-    if (at < 0) return false;
-    view.dispatch({ selection: { anchor: view.state.doc.line(at + 1).to }, scrollIntoView: true });
-    view.focus();
-    return true;
-  }
-
-  function apply(view, change) {
-    if (!change) return;
-    view.dispatch({ changes: change.changes, selection: { anchor: change.caret }, scrollIntoView: true, userEvent: 'input.complete' });
-    view.focus();
-  }
 
   /** Where a drop at (x, y) would go, for this press; or null */
   function target(x, y, { item, ctx: at }) {

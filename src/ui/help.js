@@ -58,7 +58,10 @@ export function content() {
     <p class="help-foot">Built in 2026 by Nick Pyati · <a href="${REPO_URL}" target="_blank" rel="noopener">source</a>.
     The sequencer, the First Light starters and the Terrain and Trace displays are by Corey (dasbeardo).
     Set in <a href="https://rsms.me/inter/" target="_blank" rel="noopener">Inter</a> by Rasmus Andersson
-    and <a href="https://www.jetbrains.com/lp/mono/" target="_blank" rel="noopener">JetBrains Mono</a> by JetBrains, both under the SIL Open Font License.</p>`;
+    and <a href="https://www.jetbrains.com/lp/mono/" target="_blank" rel="noopener">JetBrains Mono</a> by JetBrains,
+    with <a href="https://github.com/eifetx/Pixelify-Sans" target="_blank" rel="noopener">Pixelify Sans</a>
+    and <a href="https://github.com/googlefonts/silkscreen" target="_blank" rel="noopener">Silkscreen</a> kept for a rainy day,
+    all under the SIL Open Font License.</p>`;
 }
 
 let dialog = null;
