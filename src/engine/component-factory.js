@@ -31,6 +31,7 @@ import {
 import { lfoWave } from './lfo-wave.js';
 import { smoothSet } from './param.js';
 import { BAND_TYPES, bandOf, bandRoutes } from './band.js';
+import { feedbackCap, followDelayLimit } from './delay-limit.js';
 import { usesNewEngine, workletLoaded } from './dsp/next.js';
 
 const SWAP_FADE = 0.04; // crossfade when a reverb or distortion is regenerated
@@ -830,33 +831,26 @@ function isModulated(store, component, attr) {
 /** Longest delay time, in seconds (the schema's hard range) */
 const MAX_DELAY = 10;
 
-/**
- * Feedback stays below runaway (0.95) unless master's limiter is on; then
- * it may reach 1, echoes that never fade, and the limiter guards the output
- */
-function feedbackCap(store) {
-  return store.getTriggerAttribute?.('master', 'limiter') === 'on' ? 1 : 0.95;
-}
-
-function buildDelay(ctx, store, component, scopeKey) {
+function buildDelay(ctx, store, component, scopeKey, bus) {
   const num = reader(store, component, scopeKey);
   const shell = wetDryShell(ctx, num('mix'));
   const delay = ctx.createDelay(MAX_DELAY);
   delay.delayTime.value = Math.min(MAX_DELAY, Math.max(0.001, num('time') / 1000));
   const feedbackGain = ctx.createGain();
-  const cap = feedbackCap(store);
+  let cap = feedbackCap(store);
   const limitFeedback = value => Math.max(0, Math.min(cap, value));
   const feedback = limitFeedback(num('feedback') / 100);
   const nodes = [...shell.nodes, delay, feedbackGain];
   let feedbackParam = feedbackGain.gain;
   let feedbackSource = null;
+  let clamp;
   if (isModulated(store, component, 'feedback')) {
     // A moving feedback must never pass its cap (the echoes would grow): the
     // value and its modulation sum in a constant source, are clamped,
     // then set the feedback gain
     feedbackSource = ctx.createConstantSource();
     feedbackSource.offset.value = feedback;
-    const clamp = ctx.createWaveShaper();
+    clamp = ctx.createWaveShaper();
     clamp.curve = clampCurve(0, cap);
     feedbackGain.gain.value = 0;
     feedbackSource.connect(clamp);
@@ -894,6 +888,15 @@ function buildDelay(ctx, store, component, scopeKey) {
   } else {
     delay.connect(feedbackGain);
   }
+  // A ringing delay follows master's limit as it changes, even after
+  // its notes have ended (src/engine/delay-limit.js)
+  const unfollow = followDelayLimit(bus, next => {
+    if (next === cap) return;
+    cap = next;
+    if (clamp) clamp.curve = clampCurve(0, cap);
+    // Replace any outstanding ramp even when the current value looks safe
+    smoothSet(ctx, feedbackParam, limitFeedback(num('feedback') / 100));
+  });
   feedbackGain.connect(thaw);
   thaw.connect(delay);
   delay.connect(hold);
@@ -910,6 +913,7 @@ function buildDelay(ctx, store, component, scopeKey) {
       mix: mixParam(shell.wet, shell.dry),
     },
     dispose() {
+      unfollow?.();
       if (feedbackSource) {
         try { feedbackSource.stop(); } catch (e) { /* fine */ }
       }
@@ -1507,13 +1511,13 @@ export function processorSignature(component, store = null, ctx = null) {
  * The result: { input, output, params, signature, refresh(), release(when),
  * stop(at), tail(), dispose() }.
  */
-export function createProcessor(ctx, store, component, scopeKey, { when = ctx.currentTime, env = {} } = {}) {
+export function createProcessor(ctx, store, component, scopeKey, { when = ctx.currentTime, env = {}, bus } = {}) {
   const build = PROCESSOR_BUILDERS[component.type];
   if (!build) {
     console.warn(`No processor builder for component type "${component.type}"`);
     return null;
   }
-  const built = build(ctx, store, component, scopeKey);
+  const built = build(ctx, store, component, scopeKey, bus);
   const modulators = [];
 
   for (const { attr, ref, unit } of liveModulationsOf(store, component)) {

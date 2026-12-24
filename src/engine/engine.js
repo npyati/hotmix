@@ -23,6 +23,7 @@ import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { InstanceStore } from '../dsl/instance-store.js';
 import { instrumentOutput } from '../dsl/output.js';
 import { Voice, playGroupOf } from './voice.js';
+import { setDelayLimit } from './delay-limit.js';
 import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
 import { createProcessor, createModulatorFor, createLimiter, processorSignature, roleOf } from './component-factory.js';
@@ -361,6 +362,7 @@ export class AudioEngine {
     const ctx = this.audioContext;
     const t = ctx.currentTime;
     const refs = this._masterRefs();
+    setDelayLimit(this.busIn, this.store);
     const chain = { processors: [], modulators: [], signature: this._chainSignature() };
 
     // busIn -> head -> [compressor] -> [filters…] -> [effects…] -> [limiter] -> [tremolo] -> out

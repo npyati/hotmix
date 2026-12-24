@@ -274,7 +274,7 @@ export class Voice {
   }
 
   _buildProcessor(component, when) {
-    const proc = createProcessor(this.ctx, this.store, component, this.scopeKey, { when, env: this.env });
+    const proc = createProcessor(this.ctx, this.store, component, this.scopeKey, { when, env: this.env, bus: this._destination });
     if (!proc) return null;
     this._procs.push(proc);
     return proc;
