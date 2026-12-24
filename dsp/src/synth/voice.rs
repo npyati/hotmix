@@ -32,6 +32,12 @@ pub struct VoiceOsc {
     // per control step
     ratios: [f64; MAX_UNISON],
     pans: [(f64, f64); MAX_UNISON],
+    /// What ratios and pans were worked out from (detune, spread, width,
+    /// copies): the same again needs no exp2, cos or sin
+    tuned: (f64, f64, f64, usize),
+    /// Each copy's step, cycles a sample, at the pitch `inc_freq`
+    incs: [f64; MAX_UNISON],
+    inc_freq: f64,
     tremolo_from: f64,
     tremolo_to: f64,
     /// `wave noise`: each copy's own noise, and pink's filters
@@ -93,6 +99,9 @@ impl Voice {
                 envelope: Envelope::idle(),
                 ratios: [1.0; MAX_UNISON],
                 pans: [(1.0, 1.0); MAX_UNISON],
+                tuned: (f64::NAN, f64::NAN, f64::NAN, 0),
+                incs: [0.0; MAX_UNISON],
+                inc_freq: f64::NAN,
                 tremolo_from: 1.0,
                 tremolo_to: 1.0,
                 noise: Rng::new(1),
@@ -182,6 +191,8 @@ impl Voice {
             o.envelope.start(sample_rate, or(1, e.attack), or(2, e.decay), or(3, e.sustain), or(4, e.release));
             o.tremolo_from = 1.0;
             o.tremolo_to = 1.0;
+            o.tuned = (f64::NAN, f64::NAN, f64::NAN, 0);
+            o.inc_freq = f64::NAN;
         }
         self.signals = [Signal::default(); MAX_OSCS];
         self.mod_count = patch.mods.len();
@@ -370,7 +381,13 @@ impl Voice {
             let count = o.unison;
             let spread = live.osc_spread(i);
             let width = live.osc_width(i) / 100.0;
-            for c in 0..count {
+            let tuning = (detune, spread, width, count);
+            let same = tuning.0 == o.tuned.0 && tuning.1 == o.tuned.1 && tuning.2 == o.tuned.2 && tuning.3 == o.tuned.3;
+            if !same {
+                o.tuned = tuning;
+                o.inc_freq = f64::NAN;
+            }
+            for c in 0..if same { 0 } else { count } {
                 // Evenly placed: -1 for the lowest (and leftmost), 1 for the highest
                 let place = if count > 1 { (c as f64 / (count - 1) as f64) * 2.0 - 1.0 } else { 0.0 };
                 let cents = detune + if count > 1 { place * spread / 2.0 } else { 0.0 };
@@ -453,9 +470,15 @@ impl Voice {
                 // A sample oscillator reads its recording; a wave, its oscillator
                 let recording = o.sample.and_then(|src| src.slot.and_then(|s| samples.get(s)?.as_ref()).map(|b| (b, src.looped)));
                 let is_sample = o.sample.is_some();
+                if !is_sample && o.inc_freq != freq {
+                    for c in 0..count {
+                        o.incs[c] = freq * o.ratios[c] / sr;
+                    }
+                    o.inc_freq = freq;
+                }
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if !is_sample {
-                        return o.copies[c].tick(freq * o.ratios[c]);
+                        return o.copies[c].tick_inc(o.incs[c]);
                     }
                     let Some((buf, looped)) = recording else { return 0.0 };
                     let x = read_sample(&buf.data, o.positions[c], looped);
@@ -572,13 +595,19 @@ impl Voice {
                     }
                 }
                 let before = o.copies[0].phase();
+                if !is_sample && !noise && o.inc_freq != freq {
+                    for c in 0..count {
+                        o.incs[c] = freq * o.ratios[c] / sr;
+                    }
+                    o.inc_freq = freq;
+                }
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if noise {
                         let w = white(&mut o.noise);
                         return if o.wave == Wave::PinkNoise { o.pink[c].tick(w) } else { w };
                     }
                     if !is_sample {
-                        return o.copies[c].tick_offset(freq * o.ratios[c], drive.phase);
+                        return o.copies[c].tick_offset_inc(o.incs[c], drive.phase);
                     }
                     let Some((buf, looped)) = recording else { return 0.0 };
                     let x = read_sample(&buf.data, o.positions[c], looped);

@@ -288,6 +288,22 @@ impl Envelope {
 
     /// `n` samples on; the value at the last
     pub fn advance(&mut self, n: usize) -> f64 {
+        // Holding still (sustaining, or not sounding): every tick gives the
+        // same value and moves nothing that is read again before a release
+        // or a new start resets the stage's position
+        if n > 0 && !self.repeat {
+            match self.stage {
+                Stage::Sustain => {
+                    self.value = self.sustain;
+                    return self.value;
+                }
+                Stage::Idle | Stage::Done => {
+                    self.value = 0.0;
+                    return self.value;
+                }
+                _ => {}
+            }
+        }
         for _ in 0..n {
             self.tick();
         }
