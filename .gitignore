@@ -22,3 +22,6 @@ dist/
 BUILD_QUEUE.md
 CLAUDE.md
 .mcp.json
+
+# Wrangler's local state (wrangler dev, local D1)
+.wrangler/

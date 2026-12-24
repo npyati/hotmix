@@ -19,7 +19,7 @@
   <div class="page">
     <header class="running rule-heavy">
       <a class="strong" href="/">HOT MIX</a>
-      <span class="muted">Section 2, The community</span>
+      <span class="muted">Section 2, Instruments</span>
       <span class="mono">2.7</span>
     </header>
 
@@ -31,9 +31,15 @@
       </div>
       <div class="actions">
         <a class="play" href="https://play.hotmix.studio/#doc=z.XVDLUsMwDLz7KzTDlYG8mhRmuPMPDAfVVlNTJwq2k8DfI7vQ0s74IK-k3dXewSs7Awj6wN48g40wOfwOgPKgfCxbQD9R31sGXshDXKXQERcKD0ot6C3uHEGYiAy8QFlW8NYW91Bui3elOGjrHEb2QjvrowJYZRXC54ye5LewmweCppAaY0R9hErKMIeIdoQq4Z4cYSD5FEoZEntAYlc60cpu1W6l3Iv-Lq1nqsF-QS3TA4ZI_qLTba51DGlhKzfFP836VhOA9nvS8U81RyUSI_tOvjJo7NgDj3mvt0kSdJP80TDxKRulUq7JGhtKmaZhjJQzTk6sFwnLI8yT4TVx_cacjfZptJWLjiR-Lybwg33GqmtjGavPmGFBcYxdxpvr_RO4ub0sge0ZlHSaDHUXUiuTNhzkuNTYnhtozJP6AQ">Play</a>
-        <button class="copy" type="button">Copy text</button>
-        <a class="back mono" href="/i/">All starters</a>
+        <a class="copy" href="https://play.hotmix.studio/#doc=z.XVBBcsIwDLz7FZrh2kISQqCd6b1_6PQgbCW4OFFqO6H9fWXTQmHGB3m10q52Aa3nHg4ce_u1DHEylld2hX58HN2kj2oBr-wMIOgDe_MMNsLo8DsAyoNyVTYgZOo6y8AzeYgnKXTEmcJSqRm9xb0jCCORgRcoywremuIByl3xrhQHbZ3DyB7OegAnGYXwOaEn-c3spp6gLqTGGFEfoZIyTCGiHaBKuCdHGEg-hVKGxB6Q2JVOtDJbNTspW9Hfp_G8Sq6FtbB7DJH8VWe7udUxpGVbuSn-aa7vNQGobUnHP9UclUgM7LfyFaKxQwc85LnOJknQdfJH_cjnbJRKuSZrbChlmsgYKWecnFgvEpYHmEbDp7TrN-ZstEvURi46kvi9msAP9hmrbo1lbH3BDAuKQ9xmvL6dP4Ob-8sS2FxASafO0Pa61ArThoMclxq7SwONeVI_">Copy to my instrument</a>
+        <button class="copy" type="button" data-copy-text>Copy text</button>
+        <a class="back mono" href="/i/">All instruments</a>
       </div>
+    </section>
+
+    <section class="made rule" data-children="arp-pluck" hidden>
+      <h2 class="made-title">Made from it</h2>
+      <ol class="family"></ol>
     </section>
 
     <section class="text rule">
@@ -90,8 +96,9 @@ key 8
   chord add9
 </pre>
     </section>
+    <script src="/children.js" defer></script>
     <script>
-      document.querySelector('.copy').addEventListener('click', async (e) => {
+      document.querySelector('[data-copy-text]').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
@@ -100,7 +107,8 @@ key 8
 
     <footer class="running rule-heavy foot">
       <a class="mono" href="/i/">hotmix.studio/i</a>
-      <span class="mono">December 2026</span>
+      <span>Published instruments are shared under <a class="under" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy and change them; credit travels in the <span class="mono">#&nbsp;from</span> line.</span>
+      <a class="mono" href="/publish">publish</a>
     </footer>
   </div>
 </body>

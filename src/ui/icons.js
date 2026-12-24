@@ -77,6 +77,7 @@ const COMMAND_RULES = [
   [/^Save/, 'save'],
   [/^Open/, 'open'],
   [/Share/, 'share'],
+  [/^Publish/, 'share'],
   [/^(Help|Syntax)/, 'help'],
   [/MIDI|^Controller/, 'keys'],
   [/^Night/, 'night'],

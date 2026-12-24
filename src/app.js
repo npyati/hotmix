@@ -190,6 +190,18 @@ async function copyShareLink() {
   }
 }
 
+// Publishing: the community at hotmix.studio takes the text in the fragment,
+// like a share link, so signing in and posting happen on its own site
+// (home/worker/). The name rides along to fill in the form.
+const COMMUNITY = 'https://hotmix.studio';
+async function publishToCommunity() {
+  const text = stampDocument(getDocumentText());
+  const name = library.current() || fileName || '';
+  const url = `${COMMUNITY}/publish#doc=${await encodeShare(text)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+  if (!window.open(url, '_blank', 'noopener')) location.href = url;
+  if (usesSamples(text)) flashStatus('publishing carries the text, not the sound files', 5000);
+}
+
 // ============================================================================
 // PARSE/APPLY PIPELINE
 // ============================================================================
@@ -2391,6 +2403,7 @@ function wireTopBar() {
     loop: () => sequencer.open(),
     play: () => togglePlayMode(),
     share: () => copyShareLink(),
+    publish: () => publishToCommunity(),
     starters: () => openPalette('Open Starter'),
     commands: () => openPalette(),
     themes: () => openPalette('Theme:'),
@@ -2469,6 +2482,11 @@ function createAppEditor(initialDoc) {
       name: 'Copy Share Link',
       description: 'Copy a URL that opens this exact instrument',
       run: () => copyShareLink(),
+    },
+    {
+      name: 'Publish',
+      description: 'Publish this instrument to hotmix.studio/i, for anyone to play and copy',
+      run: () => publishToCommunity(),
     },
     {
       name: 'Controller',

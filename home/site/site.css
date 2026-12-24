@@ -158,3 +158,47 @@ a.play:focus-visible, .copy:focus-visible, .back:focus-visible { outline: 2px so
   .text { padding: 24px 0 64px; }
   .text pre { font-size: 12px; }
 }
+
+/* Instruments: the family tree, what changed, publishing, reports */
+[hidden] { display: none !important; }
+.under { border-bottom: 1px solid currentColor; }
+.under:hover, .under:focus-visible { color: var(--spot); }
+.foot > span:not(.mono) { flex: 1 1 24em; text-align: center; }
+.empty { margin: 0 0 96px; padding: 18px 0; color: var(--text-body); }
+.made, .family-wrap, .changes, .report, .publish, .none { display: grid; grid-template-columns: subgrid; padding: 28px 0 40px; }
+.made-title { margin: 0 0 12px; font-size: 13px; font-weight: 400; font-family: var(--font-mono); color: var(--spot); }
+.made > *, .changes > *, .report > *, .none > * { grid-column: 1 / -1; }
+.family-col { grid-column: span 6; }
+.family { margin: 0; padding: 0; list-style: none; }
+.family li { padding: 6px 0; border-top: 1px solid var(--ink); }
+.family li:last-child { border-bottom: 1px solid var(--ink); }
+.family a:hover, .family a:focus-visible { color: var(--spot); }
+.family .mono { font-size: 13px; color: var(--spot); margin-right: 8px; }
+.family [aria-current] { font-weight: 700; }
+.lineage li + li::before { content: '↳ '; color: var(--text-muted); }
+.change-list { margin: 0 0 16px; padding: 0; list-style: none; font-family: var(--font-mono); font-size: 14px; }
+.change-list li { padding: 4px 0; }
+.line-diff summary, .report summary { cursor: pointer; font-size: 14px; color: var(--text-body); }
+.line-diff summary:hover, .report summary:hover { color: var(--ink); }
+.line-diff pre { margin: 12px 0 0; overflow-x: auto; font: 400 13px/1.6 var(--font-mono); }
+.line-diff .same { color: var(--text-muted); }
+.line-diff .add { color: var(--ink); font-weight: 700; }
+.line-diff .del { color: var(--spot); text-decoration: line-through; }
+.publish-col { grid-column: span 6; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.publish-col p { margin: 0; }
+.form { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; max-width: 36em; }
+.form label { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 13px; color: var(--text-body); }
+.form input, .form textarea { font: 400 16px/1.4 var(--font-ui); color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding: 6px 0; width: 100%; }
+.form textarea { border: 1px solid var(--ink); padding: 8px; resize: vertical; }
+.form input:focus, .form textarea:focus { outline: none; border-color: var(--spot); }
+button.play { background: none; border: 0; border-bottom: 3px solid var(--spot); border-radius: 0; padding: 0; cursor: pointer; font-family: var(--font-ui); color: var(--ink); }
+.form-note { min-height: 1.6em; color: var(--text-body); }
+.reports { margin: 0 0 96px; padding: 0; list-style: none; }
+.report-row { padding: 16px 0; border-bottom: 1px solid var(--ink); display: flex; flex-direction: column; gap: 6px; }
+.report-row p { margin: 0; }
+.inline-form { display: flex; gap: 24px; }
+@media (max-width: 640px) { .foot > span:not(.mono) { text-align: left; } }
+@media (max-width: 1080px) {
+  .family-col, .publish-col { grid-column: 1 / -1; }
+  .family-col + .family-col, .publish-col + .publish-col { margin-top: 28px; }
+}

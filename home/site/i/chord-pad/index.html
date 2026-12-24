@@ -19,7 +19,7 @@
   <div class="page">
     <header class="running rule-heavy">
       <a class="strong" href="/">HOT MIX</a>
-      <span class="muted">Section 2, The community</span>
+      <span class="muted">Section 2, Instruments</span>
       <span class="mono">2.5</span>
     </header>
 
@@ -31,9 +31,15 @@
       </div>
       <div class="actions">
         <a class="play" href="https://play.hotmix.studio/#doc=z.dVLLctswDLzzKzCTSzKTZCjbst1DT73kHzI9QCQUMeHDJSm5-vuAtCON-7gRS3B3seAdvASrAcGPrqMIHzTDffN0fIA-RIbVEKJ-hDyQh5PFGWIIOUHwBQJLOV8epWdxBz9KcwIXJoLkuHGwM3SUz8SvCdUADHH_vSXUxr8xzQOg15AyM3vCCGr3LMSE0WBnCc4YXR7gOzQbKeF1K-Uj7KWUP4UISRlrMbPLLuhZADcXWTznIsz1FOzoCLYtn08Y82UWLjBnVB-wk5KLSGwmUVW4YU2DcY7iP4g15dETHFeNzf809rca7Z8aY7fwG08rYbsQdpiSEDacT3yAFPrMN32kXyN5NV8TqhopePSKzQgRaaLYwYDWVr-K4-XwihdnfpdIhMOU63RXxUO7ut7UzjTyWoyH5u-c2IGxZfNXP9T3pPKX3hSMqts9kedyXXaleTNFmBctRJ2NLQVN9V_xOahc0nhqhChfsWGoRgoO30Os2GbFjL9i2wXTgVH0-VDx3e37C9jeElzA_QLy3LsKHVZSw50mDaTrxXG5QK2_iU8">Play</a>
-        <button class="copy" type="button">Copy text</button>
-        <a class="back mono" href="/i/">All starters</a>
+        <a class="copy" href="https://play.hotmix.studio/#doc=z.dVLLctswDLzzKzCTSzITO_LbPeSUS_-h0wNEQhETklBJyq7_viDtSuM-bsQS3F0s-ABdZA89Z29_LlMejeUX-6J7jmYxoFEP8JWdAYQw-pYifNIFHleL4xN0HAWunc-QewowOLxAZM4JOBQIHOV8fZSWQvVWmhN4PhEkL429u0BL-UzymlD3IJD0PzpCY8O70DwBBgMpC3MgjKC3S6VOGC22juCM0eceXmG1bhr4tmmaZ9g3TfNdKU7aOodZXLZsLgqkucjiORdhqU_sRk-w2cl5wJivs0iBOaP-hG3TSBFJzCSqCnesqbfeU_wHsaE8BoLjrLH-n8b-XmP3p8bYTvw20Ey4mwhbTEkpx-dBDpC4y3LTRfoxUtCXW0JVI3HAoMWMUpFOFFvo0bnqV0u8El7xIv-gRKI8plynuykedrPrde1Mo6zFBlj9nZM4sK5s_uaHuo50_q13YqvrdgcKUs7LrjTvtgjLopWqs4klNlT_lZxZ55LGYqVU-YorgWqk4PGDY8XWM2bDDdtMmGFBMeRDxbf376_g7p7gCu4nUObeVugwk1rptKknUy-O0wUa80X9Ag">Copy to my instrument</a>
+        <button class="copy" type="button" data-copy-text>Copy text</button>
+        <a class="back mono" href="/i/">All instruments</a>
       </div>
+    </section>
+
+    <section class="made rule" data-children="chord-pad" hidden>
+      <h2 class="made-title">Made from it</h2>
+      <ol class="family"></ol>
     </section>
 
     <section class="text rule">
@@ -103,8 +109,9 @@ key 8
   chord add9
 </pre>
     </section>
+    <script src="/children.js" defer></script>
     <script>
-      document.querySelector('.copy').addEventListener('click', async (e) => {
+      document.querySelector('[data-copy-text]').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
@@ -113,7 +120,8 @@ key 8
 
     <footer class="running rule-heavy foot">
       <a class="mono" href="/i/">hotmix.studio/i</a>
-      <span class="mono">December 2026</span>
+      <span>Published instruments are shared under <a class="under" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy and change them; credit travels in the <span class="mono">#&nbsp;from</span> line.</span>
+      <a class="mono" href="/publish">publish</a>
     </footer>
   </div>
 </body>
