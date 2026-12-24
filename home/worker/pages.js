@@ -9,6 +9,55 @@ import { escapeHtml as e, head, running, foot, LICENCE } from './html.js';
 
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+/** The script that folds a foldableText pre: goes inside a page's <script> */
+export const FOLD_SCRIPT = `      // Folding: a line with data-fold hides that many lines under it
+      (() => {
+        const lines = [...document.querySelectorAll('#text .ln')];
+        const toggle = (ln) => {
+          const shut = ln.classList.toggle('folded');
+          ln.setAttribute('aria-expanded', String(!shut));
+          const start = lines.indexOf(ln), count = Number(ln.dataset.fold);
+          for (let i = start + 1; i <= start + count; i++) {
+            const k = (lines[i].dataset.hiddenBy || '').split(' ').filter(Boolean);
+            const next = shut ? [...k, String(start)] : k.filter((x) => x !== String(start));
+            lines[i].dataset.hiddenBy = next.join(' ');
+            lines[i].hidden = next.length > 0;
+          }
+        };
+        for (const ln of lines) if (ln.dataset.fold) {
+          ln.addEventListener('click', (ev) => { if (!getSelection().toString()) toggle(ln); });
+          ln.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(ln); } });
+        }
+      })();`;
+
+/**
+ * An instrument's text as foldable lines: each line its own span, and a
+ * line with indented lines under it carries data-fold (how many lines it
+ * hides). The markers and the count are drawn in CSS, so the pre's
+ * textContent stays exactly the text (Copy reads it).
+ */
+export function foldableText(text) {
+  const lines = String(text).split('\n');
+  const indent = (t) => t.match(/^ */)[0].length;
+  const blank = (t) => t.trim() === '';
+  return lines.map((line, n) => {
+    let last = -1;
+    if (!blank(line)) {
+      for (let i = n + 1; i < lines.length; i++) {
+        if (blank(lines[i])) continue;
+        if (indent(lines[i]) <= indent(line)) break;
+        last = i;
+      }
+    }
+    const nl = n < lines.length - 1 ? '\n' : '';
+    if (last < 0) return `<span class="ln"><span class="lt">${e(line)}</span>${nl}</span>`;
+    const count = last - n;
+    const label = `${count} line${count === 1 ? '' : 's'}`;
+    return `<span class="ln" data-fold="${count}" role="button" tabindex="0" aria-expanded="true">`
+      + `<span class="lt" data-hidden="${label}">${e(line)}</span>${nl}</span>`;
+  }).join('');
+}
+
 /** What a text's `device <name> = <match>` lines name */
 export const controllersOf = (text) => [...String(text).matchAll(/^device\s+[^\s=]+\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);
 
@@ -127,7 +176,7 @@ ${changes ? `
     </section>
 ` : ''}
     <section class="text rule">
-      <pre id="text">${e(v.text)}</pre>
+      <pre id="text" class="foldable">${foldableText(v.text)}</pre>
     </section>
 
     <section class="report rule">
@@ -147,6 +196,7 @@ ${changes ? `
         catch { ev.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { ev.target.textContent = 'Copy text'; }, 1600);
       });
+${FOLD_SCRIPT}
     </script>
 ` + foot;
 }

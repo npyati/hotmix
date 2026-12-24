@@ -43,51 +43,51 @@
     </section>
 
     <section class="text rule">
-      <pre id="text"># Every chord is strummed. Hold w for a minor chord.
-
-oscillator string
-  wave triangle
-  volume 55
-  attack 5
-  sustain 30
-  release 900
-
-master
-  volume 80
-  attack 5
-  decay 600
-  sustain 40
-  release 900
-  chord major
-  voicing spread
-  leading on
-  register c4
-
-play
-  mode strum
-  strum 45
-  direction up
-
-key w
-  chord minor
-
-key 1
-  chord major
-key 2
-  chord minor
-key 3
-  chord dominant7
-key 4
-  chord major7
-key 5
-  chord minor7
-key 6
-  chord sus4
-key 7
-  chord diminished
-key 8
-  chord add9
-</pre>
+      <pre id="text" class="foldable"><span class="ln"><span class="lt"># Every chord is strummed. Hold w for a minor chord.</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="5" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="5 lines">oscillator string</span>
+</span><span class="ln"><span class="lt">  wave triangle</span>
+</span><span class="ln"><span class="lt">  volume 55</span>
+</span><span class="ln"><span class="lt">  attack 5</span>
+</span><span class="ln"><span class="lt">  sustain 30</span>
+</span><span class="ln"><span class="lt">  release 900</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="9" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="9 lines">master</span>
+</span><span class="ln"><span class="lt">  volume 80</span>
+</span><span class="ln"><span class="lt">  attack 5</span>
+</span><span class="ln"><span class="lt">  decay 600</span>
+</span><span class="ln"><span class="lt">  sustain 40</span>
+</span><span class="ln"><span class="lt">  release 900</span>
+</span><span class="ln"><span class="lt">  chord major</span>
+</span><span class="ln"><span class="lt">  voicing spread</span>
+</span><span class="ln"><span class="lt">  leading on</span>
+</span><span class="ln"><span class="lt">  register c4</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">play</span>
+</span><span class="ln"><span class="lt">  mode strum</span>
+</span><span class="ln"><span class="lt">  strum 45</span>
+</span><span class="ln"><span class="lt">  direction up</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key w</span>
+</span><span class="ln"><span class="lt">  chord minor</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 1</span>
+</span><span class="ln"><span class="lt">  chord major</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 2</span>
+</span><span class="ln"><span class="lt">  chord minor</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 3</span>
+</span><span class="ln"><span class="lt">  chord dominant7</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 4</span>
+</span><span class="ln"><span class="lt">  chord major7</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 5</span>
+</span><span class="ln"><span class="lt">  chord minor7</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 6</span>
+</span><span class="ln"><span class="lt">  chord sus4</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 7</span>
+</span><span class="ln"><span class="lt">  chord diminished</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 8</span>
+</span><span class="ln"><span class="lt">  chord add9</span>
+</span><span class="ln"><span class="lt"></span></span></pre>
     </section>
     <script src="/children.js" defer></script>
     <script>
@@ -96,6 +96,25 @@ key 8
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
       });
+      // Folding: a line with data-fold hides that many lines under it
+      (() => {
+        const lines = [...document.querySelectorAll('#text .ln')];
+        const toggle = (ln) => {
+          const shut = ln.classList.toggle('folded');
+          ln.setAttribute('aria-expanded', String(!shut));
+          const start = lines.indexOf(ln), count = Number(ln.dataset.fold);
+          for (let i = start + 1; i <= start + count; i++) {
+            const k = (lines[i].dataset.hiddenBy || '').split(' ').filter(Boolean);
+            const next = shut ? [...k, String(start)] : k.filter((x) => x !== String(start));
+            lines[i].dataset.hiddenBy = next.join(' ');
+            lines[i].hidden = next.length > 0;
+          }
+        };
+        for (const ln of lines) if (ln.dataset.fold) {
+          ln.addEventListener('click', (ev) => { if (!getSelection().toString()) toggle(ln); });
+          ln.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(ln); } });
+        }
+      })();
     </script>
 
     <footer class="running rule-heavy foot">

@@ -10,6 +10,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { syntaxHighlighting, indentUnit, indentOnInput } from '@codemirror/language';
 import { hotmixLanguage, hotmixHighlightStyle } from './language.js';
 import { appearanceExtension } from './appearance.js';
+import { foldExtension } from './fold.js';
 
 // Marks transactions that originate from the instrument panel, so the sync
 // pipeline can skip panel regeneration (replaces the isUpdatingFromText flag)
@@ -82,6 +83,19 @@ const hotmixTheme = EditorView.theme({
     backgroundColor: 'transparent',
     border: 'none',
     color: 'var(--text-faint)',
+  },
+  // Folding: a narrow column of markers, and a flat count where lines hide
+  '.cm-foldGutter .cm-gutterElement': { padding: '0 0 0 6px', cursor: 'pointer' },
+  '.cm-fold-marker': { color: 'var(--text-faint)' },
+  '.cm-fold-marker:hover': { color: 'var(--text)' },
+  '.cm-foldPlaceholder': {
+    marginLeft: '1ch',
+    padding: '0 4px',
+    border: '1px solid var(--text-faint)',
+    borderRadius: '0',
+    backgroundColor: 'transparent',
+    color: 'var(--text-faint)',
+    cursor: 'pointer',
   },
 });
 
@@ -166,6 +180,7 @@ export function createEditor({ parent, doc, extraKeymap = [], extensions = [], o
       indentUnit.of('  '),
       indentOnInput(),
       loopLineExtension,
+      foldExtension,
       hotmixTheme,
       // Long lines (mostly comments) wrap instead of running off the pane
       EditorView.lineWrapping,

@@ -8,6 +8,7 @@
  * after each one, and this picks it up too.
  */
 import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view';
+import { foldedRanges } from '@codemirror/language';
 import { refreshSectionColors } from './section-colors.js';
 
 class AutoNameWidget extends WidgetType {
@@ -47,9 +48,19 @@ export function autoNamePlacements(result, doc) {
   return out;
 }
 
+/** Whether pos falls inside a folded range (its end included: a name there
+ * would otherwise show after the fold's placeholder) */
+export function insideFold(folded, pos) {
+  let inside = false;
+  folded.between(pos, pos, (from, to) => { if (from < pos && pos <= to) inside = true; });
+  return inside;
+}
+
 export function autoNameHints(getParseResult) {
   const build = (view) => {
+    const folded = foldedRanges(view.state);
     const marks = autoNamePlacements(getParseResult(), view.state.doc)
+      .filter(({ pos }) => !insideFold(folded, pos))
       .map(({ pos, name }) => Decoration.widget({ widget: new AutoNameWidget(name), side: 1 }).range(pos));
     return Decoration.set(marks, true);
   };
@@ -57,7 +68,8 @@ export function autoNameHints(getParseResult) {
   return ViewPlugin.fromClass(class {
     constructor(view) { this.decorations = build(view); }
     update(update) {
-      const refreshed = update.transactions.some(tr => tr.effects.some(e => e.is(refreshSectionColors)));
+      const refreshed = update.transactions.some(tr => tr.effects.some(e => e.is(refreshSectionColors)))
+        || foldedRanges(update.startState) !== foldedRanges(update.state);
       if (refreshed) this.decorations = build(update.view);
       else if (update.docChanged) this.decorations = this.decorations.map(update.changes);
     }

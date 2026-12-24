@@ -43,140 +43,140 @@
     </section>
 
     <section class="text rule">
-      <pre id="text"># Groovebox: drums made from oscillators and noise, no samples.
-# Press 1, 2 and 3 to bring in the kick, snare and hats (again to take
-# each out). 4 is the dry room, 5 the dub one; hold 6 for echo.
-
-variable tone = 6000 [1500, 12000]
-variable space = 10 [0, 60]
-
-instrument kick
-  attack 0
-  decay 260
-  sustain 0
-  release 60
-  oscillator
-    wave sine
-    volume 75
-    pitch 0
-      modulation thump
-  envelope thump
-    decay 50
-    sustain 0
-    depth 2400
-
-instrument snare
-  attack 0
-  decay 140
-  sustain 0
-  release 80
-  oscillator
-    wave noise
-    volume 45
-    highpass 1200
-  oscillator
-    wave triangle
-    volume 40
-    decay 60
-
-instrument hat
-  attack 0
-  decay 40
-  sustain 0
-  release 30
-  oscillator
-    wave noise
-    volume 30
-    highpass tone
-
-delay echo
-  time 3/16 bar
-  feedback 40
-  mix 30
-
-reverb room
-  decay 1200
-  mix space
-
-master
-  tempo 112
-  effect echo room
-
-pattern four
-  1 c2 accent
-  5 c2
-  9 c2 accent
-  11 c2 chance 30
-  13 c2
-
-pattern back
-  5 d3
-  13 d3 accent
-  16 d3 chance 40
-
-pattern tick
-  1 c5
-  3 c5 accent
-  5 c5
-  7 c5 accent
-  8 c5 chance 50
-  9 c5
-  11 c5 accent
-  13 c5
-  15 c5 accent
-  16 c5 chance 50
-
-loop groove
-  track kick
-    instrument kick
-    pattern four
-  track snare
-    instrument snare
-    pattern back
-  track hats
-    instrument hat
-    pattern tick
-
-scene dry
-  tone 6000
-  space 8
-
-scene dub
-  tone 3000
-  space 40
-
-key 1
-  latch
-  starts kick
-key 2
-  latch
-  starts snare
-key 3
-  latch
-  starts hats
-key 4
-  scene dry
-key 5
-  scene dub
-key 6
-  turns echo on
-
-pad 1
-  latch
-  starts kick
-pad 2
-  latch
-  starts snare
-pad 3
-  latch
-  starts hats
-pad 4
-  scene dry
-pad 5
-  scene dub
-pad 6
-  turns echo on
-</pre>
+      <pre id="text" class="foldable"><span class="ln"><span class="lt"># Groovebox: drums made from oscillators and noise, no samples.</span>
+</span><span class="ln"><span class="lt"># Press 1, 2 and 3 to bring in the kick, snare and hats (again to take</span>
+</span><span class="ln"><span class="lt"># each out). 4 is the dry room, 5 the dub one; hold 6 for echo.</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln"><span class="lt">variable tone = 6000 [1500, 12000]</span>
+</span><span class="ln"><span class="lt">variable space = 10 [0, 60]</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="13" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="13 lines">instrument kick</span>
+</span><span class="ln"><span class="lt">  attack 0</span>
+</span><span class="ln"><span class="lt">  decay 260</span>
+</span><span class="ln"><span class="lt">  sustain 0</span>
+</span><span class="ln"><span class="lt">  release 60</span>
+</span><span class="ln" data-fold="4" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="4 lines">  oscillator</span>
+</span><span class="ln"><span class="lt">    wave sine</span>
+</span><span class="ln"><span class="lt">    volume 75</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">    pitch 0</span>
+</span><span class="ln"><span class="lt">      modulation thump</span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">  envelope thump</span>
+</span><span class="ln"><span class="lt">    decay 50</span>
+</span><span class="ln"><span class="lt">    sustain 0</span>
+</span><span class="ln"><span class="lt">    depth 2400</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="12" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="12 lines">instrument snare</span>
+</span><span class="ln"><span class="lt">  attack 0</span>
+</span><span class="ln"><span class="lt">  decay 140</span>
+</span><span class="ln"><span class="lt">  sustain 0</span>
+</span><span class="ln"><span class="lt">  release 80</span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">  oscillator</span>
+</span><span class="ln"><span class="lt">    wave noise</span>
+</span><span class="ln"><span class="lt">    volume 45</span>
+</span><span class="ln"><span class="lt">    highpass 1200</span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">  oscillator</span>
+</span><span class="ln"><span class="lt">    wave triangle</span>
+</span><span class="ln"><span class="lt">    volume 40</span>
+</span><span class="ln"><span class="lt">    decay 60</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="8" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="8 lines">instrument hat</span>
+</span><span class="ln"><span class="lt">  attack 0</span>
+</span><span class="ln"><span class="lt">  decay 40</span>
+</span><span class="ln"><span class="lt">  sustain 0</span>
+</span><span class="ln"><span class="lt">  release 30</span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">  oscillator</span>
+</span><span class="ln"><span class="lt">    wave noise</span>
+</span><span class="ln"><span class="lt">    volume 30</span>
+</span><span class="ln"><span class="lt">    highpass tone</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">delay echo</span>
+</span><span class="ln"><span class="lt">  time 3/16 bar</span>
+</span><span class="ln"><span class="lt">  feedback 40</span>
+</span><span class="ln"><span class="lt">  mix 30</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">reverb room</span>
+</span><span class="ln"><span class="lt">  decay 1200</span>
+</span><span class="ln"><span class="lt">  mix space</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">master</span>
+</span><span class="ln"><span class="lt">  tempo 112</span>
+</span><span class="ln"><span class="lt">  effect echo room</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="5" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="5 lines">pattern four</span>
+</span><span class="ln"><span class="lt">  1 c2 accent</span>
+</span><span class="ln"><span class="lt">  5 c2</span>
+</span><span class="ln"><span class="lt">  9 c2 accent</span>
+</span><span class="ln"><span class="lt">  11 c2 chance 30</span>
+</span><span class="ln"><span class="lt">  13 c2</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="3" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="3 lines">pattern back</span>
+</span><span class="ln"><span class="lt">  5 d3</span>
+</span><span class="ln"><span class="lt">  13 d3 accent</span>
+</span><span class="ln"><span class="lt">  16 d3 chance 40</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="10" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="10 lines">pattern tick</span>
+</span><span class="ln"><span class="lt">  1 c5</span>
+</span><span class="ln"><span class="lt">  3 c5 accent</span>
+</span><span class="ln"><span class="lt">  5 c5</span>
+</span><span class="ln"><span class="lt">  7 c5 accent</span>
+</span><span class="ln"><span class="lt">  8 c5 chance 50</span>
+</span><span class="ln"><span class="lt">  9 c5</span>
+</span><span class="ln"><span class="lt">  11 c5 accent</span>
+</span><span class="ln"><span class="lt">  13 c5</span>
+</span><span class="ln"><span class="lt">  15 c5 accent</span>
+</span><span class="ln"><span class="lt">  16 c5 chance 50</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="9" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="9 lines">loop groove</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">  track kick</span>
+</span><span class="ln"><span class="lt">    instrument kick</span>
+</span><span class="ln"><span class="lt">    pattern four</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">  track snare</span>
+</span><span class="ln"><span class="lt">    instrument snare</span>
+</span><span class="ln"><span class="lt">    pattern back</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">  track hats</span>
+</span><span class="ln"><span class="lt">    instrument hat</span>
+</span><span class="ln"><span class="lt">    pattern tick</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">scene dry</span>
+</span><span class="ln"><span class="lt">  tone 6000</span>
+</span><span class="ln"><span class="lt">  space 8</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">scene dub</span>
+</span><span class="ln"><span class="lt">  tone 3000</span>
+</span><span class="ln"><span class="lt">  space 40</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 1</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts kick</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 2</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts snare</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">key 3</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts hats</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 4</span>
+</span><span class="ln"><span class="lt">  scene dry</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 5</span>
+</span><span class="ln"><span class="lt">  scene dub</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">key 6</span>
+</span><span class="ln"><span class="lt">  turns echo on</span>
+</span><span class="ln"><span class="lt"></span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 1</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts kick</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 2</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts snare</span>
+</span><span class="ln" data-fold="2" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="2 lines">pad 3</span>
+</span><span class="ln"><span class="lt">  latch</span>
+</span><span class="ln"><span class="lt">  starts hats</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 4</span>
+</span><span class="ln"><span class="lt">  scene dry</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 5</span>
+</span><span class="ln"><span class="lt">  scene dub</span>
+</span><span class="ln" data-fold="1" role="button" tabindex="0" aria-expanded="true"><span class="lt" data-hidden="1 line">pad 6</span>
+</span><span class="ln"><span class="lt">  turns echo on</span>
+</span><span class="ln"><span class="lt"></span></span></pre>
     </section>
     <script src="/children.js" defer></script>
     <script>
@@ -185,6 +185,25 @@ pad 6
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
       });
+      // Folding: a line with data-fold hides that many lines under it
+      (() => {
+        const lines = [...document.querySelectorAll('#text .ln')];
+        const toggle = (ln) => {
+          const shut = ln.classList.toggle('folded');
+          ln.setAttribute('aria-expanded', String(!shut));
+          const start = lines.indexOf(ln), count = Number(ln.dataset.fold);
+          for (let i = start + 1; i <= start + count; i++) {
+            const k = (lines[i].dataset.hiddenBy || '').split(' ').filter(Boolean);
+            const next = shut ? [...k, String(start)] : k.filter((x) => x !== String(start));
+            lines[i].dataset.hiddenBy = next.join(' ');
+            lines[i].hidden = next.length > 0;
+          }
+        };
+        for (const ln of lines) if (ln.dataset.fold) {
+          ln.addEventListener('click', (ev) => { if (!getSelection().toString()) toggle(ln); });
+          ln.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(ln); } });
+        }
+      })();
     </script>
 
     <footer class="running rule-heavy foot">

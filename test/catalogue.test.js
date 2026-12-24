@@ -81,7 +81,9 @@ describe('catalogue', () => {
       const url = unescape(href);
       expect(url.startsWith('https://play.hotmix.studio/#doc=')).toBe(true);
       expect(await decodeShare(sharePayload(new URL(url).hash))).toBe(s.doc);
-      expect(unescape(/<pre id="text">([\s\S]*?)<\/pre>/.exec(page)[1])).toBe(s.doc);
+      // The text is split into foldable line spans; without the tags it is exact
+      const pre = /<pre id="text"[^>]*>([\s\S]*?)<\/pre>/.exec(page)[1];
+      expect(unescape(pre.replace(/<[^>]*>/g, ''))).toBe(s.doc);
     }
   });
 
