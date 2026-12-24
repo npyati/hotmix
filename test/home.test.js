@@ -23,6 +23,14 @@ describe('homepage', () => {
     expect(html).toContain('A synth you write.');
   });
 
+  it('makes the brightness line a working slider', () => {
+    expect(html).toMatch(/<span class="part slide" role="slider" tabindex="0"[^>]*aria-valuemin="300" aria-valuemax="9000" aria-valuenow="3200"/);
+    expect(html).toContain('<script src="/line.js" defer></script>');
+    const js = readFileSync(resolve(site, 'line.js'), 'utf8');
+    expect(js).toContain('pointerdown');
+    expect(js).toContain('ArrowRight');
+  });
+
   it('names only files that exist', () => {
     const local = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g), ...css.matchAll(/url\('(\/[^']+)'\)/g)]
       .map((m) => m[1]);

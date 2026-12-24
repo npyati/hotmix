@@ -15,6 +15,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
   <link rel="stylesheet" href="/site.css">
+  <script src="/line.js" defer></script>
 </head>
 <body>
   <div class="page">
@@ -57,8 +58,8 @@
 
     <section class="figure rule">
       <figure>
-        <div class="line" aria-label="variable brightness = 3200 [300, 9000]">
-          <span class="part">variable brightness</span><span class="eq">=</span><span class="part spot">3200</span><span class="part">[300, 9000]</span>
+        <div class="line">
+          <span class="part">variable brightness</span><span class="eq">=</span><span class="part slide" role="slider" tabindex="0" aria-label="brightness" aria-valuemin="300" aria-valuemax="9000" aria-valuenow="3200" data-min="300" data-max="9000"><span class="val">3200</span> [300, 9000]</span>
         </div>
       </figure>
     </section>
