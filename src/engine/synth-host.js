@@ -30,32 +30,6 @@ function samePatch(a, b) {
   return true;
 }
 
-/**
- * The page's own synth: a 'clarity-synth' worklet node into `destination`.
- * A transport has post(commands), onmessage (set by the host, given what
- * the synth sends back: { ended } or { refused }), dispose(), and may have
- * frameOf(when) when the synth's clock isn't the context's.
- */
-export function workletTransport(ctx, destination) {
-  const node = new AudioWorkletNode(ctx, 'clarity-synth', {
-    numberOfInputs: 0,
-    numberOfOutputs: 1,
-    outputChannelCount: [2],
-  });
-  node.connect(destination);
-  const transport = {
-    kind: 'worklet',
-    node,
-    onmessage: null,
-    post(commands) { node.port.postMessage(commands); },
-    dispose() {
-      try { node.disconnect(); } catch (e) { /* already */ }
-    },
-  };
-  node.port.onmessage = (e) => transport.onmessage?.(e.data);
-  return transport;
-}
-
 export class SynthHost {
   constructor(ctx, destination, transport = null) {
     this.ctx = ctx;
