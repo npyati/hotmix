@@ -21,9 +21,14 @@
  * the pedal input, the main encoder and the buttons.
  *
  * The manual doesn't give the keys' note numbers; they are drawn at the
- * centre octave, C2 to C6 (36-84).
+ * centre octave, C2 to C6 (36-84). A photo can't show note numbers, so
+ * this stays a convention.
  *
- * Size: 790 × 240 mm (maker's spec, 49-key model). Parts are placed by eye.
+ * Size: 790 × 240 mm (maker's spec, 49-key model). Layout measured from
+ * Sweetwater's top-down product photo (item KeyLabEss3-49, read
+ * 2026-12-24), scaled to the maker's width: the two wheels sit at the front
+ * left beside the keys, not above them; the 2 × 4 pads are top left, the
+ * screen and encoder in the middle, knobs and faders top right.
  */
 // Top row first, as printed
 const ROWS = [[1, 2, 3, 4], [5, 6, 7, 8]];
@@ -39,10 +44,10 @@ const pads = Object.entries(NOTES).flatMap(([bank, notes]) => ROWS.flatMap((row,
   note: notes[n - 1],
   channel: 10,
   bank,
-  x: 74 + c * 34,
-  y: 14 + r * 34,
-  w: 30,
-  h: 30,
+  x: 102 + c * 33,
+  y: 18 + r * 33,
+  w: 28,
+  h: 28,
 }))));
 
 export default {
@@ -57,9 +62,9 @@ export default {
     { id: 'b', label: 'bank B: notes 44–51' },
   ],
   controls: [
-    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 16, y: 20, w: 16, h: 60 },
-    { id: 'mod', kind: 'strip', label: 'mod', cc: 1, x: 42, y: 20, w: 16, h: 60 },
+    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 18, y: 143, w: 17, h: 58 },
+    { id: 'mod', kind: 'strip', label: 'mod', cc: 1, x: 45, y: 143, w: 17, h: 58 },
     ...pads,
-    { id: 'keys', kind: 'keys', from: 36, to: 84, x: 16, y: 100, w: 758, h: 132 },
+    { id: 'keys', kind: 'keys', from: 36, to: 84, x: 83, y: 101, w: 688, h: 136 },
   ],
 };

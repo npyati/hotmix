@@ -28,7 +28,11 @@
  * octave off, use the OCTAVE buttons (pressing both resets the octave).
  *
  * Size: 475 × 167 mm (maker's spec: "475 x 167 x 50 mm"). Parts are placed
- * by eye from the manual's top view.
+ * by eye from the manual's top view, and checked against Sweetwater's
+ * top-down product photo (item KompKM-32, read 2026-12-24): the two touch
+ * strips sit at the front left beside the keys, the eight knobs and the
+ * 4-D encoder above the keys. A photo can't show note numbers, so the key
+ * range stays a convention.
  */
 export default {
   id: 'native-instruments-komplete-kontrol-m32',
@@ -39,7 +43,7 @@ export default {
   height: 167,
   controls: [
     { id: 'sustain', kind: 'pedal', label: 'pedal', cc: 64, x: 10, y: 4, w: 40, h: 8 },
-    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 10, y: 102, w: 16, h: 57 },
-    { id: 'keys', kind: 'keys', from: 48, to: 79, x: 63, y: 76, w: 400, h: 89 },
+    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 9, y: 102, w: 17, h: 60 },
+    { id: 'keys', kind: 'keys', from: 48, to: 79, x: 64, y: 78, w: 397, h: 88 },
   ],
 };

@@ -25,8 +25,11 @@
  * plays; and the modulation strip, whose CC isn't stated. Move one with the
  * drawing open and HOT MIX learns what it sends.
  *
- * Size: 330 × 172 mm (maker's spec). Parts are placed by eye from the
- * guide's hardware overview.
+ * Size: 330 × 172 mm (maker's spec). Layout checked against Novation's
+ * overhead product photo (novationmusic.com, "LKMini-Overhead", read
+ * 2026-12-24): the pitch and modulation strips sit side by side top left;
+ * the keys start about 11 mm in from the left edge. A photo can't show note
+ * numbers, so the key range stays as above.
  */
 export default {
   id: 'novation-launchkey-mini-mk3',
@@ -36,9 +39,9 @@ export default {
   width: 330,
   height: 172,
   controls: [
-    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 13, y: 8, w: 16, h: 64 },
+    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 13, y: 11, w: 13, h: 65 },
     { id: 'sustain', kind: 'pedal', label: 'sustain', cc: 64, x: 262, y: 6, w: 40, h: 12 },
     // 25 keys, C2 to C4 at the centre octave
-    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 15, y: 92, w: 300, h: 76 },
+    { id: 'keys', kind: 'keys', from: 48, to: 72, x: 11, y: 94, w: 311, h: 76 },
   ],
 };

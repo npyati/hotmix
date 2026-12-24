@@ -17,9 +17,13 @@
  * Move one and HOT MIX learns its cc.
  *
  * The manual doesn't give the keys' note numbers; they are drawn at the
- * centre octave, C3 to C6 (48-84).
+ * centre octave, C3 to C6 (48-84). A photo can't show note numbers, so
+ * this stays a convention.
  *
- * Size: 458 × 181 mm (maker's spec). Parts are placed by eye.
+ * Size: 458 × 181 mm (maker's spec). Layout measured from the product photo
+ * on https://www.m-vave.com/product?id=smk-37-pro (read 2026-12-24),
+ * scaled to the maker's width: the pitch and mod wheels sit top left, above
+ * the keys, beside the screen; the 37 keys run the full width.
  */
 export default {
   id: 'm-vave-smk-37-pro',
@@ -29,7 +33,7 @@ export default {
   width: 458,
   height: 181,
   controls: [
-    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 12, y: 100, w: 16, h: 64 },
-    { id: 'keys', kind: 'keys', from: 48, to: 84, x: 60, y: 92, w: 388, h: 82 },
+    { id: 'pitch', kind: 'strip', label: 'pitch', bend: true, x: 9, y: 25, w: 18, h: 46 },
+    { id: 'keys', kind: 'keys', from: 48, to: 84, x: 5, y: 92, w: 447, h: 86 },
   ],
 };
