@@ -17,6 +17,7 @@ import { verifyRegistration, verifyAssertion, randomBase64Url } from './webauthn
 import { listPage, instrumentPage, publishPage, reportsPage, messagePage, descendantCounts } from './pages.js';
 import { STARTERS } from './starters.js';
 import { encodeShare } from './share.js';
+import { readName, writeName } from './doc-name.js';
 
 const SESSION_COOKIE = 'hm_session';
 const SESSION_DAYS = 90;
@@ -301,12 +302,16 @@ async function showInstrument(request, env, id, reported) {
 
 async function publish(request, env, account) {
   const body = await readJson(request);
-  const text = normalizeText(body.text);
+  let text = normalizeText(body.text);
   if (!text.trim()) return fail('There is no text to publish.');
   if (text.length > MAX_TEXT) return fail('That is too long to publish.');
-  const name = String(body.name || '').trim();
-  const nameIssue = nameProblem(name);
+  // The name is the text's name line (src/doc-name.js); a name given for
+  // text without one is written in as one, so the published text says it
+  const given = readName(text) ?? String(body.name || '').trim();
+  const nameIssue = nameProblem(given);
   if (nameIssue) return fail(nameIssue);
+  if (!readName(text)) text = normalizeText(writeName(text, given));
+  const name = readName(text);
   const description = String(body.description || '').trim().slice(0, MAX_DESCRIPTION);
   if (blocked(description)) return fail('Say what it is another way.');
   const id = await versionId(text);

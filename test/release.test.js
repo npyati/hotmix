@@ -98,7 +98,7 @@ describe('where a release runs', () => {
     const library = createLibrary(storage, { release: 4 });
     library.save('bells', 'oscillator tone');
     expect(library.releaseOf('bells')).toBe(4);
-    expect(library.get('bells')).toBe('oscillator tone');
+    expect(library.get('bells')).toBe('name bells\noscillator tone');
     expect(createLibrary(storage).releaseOf('nothing')).toBe(null);
     library.remove('bells');
     expect(library.releaseOf('bells')).toBe(null);

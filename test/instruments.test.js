@@ -12,18 +12,36 @@ function memoryStorage() {
 }
 
 describe('Instrument library', () => {
-  it('saves, lists, switches and deletes', () => {
+  it('saves, lists and deletes, each saved with its name line', () => {
     const lib = createLibrary(memoryStorage());
     expect(lib.names()).toEqual([]);
     lib.save('pad', 'master\n  volume 70');
-    lib.save('arp', 'play\n  mode arp');
-    lib.setCurrent('pad');
+    lib.save('arp', 'name arp\nplay\n  mode arp');
     expect(lib.names()).toEqual(['arp', 'pad']);
-    expect(lib.get('arp')).toBe('play\n  mode arp');
-    expect(lib.current()).toBe('pad');
+    expect(lib.get('pad')).toBe('name pad\nmaster\n  volume 70');
+    expect(lib.get('arp')).toBe('name arp\nplay\n  mode arp');
     lib.remove('pad');
     expect(lib.names()).toEqual(['arp']);
-    expect(lib.current()).toBe(null);
+  });
+
+  it('keeps nothing outside the text: the open instrument is not remembered', () => {
+    const storage = memoryStorage();
+    storage.setItem('hotmix.currentInstrument', 'pad');
+    const lib = createLibrary(storage);
+    expect(lib.takeOldCurrent()).toBe('pad');
+    expect(storage.getItem('hotmix.currentInstrument')).toBe(null);
+    expect(lib.takeOldCurrent()).toBe(null);
+    expect('current' in lib || 'setCurrent' in lib).toBe(false);
+  });
+
+  it('writes names into instruments saved before they lived in the text', () => {
+    const storage = memoryStorage();
+    storage.setItem('hotmix.instruments', JSON.stringify({ pad: 'master\n  volume 70', arp: 'name arp\nplay' }));
+    const lib = createLibrary(storage);
+    expect(lib.writeNamesIntoText()).toBe(1);
+    expect(lib.get('pad')).toBe('name pad\nmaster\n  volume 70');
+    expect(lib.get('arp')).toBe('name arp\nplay');
+    expect(lib.writeNamesIntoText()).toBe(0);
   });
 
   it('survives corrupt storage', () => {
@@ -36,7 +54,7 @@ describe('Instrument library', () => {
     const lib = createLibrary(memoryStorage());
     expect(lib.get('constructor')).toBe(null);
     expect(lib.save('__proto__', 'master')).toBe(true);
-    expect(lib.get('__proto__')).toBe('master');
+    expect(lib.get('__proto__')).toBe('name __proto__\nmaster');
     expect(lib.names()).toEqual(['__proto__']);
   });
 });
@@ -54,8 +72,15 @@ describe('Keeping unnamed work', () => {
     const lib = createLibrary(memoryStorage());
     const kept = lib.keepUnnamed('oscillator mine', { date: dec17 });
     expect(kept).toEqual({ name: 'untitled, Dec 17', created: true });
-    expect(lib.get('untitled, Dec 17')).toBe('oscillator mine');
-    expect(lib.current()).toBe(null);
+    expect(lib.get('untitled, Dec 17')).toBe('name untitled, Dec 17\noscillator mine');
+  });
+
+  it('keeps named work under its own name when that is free', () => {
+    const lib = createLibrary(memoryStorage());
+    expect(lib.keepUnnamed('name bells\noscillator mine', { date: dec17 })).toEqual({ name: 'bells', created: true });
+    lib.save('pad', 'master');
+    expect(lib.keepUnnamed('name pad\noscillator other', { date: dec17 })).toEqual({ name: 'untitled, Dec 17', created: true });
+    expect(lib.get('untitled, Dec 17')).toBe('name untitled, Dec 17\noscillator other');
   });
 
   it('skips blank text and text that can be opened again', () => {

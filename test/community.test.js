@@ -393,3 +393,34 @@ describe('adding a passkey', () => {
     expect(publishPage({ handle: 'nick' })).toContain('id="add-passkey"');
   });
 });
+
+describe('publishing takes the name from the text', () => {
+  const env = { DB: fakeD1(), RP_ID: site.rpId, ORIGIN: site.origin, ASSETS: { fetch: () => new Response('asset') } };
+  const call = async (path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', origin: site.origin };
+    if (cookie) headers.cookie = cookie;
+    const res = await worker.fetch(new Request(`https://hotmix.studio${path}`, { method: 'POST', headers, body: JSON.stringify(body || {}) }), env);
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const signUp = async (handle) => {
+    const device = await authenticator('ES256');
+    const { data } = await call('/api/register/options', { handle });
+    const response = await device.create({ challenge: data.options.challenge });
+    return (await call('/api/register/verify', { challengeId: data.challengeId, credential: { id: device.credentialId, response } })).cookie;
+  };
+  const stored = (id) => env.DB.prepare('SELECT name, text FROM versions WHERE id = ?').bind(id).first();
+
+  it('uses the name line over a name typed in the form', async () => {
+    const cookie = await signUp('lena');
+    const text = 'name glass bells\noscillator a\n  wave sine';
+    const { status, data } = await call('/api/publish', { text, name: 'something else' }, cookie);
+    expect(status).toBe(200);
+    expect(await stored(data.id)).toEqual({ name: 'glass bells', text });
+  });
+
+  it('writes a typed name into text that has no name line', async () => {
+    const cookie = await signUp('omar');
+    const { data } = await call('/api/publish', { text: 'oscillator a\n  wave saw', name: 'saw pad' }, cookie);
+    expect(await stored(data.id)).toEqual({ name: 'saw pad', text: 'name saw pad\noscillator a\n  wave saw' });
+  });
+});

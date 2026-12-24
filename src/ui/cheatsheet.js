@@ -8,6 +8,7 @@ import { closeHelp } from './help.js';
 import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, BUILT_IN_SOURCES, EXTERNAL_SOURCES, modulationHelp, textRange } from '../dsl/schemas.js';
 
 const GENERAL = [
+  ['name my bells', 'the instrument\'s name, at the top: save, files, share links and the community all take it from this line'],
   ['variable name = 50', 'reusable value'],
   ['variable cutoff = 2000 [200, 8000]', 'variable with a range (slider + CC target)'],
   ['variable pattern = up [up, updown, down]', 'a variable of choices: words, or three or more numbers as presets (a dropdown; a knob steps through them)'],
@@ -94,8 +95,8 @@ export const KEYS = [
   ['Cmd/Ctrl + ↑ / ↓', 'nudge the number under the cursor (add Shift for ×10)'],
   ['Cmd/Ctrl + K', 'focus the playing keyboard'],
   ['Space', 'play or stop the loop or song, with the keyboard focused'],
-  ['Cmd/Ctrl + S', 'save to a .mix file'],
-  ['Cmd/Ctrl + O', 'open a .mix file'],
+  ['Cmd/Ctrl + S', 'save to a .hot file'],
+  ['Cmd/Ctrl + O', 'open a .hot file'],
   ['Cmd/Ctrl + \\', 'spread: the whole document in columns by type (Esc closes)'],
   ['Cmd/Ctrl + /', 'comment a line in or out'],
   ['Cmd/Ctrl-click, F12', "go to a variable's definition"],

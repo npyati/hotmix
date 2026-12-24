@@ -73,6 +73,7 @@ export const PRESETS = [
     name: 'Dusk',
     description: 'Play a two-bar loop. Hold G as the harmony changes.',
     doc: lines(
+      'name Dusk',
       'loop dusk',
       '  step 1/8',
       DUSK_PHRASE.map(line => '  ' + line),
@@ -107,6 +108,7 @@ export const PRESETS = [
     name: 'First Light · Full Song',
     description: '48 bars. Follow the verse, chorus and bridge, with a new lead for the final chorus.',
     doc: lines(
+      'name First Light · Full Song',
       FIRST_LIGHT,
       '',
       'master',
@@ -131,6 +133,7 @@ export const PRESETS = [
     name: 'First Light',
     description: 'A 16-bar song from One Light On. Follow a single G through nine changes of texture.',
     doc: lines(
+      'name First Light',
       'song',
       '  2 bars keys horizon',
       '  2 bars keys horizon bass',
@@ -236,6 +239,7 @@ export const PRESETS = [
     name: 'MIDI Controller',
     description: 'For a keyboard with pads, knobs and strips (e.g. Arturia MiniLab)',
     doc: lines(
+      'name MIDI Controller',
       '# Hold a pad for a chord (top row) or a way of playing it (bottom row),',
       '# then play roots on the keys. The pitch strip bends, the mod strip adds',
       '# vibrato, and a sustain pedal holds notes.',
@@ -331,6 +335,7 @@ export const PRESETS = [
     name: 'Chord Pad',
     description: 'Hold 1-8 for a chord, play a root on the letters; smooth voice leading',
     doc: lines(
+      'name Chord Pad',
       '# Hold a number key (1-8) for a chord, then play roots on the letter keys.',
       '# Chords move smoothly between each other (leading on) and stay near c4.',
       '',
@@ -386,6 +391,7 @@ export const PRESETS = [
     name: 'Strummed Keys',
     description: 'Chords strummed low to high, like a guitar or harp',
     doc: lines(
+      'name Strummed Keys',
       '# Every chord is strummed. Hold w for a minor chord.',
       '',
       'oscillator string',
@@ -421,6 +427,7 @@ export const PRESETS = [
     name: 'Arp Pluck',
     description: 'Held chords become a running arpeggio, synced to tempo',
     doc: lines(
+      'name Arp Pluck',
       '# Hold a chord: it plays as a 1/16 arpeggio over two octaves.',
       '',
       'variable speed = 112 [60, 180]',
@@ -463,6 +470,7 @@ export const PRESETS = [
     name: 'Bass and Chords',
     description: 'A held chord plus a bass line bouncing between root and fifth',
     doc: lines(
+      'name Bass and Chords',
       '# Chord on top, a root-fifth bass line underneath in quarter notes.',
       '',
       'oscillator keys',
@@ -503,6 +511,7 @@ export const PRESETS = [
     name: 'Plain Lead',
     description: 'One voice, no chords: a vibrato lead for melodies',
     doc: lines(
+      'name Plain Lead',
       '# A single expressive voice. Hold f to bend up a whole tone.',
       '',
       'variable vibrato_depth = 25 [0, 80]',
@@ -544,6 +553,7 @@ export const PRESETS = [
     name: 'Drift',
     description: 'Slow, detuned and filtered: an evolving texture',
     doc: lines(
+      'name Drift',
       '# Long swells. The filter breathes on its own; hold chords and wait.',
       '',
       'oscillator left',
@@ -595,6 +605,7 @@ export const PRESETS = [
     name: 'Full tour',
     description: 'The long form: a lead and a bass, vibrato, a filter, reverb and eight chord keys',
     doc: lines(
+      'name Full tour',
       '# Play notes on the letter keys. Hold a number key (1-8) for a chord.',
       '',
       'variable vibrato_depth = 20 [0, 60]',
@@ -657,6 +668,7 @@ export const PRESETS = [
     name: "Acid box",
     description: "A 303-style bass box: two patterns with accents and slides, a squelching filter, scenes on 3 and 4",
     doc: lines(
+      'name Acid box',
       '# Acid box: a 303-style bass. Press 1 to start the line and 2 to add the',
       '# high answer (press again to stop each). 3 opens the filter, 4 shuts it.',
       '# Play over it on the letter keys, or turn knobs 1 and 2 on a controller.',
@@ -774,6 +786,7 @@ export const PRESETS = [
     name: "Groovebox",
     description: "Drums from oscillators and noise: start the kick, snare and hats on 1-3, scenes on 4 and 5",
     doc: lines(
+      'name Groovebox',
       '# Groovebox: drums made from oscillators and noise, no samples.',
       '# Press 1, 2 and 3 to bring in the kick, snare and hats (again to take',
       '# each out). 4 is the dry room, 5 the dub one; hold 6 for echo.',
@@ -913,6 +926,7 @@ export const PRESETS = [
     name: "Chord box",
     description: "Chords on 1-4, a latched 7th and 9th, an open voicing, strum or arpeggio, knobs for brightness and space",
     doc: lines(
+      'name Chord box',
       '# Chord box: hold 1-4 for a chord and play roots on the letter keys.',
       '# 5 and 6 latch a 7th and a 9th onto it, hold 7 to open the voicing,',
       '# 8 switches the strum to an arpeggio. Knobs 74 and 71: brightness, space.',
@@ -1008,6 +1022,7 @@ export const PRESETS = [
     name: "Drone box",
     description: "Slow FM and pink noise that keep moving: drones on 1 and 2, freeze the reverb on 3, feedback on 4",
     doc: lines(
+      'name Drone box',
       '# Drone box: slow FM and breath that never sits still. Press 1 for the',
       '# low drone and 2 for the high one (again to stop each); hold 3 to freeze',
       '# the reverb, 4 to push the feedback. Play over it on the letter keys.',

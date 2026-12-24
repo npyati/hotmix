@@ -29,7 +29,8 @@ describe('Loop score', () => {
   });
 
   it('parses two bars of Dusk with one held root across the last chord change', () => {
-    const result = parser.parse(PRESETS.find(p => p.name === 'Dusk').doc);
+    // Line numbers count from the loop, so read it without the name line above
+    const result = parser.parse(PRESETS.find(p => p.name === 'Dusk').doc.replace(/^name .*\n/, ''));
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([]);
     expect(result.loop).toEqual({

@@ -277,6 +277,7 @@ export function publishPage({ handle }) {
       <form class="publish-col form" id="details" hidden>
         <h2 class="made-title">The instrument</h2>
         <label>Name <input name="name" maxlength="60" required></label>
+        <p class="muted" id="name-note" hidden>From the text's <span class="mono">name</span> line.</p>
         <label>What it is, in a line <input name="description" maxlength="280"></label>
         <p class="muted">Publishing shares the text under <a class="under" href="${LICENCE}">CC BY 4.0</a>: anyone may play, copy and change it, and credit comes back to you through its <span class="mono"># from</span> line.</p>
         <button class="play" type="submit">Publish</button>
