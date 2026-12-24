@@ -6,7 +6,11 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { PRESETS } from '../src/presets.js';
 import { decodeShare, sharePayload } from '../src/share.js';
-import { buildCatalogue, starters, slugify, describe as describeStarter, controllers, CATALOGUE_DIR } from '../home/build-catalogue.mjs';
+import { buildCatalogue, buildWorkerFiles, starters, slugify, describe as describeStarter, controllers, CATALOGUE_DIR, WORKER_DIR } from '../home/build-catalogue.mjs';
+import { withFrom } from '../home/worker/ids.js';
+
+// Addresses the community Worker answers (home/worker/index.js), not files
+const WORKER_ROUTES = new Set(['/publish']);
 
 const site = resolve(import.meta.dirname, '..', 'home', 'site');
 const read = (path) => readFileSync(resolve(CATALOGUE_DIR, path), 'utf8');
@@ -62,6 +66,7 @@ describe('catalogue', () => {
     }
     expect(links.has('/i/')).toBe(true);
     for (const link of links) {
+      if (WORKER_ROUTES.has(link)) continue;
       const path = resolve(site, '.' + link);
       const file = link.endsWith('/') ? join(path, 'index.html') : path;
       expect(existsSync(file), link).toBe(true);
@@ -77,6 +82,19 @@ describe('catalogue', () => {
       expect(url.startsWith('https://play.hotmix.studio/#doc=')).toBe(true);
       expect(await decodeShare(sharePayload(new URL(url).hash))).toBe(s.doc);
       expect(unescape(/<pre id="text">([\s\S]*?)<\/pre>/.exec(page)[1])).toBe(s.doc);
+    }
+  });
+
+  it('copies a starter with a # from line naming it', async () => {
+    for (const s of await starters()) {
+      const href = /<a class="copy" href="([^"]+)"/.exec(read(`${s.slug}/index.html`))[1];
+      expect(await decodeShare(sharePayload(new URL(unescape(href)).hash))).toBe(withFrom(s.doc, s.slug));
+    }
+  });
+
+  it("keeps the Worker's copies of the starters and share.js up to date", async () => {
+    for (const [name, content] of await buildWorkerFiles()) {
+      expect(readFileSync(resolve(WORKER_DIR, name), 'utf8'), name).toBe(content);
     }
   });
 

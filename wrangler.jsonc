@@ -1,6 +1,7 @@
 // The synth on Cloudflare: the built site (dist/) served as the "hotmix"
-// Worker's static assets at play.hotmix.studio. The sharing and remixing
-// platform owns hotmix.studio and lives outside this repo. Each deploy
+// Worker's static assets at play.hotmix.studio. The homepage and the
+// community (Instruments) own hotmix.studio: the "hotmix-home" Worker in
+// home/, also in this repo. Each deploy
 // replaces this Worker's settings with this file, so set nothing on it in
 // the dashboard.
 {

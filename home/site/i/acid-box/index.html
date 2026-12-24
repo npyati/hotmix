@@ -19,7 +19,7 @@
   <div class="page">
     <header class="running rule-heavy">
       <a class="strong" href="/">HOT MIX</a>
-      <span class="muted">Section 2, The community</span>
+      <span class="muted">Section 2, Instruments</span>
       <span class="mono">2.12</span>
     </header>
 
@@ -31,9 +31,15 @@
       </div>
       <div class="actions">
         <a class="play" href="https://play.hotmix.studio/#doc=z.fVTBjtsgEL3zFSPl0krbFIyd7FbqoX-w99UeCCYxWgIu4GTz952BxHG32h4sw8ybmccbhhX80raHXXj_AQokl99SvjgDO5XSGp6jSQkE5AApq5ghDwac9QaU76Ehu-p7srIVDPYwoD2dTYQvY4lUB2V9jQ4jGKWHr2uQEEbjU8m1ty6b-AAtpGHKCWxeY6Znpy4QTpjHZgi-VjUZkfBmLukBQoQ8RQ9vPuwSbNtCZysIq0AHn2NwzsQ1YycVrdrhgfSUw34PP6FtOLyIjj_gaTl_vSN2Nhv0ixZe0Nl0r4yFpK1zKofIAM7qZCCpcw4hD7g_BTcdDbQdrl04j6gYrgD20fyejNeXa81iBDiGfsJUFjkm9Ds9FAfqFLzyutZnzPiTcSjQAtQbjXo0Dcd1mrARqCkv9jEP0HHO2FElVAdt2RzHAKLZ4FrlrPQbNHMK8bhM0dEmGmdUwlOUhBb7FAtF2ZUoaoT8Ljb1YMb0O8ooedkf7TumZGxU1BqP6hu0H5ztDWwJIkA3oLQ2PuNO4g5_LfSrBhKhcNeBlvjbVt8jHBYBT9UoBKhFhGgw5A7Cdh0KqoP9ArShKndqdFv-x62ppSSlvuVoqWyhOJOafRssVmj3BfJ0T3a7aKLlvJKvEKS95Cdn1nS2D9mRPaoyk68zVTm3d854cLnQsV-1lUkLeigXquM39eRSvYOssmHALRlzAedT4UtAVyhSj2nKS5cX3Z2_q5wVSXNfkNeB2PC_4q7sWcJKpow-um8ibYpIZfLwel8x9BTcMfIOEQjBBwAETZzKZTjKu5QqXfI1__oKQfLRwRc0yNTOplKVaY3PCRWvj0i6zTDZxdJep3VU_adsyPcZG_J9YEOmD2z-AA">Play</a>
-        <button class="copy" type="button">Copy text</button>
-        <a class="back mono" href="/i/">All starters</a>
+        <a class="copy" href="https://play.hotmix.studio/#doc=z.fVRNb9swDL3rVxDIZQPaVPJH0g7YYf-g96IHRVZiIYrkSXLS_PuRUmJ7HbqDYYl8JJ8eRa1gH_wJep9O5mMd09gZ_2SepDLd485_sBX8wiXg8gdIqHn9GNPVatjJGNfwGnSMICB5iEmGBKnXYI3TIF0HFdll15EVE_Xm0KM9XnSAb0OOlAdpXIn2A2ip-u9rqMEP2sWca29s0uEBGoj9mCKYtMZMr1ZewZ8xj0ngXamqEyLhqK_xAXyANAYHR-d3EbZNprMVhJWgvEvBW6vDmrGzDEbu8EBqTH6_h5_QVBzeRMsf8LScv8-InUka_aKBN3RW7TtjPipjrUw-MICLPGuI8pK8Tz3uz96OJw1Ni2vrLwMqhitAwfXvUTt1vdXMRoCT70ZMZZBjRL9VfXagTt5Jp0p9xrQ7a4sCLUCdVqhHVXFcxxEbgZrybB9SDy3njJ1kRHXQlvRp8CCqDa5lSlIdoZpSiOdlipY2QVstI54iJzTYp5Ap1m2OokbUT2JTDqZ1t6OMNc97vFGYkrFBUmscqq_RfrCm07AliABVgVRKu4S7Gnf4a6BbVRAJhbsWVI2_bfE9w2ER8FKMQoBcRIgKQ2YQtuuQUS3sF6ANVZmp0W35H7eqlKop9T1HQ2UzxYnU5NtgsUy7y5CXOdn9oomG80K-QJD2kl89saazfcqO7FGViXyZqcK5mTnjweuFjt2qKUwaUH2-UC2_q1cv1TvURTYMuCdj1uN80qNAVyhQj2nKc5cX3Z2-m5wFSXOfkbeB2PC_4m7sWcRKOo8-uu8ibbJIefLwet8w9BTMmHqGCITgAwCCJk6mPBz5XYqFLvmqf32ZIPno4AsaZGomU67KlMLnhIqXRyTeZ5jsYmkv0zrI7ks25PuKDfk-sSHTJzZ_AA">Copy to my instrument</a>
+        <button class="copy" type="button" data-copy-text>Copy text</button>
+        <a class="back mono" href="/i/">All instruments</a>
       </div>
+    </section>
+
+    <section class="made rule" data-children="acid-box" hidden>
+      <h2 class="made-title">Made from it</h2>
+      <ol class="family"></ol>
     </section>
 
     <section class="text rule">
@@ -151,8 +157,9 @@ pad 4
   scene shut
 </pre>
     </section>
+    <script src="/children.js" defer></script>
     <script>
-      document.querySelector('.copy').addEventListener('click', async (e) => {
+      document.querySelector('[data-copy-text]').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
@@ -161,7 +168,8 @@ pad 4
 
     <footer class="running rule-heavy foot">
       <a class="mono" href="/i/">hotmix.studio/i</a>
-      <span class="mono">December 2026</span>
+      <span>Published instruments are shared under <a class="under" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy and change them; credit travels in the <span class="mono">#&nbsp;from</span> line.</span>
+      <a class="mono" href="/publish">publish</a>
     </footer>
   </div>
 </body>

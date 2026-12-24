@@ -5,23 +5,27 @@
  *
  *   npm run build:catalogue
  *
+ * It also writes what the community Worker (home/worker/) needs and can't
+ * import from src/ without a build step: the starters as data (the roots of
+ * every family tree) and a copy of src/share.js.
+ *
  * test/catalogue.test.js regenerates it in memory and fails if the committed
  * files are stale.
  */
 
-import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PRESETS } from '../src/presets.js';
 import { encodeShare } from '../src/share.js';
+import { withFrom } from './worker/ids.js';
+import { escapeHtml, head, running, foot } from './worker/html.js';
+import { listPage } from './worker/pages.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const CATALOGUE_DIR = resolve(here, 'site', 'i');
+export const WORKER_DIR = resolve(here, 'worker');
 export const PLAY = 'https://play.hotmix.studio/';
-
-const escapeHtml = (s) => String(s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** "First Light · Full Song" → "first-light-full-song" */
 export function slugify(name) {
@@ -66,70 +70,14 @@ export async function starters(presets = PRESETS) {
       controllers: controllers(preset.doc),
       doc: preset.doc,
       play: `${PLAY}#doc=${await encodeShare(preset.doc)}`,
+      copy: `${PLAY}#doc=${await encodeShare(withFrom(preset.doc, slug))}`,
     });
   }
   return out;
 }
 
-const head = (title, description, url) => `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(title)}</title>
-  <meta name="description" content="${escapeHtml(description)}">
-  <meta property="og:title" content="${escapeHtml(title)}">
-  <meta property="og:description" content="${escapeHtml(description)}">
-  <meta property="og:image" content="https://play.hotmix.studio/og.png">
-  <meta property="og:url" content="${escapeHtml(url)}">
-  <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-700-normal.woff2">
-  <link rel="stylesheet" href="/site.css">
-</head>
-<body>
-  <div class="page">`;
-
-const running = (no) => `
-    <header class="running rule-heavy">
-      <a class="strong" href="/">HOT MIX</a>
-      <span class="muted">Section 2, The community</span>
-      <span class="mono">${escapeHtml(no)}</span>
-    </header>`;
-
-const foot = `
-    <footer class="running rule-heavy foot">
-      <a class="mono" href="/i/">hotmix.studio/i</a>
-      <span class="mono">December 2026</span>
-    </footer>
-  </div>
-</body>
-</html>
-`;
-
-export function cataloguePage(list) {
-  const rows = list.map((s) => `
-      <li>
-        <a class="entry" href="/i/${escapeHtml(s.slug)}/">
-          <span class="no">${escapeHtml(s.no)}</span>
-          <span class="name">${escapeHtml(s.name)}</span>
-          <span class="desc">${escapeHtml(s.description)}</span>
-          <span class="device">${escapeHtml(s.controllers.join(', '))}</span>
-        </a>
-      </li>`).join('');
-  return head('HOT MIX: starters', 'The starter instruments, to play and copy.', 'https://hotmix.studio/i/')
-    + running('2.0') + `
-
-    <section class="cat-head">
-      <h1 class="cat-title">Starters</h1>
-      <p class="cat-note">The instruments HOT MIX opens with, to play and copy. Publishing your own is not open yet.</p>
-    </section>
-
-    <ol class="catalogue rule">${rows}
-    </ol>
-` + foot;
-}
+/** The static list: the Worker renders /i/ with what's published too, and falls back to this */
+export const cataloguePage = (list) => listPage({ starters: list });
 
 export function starterPage(s) {
   const device = s.controllers.length
@@ -146,16 +94,23 @@ export function starterPage(s) {
       </div>
       <div class="actions">
         <a class="play" href="${escapeHtml(s.play)}">Play</a>
-        <button class="copy" type="button">Copy text</button>
-        <a class="back mono" href="/i/">All starters</a>
+        <a class="copy" href="${escapeHtml(s.copy)}">Copy to my instrument</a>
+        <button class="copy" type="button" data-copy-text>Copy text</button>
+        <a class="back mono" href="/i/">All instruments</a>
       </div>
+    </section>
+
+    <section class="made rule" data-children="${escapeHtml(s.slug)}" hidden>
+      <h2 class="made-title">Made from it</h2>
+      <ol class="family"></ol>
     </section>
 
     <section class="text rule">
       <pre id="text">${escapeHtml(s.doc)}</pre>
     </section>
+    <script src="/children.js" defer></script>
     <script>
-      document.querySelector('.copy').addEventListener('click', async (e) => {
+      document.querySelector('[data-copy-text]').addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(document.getElementById('text').textContent); e.target.textContent = 'Copied'; }
         catch { e.target.textContent = 'Select the text to copy'; }
         setTimeout(() => { e.target.textContent = 'Copy text'; }, 1600);
@@ -172,7 +127,19 @@ export async function buildCatalogue(presets = PRESETS) {
   return files;
 }
 
+/** The Worker's generated files, by name under home/worker */
+export async function buildWorkerFiles(presets = PRESETS) {
+  const list = (await starters(presets)).map(({ play, copy, ...s }) => s);
+  const banner = '// Generated by home/build-catalogue.mjs (npm run build:catalogue). Do not edit.\n';
+  const share = readFileSync(resolve(here, '..', 'src', 'share.js'), 'utf8');
+  return new Map([
+    ['starters.js', `${banner}export const STARTERS = ${JSON.stringify(list, null, 1)};\n`],
+    ['share.js', `${banner}// A copy of src/share.js: the Worker deploys without a build step.\n${share}`],
+  ]);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  for (const [name, content] of await buildWorkerFiles()) writeFileSync(resolve(WORKER_DIR, name), content);
   const files = await buildCatalogue();
   rmSync(CATALOGUE_DIR, { recursive: true, force: true });
   for (const [path, content] of files) {
