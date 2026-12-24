@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { statusView, formatElapsed } from '../src/ui/status.js';
 import { recordingExtension, encodeWav, joinBlocks, recordingStem } from '../src/recording.js';
-import { fileNameFor, nameFromFileName, readInstrumentFile, MIX_FILE_EXTENSION } from '../src/instrument-file.js';
+import { fileNameFor, nameFromFileName, readInstrumentFile, FILE_EXTENSION, FILE_ACCEPT } from '../src/instrument-file.js';
 
 describe('top bar status', () => {
   it('shows the name, or "untitled", with a dot only when unsaved', () => {
@@ -55,11 +55,16 @@ describe('recording files', () => {
 });
 
 describe('instrument files', () => {
-  it('names files .mix', () => {
-    expect(MIX_FILE_EXTENSION).toBe('.mix');
-    expect(fileNameFor('my bells')).toBe('my bells.mix');
-    expect(fileNameFor(null)).toBe('untitled.mix');
-    expect(fileNameFor('a/b: c?')).toBe('a-b- c-.mix');
+  it('names files .hot', () => {
+    expect(FILE_EXTENSION).toBe('.hot');
+    expect(fileNameFor('my bells')).toBe('my bells.hot');
+    expect(fileNameFor(null)).toBe('untitled.hot');
+    expect(fileNameFor('a/b: c?')).toBe('a-b- c-.hot');
+  });
+  it('still opens .mix and .clarity files', () => {
+    expect(FILE_ACCEPT.split(',')).toEqual(expect.arrayContaining(['.hot', '.mix', '.clarity', '.txt']));
+    expect(nameFromFileName('my bells.mix')).toBe('my bells');
+    expect(nameFromFileName('my bells.hot')).toBe('my bells');
   });
   it('takes the name back off a file', () => {
     expect(nameFromFileName('my bells.clarity')).toBe('my bells');

@@ -22,20 +22,23 @@
   <p>A link carries text only. A <a href="./oscillators.html#samples">sample</a>'s sound file stays in your browser; whoever opens the link is told it isn't included and can drop the same file on the page to hear it.</p>
 
   <h2 id="publish">Publishing</h2>
-  <p><strong>publish</strong> in the top bar, or <strong>Publish</strong> in the palette, opens <a href="https://hotmix.studio/i/">hotmix.studio/i</a> in a new tab with your instrument ready to publish. You sign in with a passkey (a handle and your device; no password, no email), give it a name and publish. It gets its own address, which can't change; publishing again makes a new version.</p>
+  <p><strong>publish</strong> in the top bar, or <strong>Publish</strong> in the palette, opens <a href="https://hotmix.studio/i/">hotmix.studio/i</a> in a new tab with your instrument ready to publish. You sign in with a passkey (a handle and your device; no password, no email) and publish; the name comes from its <code>name</code> line, or the name you give is written in as one. It gets its own address, which can't change; publishing again makes a new version.</p>
   <p>Published instruments are shared under CC BY 4.0: anyone may play, copy and change them. <strong>Copy to my instrument</strong> on a published one opens it with a <code># from hotmix.studio/i/…</code> line at the top. Keep that line and what you publish next shows where it came from, and its page lists what changed.</p>
+
+  <h2 id="name">The name line</h2>
+  <p>An instrument's name is a line at the top of its text: <code>name my bells</code>. Everything about an instrument travels in its text, so a share link, a file or a published page carries the name with it. Type a new name on the line and the header follows; <strong>Rename Instrument…</strong> in the palette rewrites it for you.</p>
 
   <h2 id="saving">Saving and the library</h2>
   <ul>
     <li>Your document is saved in this browser as you type. Close the tab and it is there next time.</li>
-    <li><strong>Save Instrument</strong> names the document and adds it to your library. <strong>Save Instrument As…</strong> keeps a copy under a new name.</li>
+    <li><strong>Save Instrument</strong> adds it to your library under its <code>name</code> line, asking for a name (and writing the line) if it has none. <strong>Save Instrument As…</strong> keeps a copy under a new name.</li>
     <li><strong>Open Instrument: <em>name</em></strong> in the palette switches to a saved one. The one you had open is saved first.</li>
     <li><strong>Delete Instrument: <em>name</em></strong> removes one from the library.</li>
     <li>The library lives in this browser only. To move an instrument to another computer, use a share link or a file.</li>
   </ul>
 
   <h2 id="files">Files</h2>
-  <p><strong>save</strong> in the top bar, <kbd>Cmd/Ctrl + S</kbd> or <strong>Save to File</strong> downloads the instrument as a <code>.mix</code> file named after it. It is the document as plain text, so any text editor opens it. <strong>open</strong>, <kbd>Cmd/Ctrl + O</kbd> or <strong>Open File…</strong> opens a <code>.mix</code> or <code>.txt</code> file, or drop a <code>.mix</code> file anywhere on the page. As with a share link, what you had open is kept in the library.</p>
+  <p><strong>save</strong> in the top bar, <kbd>Cmd/Ctrl + S</kbd> or <strong>Save to File</strong> downloads the instrument as a <code>.hot</code> file named after its <code>name</code> line. It is the document as plain text, so any text editor opens it. <strong>open</strong>, <kbd>Cmd/Ctrl + O</kbd> or <strong>Open File…</strong> opens a <code>.hot</code> or <code>.txt</code> file (or a <code>.mix</code> file from before Dec 24), or drop one anywhere on the page. A file without a <code>name</code> line is named after the file. As with a share link, what you had open is kept in the library.</p>
 
   <h2 id="remix">Taking pieces</h2>
   <p>You can take a section from another instrument without opening it in place of yours. <strong>Take Pieces From a File…</strong>, <strong>From a Link…</strong> or <strong>From a Saved Instrument…</strong> in the palette opens it beside your document, and its sections are listed at the top of the component palette. Click one to add it after the block the cursor is in, or drag it into place.</p>

@@ -1,5 +1,5 @@
 // /publish: the instrument opens this page with its text in the fragment
-// (#doc=<share payload>&name=<name>). The page reads it here, in the browser,
+// (#doc=<share payload>). The page reads it here, in the browser,
 // signs the person in with a passkey if needed, and posts the text.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -160,8 +160,15 @@
     if (match) {
       try {
         text = await decode(match[1]);
-        const name = /&name=([^&]*)/.exec(match[2]);
-        if (name) document.querySelector('#details [name="name"]').value = decodeURIComponent(name[1]).slice(0, 60);
+        // The name is the text's name line; without one, the name typed
+        // here is written into the text as its name line when it's published
+        const field = document.querySelector('#details [name="name"]');
+        const named = /^name[ \t]+([^#\n]*[^#\s])/m.exec(text);
+        if (named) {
+          field.value = named[1].slice(0, 60);
+          field.readOnly = true;
+          $('name-note').hidden = false;
+        }
         $('text').textContent = text;
         $('preview').hidden = false;
       } catch {

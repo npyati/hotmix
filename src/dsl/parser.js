@@ -318,6 +318,7 @@ class Parser {
     const lines = text.split('\n');
     // Kept for looking ahead: a section's `from` line names its device
     this._lines = lines;
+    this._name = null;
     let loop = null;
     let song = null;
     let look = null;
@@ -467,6 +468,8 @@ class Parser {
       loop,
       loopTempo,
       look,
+      // The instrument's name, from its `name` line (src/doc-name.js)
+      name: this._name?.name ?? null,
       // Components written without a name, and the name each was given
       autoNames: this.context.autoNames,
     };
@@ -604,6 +607,8 @@ class Parser {
         this._parseVariable(content, indent);
       } else if (first === 'device') {
         this._parseDevice(content);
+      } else if (first === 'name') {
+        this._parseName(content);
       } else if (this._isTriggerType(first)) {
         this._parseTrigger(words, indent);
       } else if (this._isComponentType(first)) {
@@ -690,6 +695,28 @@ class Parser {
     ctx.currentAttribute = null;
     ctx.skipIndent = null;
     ctx.currentDevice = null;
+  }
+
+  /**
+   * `name my bells`: the instrument's name (src/doc-name.js). It says
+   * nothing about the sound; one per document.
+   */
+  _parseName(content) {
+    const ctx = this.context;
+    const name = content.replace(/^name\s*/, '').trim();
+    if (!name) {
+      ctx.addError('Write the instrument\'s name after the word: name my bells');
+      ctx.skipIndent = 0;
+      return;
+    }
+    if (this._name) {
+      ctx.addError(`The instrument is already named on line ${this._name.line}. Keep one name line.`);
+      ctx.skipIndent = 0;
+      return;
+    }
+    this._name = { name, line: ctx.lineNumber };
+    this._recordSource({ kind: 'name' });
+    ctx.skipIndent = 0;
   }
 
   /**
@@ -790,7 +817,7 @@ class Parser {
       this.context.addError(`Attribute "${word}" must be indented inside a component or section`);
       return;
     }
-    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable'];
+    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable', 'name'];
     const close = known
       .map(k => [k, distance(word.toLowerCase(), k)])
       .filter(([k, d]) => d <= Math.max(1, Math.floor(k.length / 4)))

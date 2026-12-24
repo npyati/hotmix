@@ -4,8 +4,8 @@
  * over at once when a new release is out. The page says so quietly.
  *
  * The rest of what makes it feel like a device is already kept in this
- * browser: the document autosaves (hotmix.doc), the open instrument's name
- * (hotmix.currentInstrument), and MIDI reconnects silently once it has
+ * browser: the document autosaves (hotmix.doc) with its name line in it,
+ * and MIDI reconnects silently once it has
  * been allowed (connectMIDIIfAllowed in app.js).
  */
 

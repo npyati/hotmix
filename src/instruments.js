@@ -3,13 +3,21 @@
  * switch. The working document still autosaves separately (hotmix.doc);
  * this is the user's library of named instruments.
  *
+ * An instrument's name is its text's `name` line (src/doc-name.js): what
+ * is saved under "pad" always says `name pad`, so the library holds
+ * nothing the text doesn't. Which instrument is open is read from the
+ * open text, not kept here.
+ *
  * Work with no name is never thrown away: before a share link, a starter
  * or another instrument replaces it, it is kept here as "untitled, Dec 17"
  * (see keepUnnamed).
  */
 import { browserStorage } from './browser-storage.js';
+import { readName, writeName } from './doc-name.js';
 
 const LIBRARY_KEY = 'hotmix.instruments';
+// Which instrument was open, before the name moved into the text; read
+// once to write the name into the open document (takeOldCurrent)
 const CURRENT_KEY = 'hotmix.currentInstrument';
 // The release each instrument was last saved with (src/release.js)
 const RELEASES_KEY = 'hotmix.instruments.release';
@@ -81,9 +89,10 @@ export function createLibrary(storage = browserStorage(), { release = null } = {
     has(name) {
       return Object.hasOwn(read(storage), name);
     },
+    /** Saved under `name`, with its name line saying so */
     save(name, doc) {
       const library = read(storage);
-      library[name] = doc;
+      library[name] = writeName(doc, name);
       if (!write(storage, library)) return false;
       if (release !== null) noteRelease(storage, name, release);
       return true;
@@ -97,16 +106,17 @@ export function createLibrary(storage = browserStorage(), { release = null } = {
       const library = read(storage);
       delete library[name];
       noteRelease(storage, name, null);
-      if (this.current() === name) this.setCurrent(null);
       return write(storage, library);
     },
-    /** The name a document is saved under, if any (first by name) */
+    /** The name a document is saved under, if any (first by name); text without a name line matches the same text saved with one */
     findByText(doc) {
       const library = read(storage);
-      return this.names().find(name => library[name] === doc) ?? null;
+      return this.names().find(name => library[name] === doc || library[name] === writeName(doc, name)) ?? null;
     },
     /**
-     * Keep unnamed work before something replaces it. Returns
+     * Keep work before something replaces it: under its own name line if
+     * it has one that isn't taken, else as "untitled, <date>" (written into
+     * its text). Returns
      * { name, created } — created is false when the same text is already
      * in the library — or null when there was nothing worth keeping
      * (blank, or text in `skip`, such as the seed and the starters).
@@ -116,22 +126,33 @@ export function createLibrary(storage = browserStorage(), { release = null } = {
       if (typeof doc !== 'string' || doc.trim() === '' || skip.includes(doc)) return null;
       const existing = this.findByText(doc);
       if (existing !== null) return { name: existing, created: false };
-      const name = untitledName(date, this.names());
+      const own = readName(doc);
+      const name = own && !this.has(own) ? own : untitledName(date, this.names());
       return this.save(name, doc) ? { name, created: true } : { name: null, failed: true };
     },
-    current() {
+    /**
+     * Instruments saved before names moved into the text get their name
+     * line (the name they're saved under). Returns how many changed.
+     */
+    writeNamesIntoText() {
+      const library = read(storage);
+      let changed = 0;
+      for (const name of Object.keys(library)) {
+        if (readName(library[name]) === name) continue;
+        library[name] = writeName(library[name], name);
+        changed++;
+      }
+      if (changed) write(storage, library);
+      return changed;
+    },
+    /** The open instrument's name as the browser kept it before Dec 24, once: it is forgotten as it's read */
+    takeOldCurrent() {
       try {
-        return storage.getItem(CURRENT_KEY) || null;
+        const name = storage.getItem(CURRENT_KEY) || null;
+        if (name) storage.removeItem(CURRENT_KEY);
+        return name;
       } catch (e) {
         return null;
-      }
-    },
-    setCurrent(name) {
-      try {
-        if (name) storage.setItem(CURRENT_KEY, name);
-        else storage.removeItem(CURRENT_KEY);
-      } catch (e) {
-        // Storage denied: switching still works for this session
       }
     },
   };

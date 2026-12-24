@@ -1,22 +1,24 @@
 /**
- * Instruments as files: a `.mix` file is the document's plain text,
+ * Instruments as files: a `.hot` file is the document's plain text,
  * exactly what's in the editor, so it opens in any text editor too.
  */
 
-export const MIX_FILE_EXTENSION = '.mix';
-// Files saved before the rename; they still open
-export const OLD_FILE_EXTENSION = '.clarity';
+export const FILE_EXTENSION = '.hot';
+// Files saved before (.mix until Dec 24, .clarity before that); they still open
+export const OLD_FILE_EXTENSIONS = ['.mix', '.clarity'];
+/** What the file picker offers */
+export const FILE_ACCEPT = [FILE_EXTENSION, ...OLD_FILE_EXTENSIONS, '.txt', 'text/plain'].join(',');
 
 // Bigger than any instrument anyone writes by hand; past this it's not one
 const MAX_BYTES = 2 * 1024 * 1024;
 
-/** "my bells" → "my bells.mix"; no name → "untitled.mix". Characters file systems refuse become "-". */
+/** "my bells" → "my bells.hot"; no name → "untitled.hot". Characters file systems refuse become "-". */
 export function fileNameFor(name) {
   const base = String(name || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+/, '').slice(0, 120);
-  return `${base || 'untitled'}${MIX_FILE_EXTENSION}`;
+  return `${base || 'untitled'}${FILE_EXTENSION}`;
 }
 
-/** "my bells.mix" → "my bells"; any other extension is dropped too */
+/** "my bells.hot" → "my bells"; any other extension is dropped too */
 export function nameFromFileName(fileName) {
   const base = String(fileName || '').replace(/\.[^./\\]*$/, '').trim();
   return base || null;

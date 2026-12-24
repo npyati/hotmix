@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['name', 'loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -68,6 +68,15 @@ export const hotmixLanguage = StreamLanguage.define({
     }
     if (stream.eatSpace()) return null;
     if (stream.match(/^#.*/)) return 'comment';
+    // The instrument's name, after `name` (src/doc-name.js)
+    if (state.role === 'name') {
+      stream.match(/^[^#]*[^#\s]/) || stream.skipToEnd();
+      return 'string';
+    }
+    if (state.role === null && stream.indentation() === 0 && matchWord(stream, 'name')) {
+      state.role = 'name';
+      return 'keyword';
+    }
 
     if (state.role === null) {
       if (stream.indentation() === 0) {

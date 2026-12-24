@@ -13,10 +13,11 @@ import { CONTROLLERS } from '../src/controllers/index.js';
 // Every command src/app.js adds to the palette, by group, as named there
 export const APP_COMMANDS = [
   ['saving and sharing', [
-    ['Save Instrument', 'Name this document and keep it in your library in this browser.'],
+    ['Save Instrument', 'Keep this document in your library in this browser, under its name line (asking for a name if it has none).'],
     ['Save Instrument As…', 'Keep a copy under a new name.'],
-    ['Save to File', 'Download this instrument as a .mix file (plain text), named after it. Cmd/Ctrl + S, or save in the top bar.'],
-    ['Open File…', 'Open a .mix, .txt or DX7 .syx file. Cmd/Ctrl + O, or open in the top bar. You can also drop one on the page.'],
+    ['Rename Instrument…', 'Rewrite the name line at the top; a saved instrument moves to the new name.'],
+    ['Save to File', 'Download this instrument as a .hot file (plain text), named after its name line. Cmd/Ctrl + S, or save in the top bar.'],
+    ['Open File…', 'Open a .hot (or older .mix), .txt or DX7 .syx file. Cmd/Ctrl + O, or open in the top bar. You can also drop one on the page.'],
     ['Rewind…', 'Go back to an earlier state of your instrument, from this session or an earlier one.'],
     ['Open DX7 Patch…', 'Open a DX7 voice or bank (.syx, from Dexed or the M-VAVE FM-1) as oscillators driving each other. You can also drop one on the page. See <a href="./oscillators.html#dx7">opening a DX7 patch</a>.'],
     ['Copy Share Link', 'Copy a link that opens this exact instrument.'],

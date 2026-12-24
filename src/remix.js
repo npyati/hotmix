@@ -244,7 +244,7 @@ export function takeSection(text, source, key, where = {}) {
   };
 }
 
-/** A source's name from a file name: "dusk pad.mix" -> "dusk pad" */
+/** A source's name from a file name: "dusk pad.hot" -> "dusk pad" */
 export function sourceNameFromFile(fileName) {
   return String(fileName || 'a file').replace(/\.[^.]+$/, '') || 'a file';
 }

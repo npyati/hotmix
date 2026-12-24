@@ -24,6 +24,7 @@ import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
 import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
+import { readName, writeName, nameChange } from './doc-name.js';
 import { encodeShare, decodeShare, sharePayload, shareFlags } from './share.js';
 import { RELEASE, stampDocument, readStamp, runningRelease, placeFor, releaseAddress, storageKey } from './release.js';
 import { createRewind, REWIND_KEY, rewindLabel, rewindDescription } from './rewind.js';
@@ -35,7 +36,7 @@ import { mergeUpdate } from './editor/doc-merge.js';
 import { buildCommands, setupPalette, openPalette, askInPalette, chooseInPalette, setSectionColorSource } from './editor/palette.js';
 import { setInstrumentStatus, flashStatus, holdStatus, clearHeldStatus, formatElapsed } from './ui/status.js';
 import { recordingExtension, startTake, startPcmCapture, downloadBlob, recordingStem } from './recording.js';
-import { MIX_FILE_EXTENSION, OLD_FILE_EXTENSION, fileNameFor, nameFromFileName, readInstrumentFile } from './instrument-file.js';
+import { FILE_EXTENSION, FILE_ACCEPT, fileNameFor, nameFromFileName, readInstrumentFile } from './instrument-file.js';
 import { isSysexFile, readSysex, voiceToDocument } from './dx7.js';
 import { formatDocumentCommand } from './editor/format.js';
 import { hotmixDiagnostics } from './editor/diagnostics.js';
@@ -137,7 +138,7 @@ const DOC_STORAGE_KEY = storageKey('hotmix.doc', running);
 
 // Earlier states of the document, across sessions (src/rewind.js)
 const rewind = createRewind({ key: storageKey(REWIND_KEY, running) });
-const rewindMeta = (reason) => ({ name: library.current() || fileName, release: RELEASE, reason });
+const rewindMeta = (reason) => ({ name: currentName(), release: RELEASE, reason });
 
 // The release the saved working document was written with
 let savedRelease = null;
@@ -196,12 +197,11 @@ async function copyShareLink() {
 
 // Publishing: the community at hotmix.studio takes the text in the fragment,
 // like a share link, so signing in and posting happen on its own site
-// (home/worker/). The name rides along to fill in the form.
+// (home/worker/). The name travels in the text, as its name line.
 const COMMUNITY = 'https://hotmix.studio';
 async function publishToCommunity() {
   const text = stampDocument(getDocumentText());
-  const name = library.current() || fileName || '';
-  const url = `${COMMUNITY}/publish#doc=${await encodeShare(text)}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+  const url = `${COMMUNITY}/publish#doc=${await encodeShare(text)}`;
   if (!window.open(url, '_blank', 'noopener')) location.href = url;
   if (usesSamples(text)) flashStatus('publishing carries the text, not the sound files', 5000);
 }
@@ -1658,26 +1658,35 @@ async function stopRecording(format = 'compressed') {
 const library = createLibrary(undefined, { release: RELEASE });
 let paletteCommands = null; // the palette's live list; instrument entries are refreshed in place
 
-// A file opened from disk shows its name until it is saved under one
-let fileName = null;
 // The text last saved to or opened from a file: no unsaved dot while it's unchanged
 let fileText = null;
 
+// The open instrument's name: its text's name line (src/doc-name.js)
+function currentName() {
+  return readName(getDocumentText());
+}
+
 function showInstrumentName() {
-  const name = library.current() || fileName;
-  document.title = name ? `${name} · HOT MIX` : 'HOT MIX';
   refreshStatus();
 }
 
 // Unsaved: a named instrument whose text differs from its saved copy, or
-// unnamed work that isn't just the seed or a starter
+// unnamed work that isn't just the seed or a starter. The header and the
+// tab follow the name line as it's typed.
 function refreshStatus() {
-  const name = library.current();
   const text = getDocumentText();
+  const name = readName(text);
+  document.title = name ? `${name} · HOT MIX` : 'HOT MIX';
   const dirty = name && library.has(name)
     ? library.get(name) !== text
     : text.trim() !== '' && !replaceableTexts().includes(text);
-  setInstrumentStatus(name || fileName, dirty && text !== fileText);
+  setInstrumentStatus(name, dirty && text !== fileText);
+}
+
+// Naming writes the name line, as one undoable edit
+function setNameLine(view, name) {
+  const change = nameChange(view.state.doc.toString(), name);
+  if (change) view.dispatch({ changes: change });
 }
 
 let statusTimer = null;
@@ -1700,7 +1709,7 @@ function replaceDocument(view, text) {
 }
 
 function saveInstrument(view, { askName = false } = {}) {
-  const current = library.current();
+  const current = readName(view.state.doc.toString());
   if (!askName && current) {
     storeInstrument(view, current);
     return true;
@@ -1710,7 +1719,7 @@ function saveInstrument(view, { askName = false } = {}) {
   let replacing = null;
   askInPalette({
     prompt: askName ? 'Save a copy as' : 'Save instrument as',
-    value: current || fileName || '',
+    value: current || '',
     placeholder: 'a name for this instrument',
     hint: 'Enter saves · Esc cancels',
     onSubmit: (text) => {
@@ -1726,13 +1735,46 @@ function saveInstrument(view, { askName = false } = {}) {
   return true;
 }
 
+// Renaming writes the name line; a saved instrument moves with it
+function renameInstrument(view) {
+  const before = readName(view.state.doc.toString());
+  let replacing = null;
+  askInPalette({
+    prompt: 'Rename instrument',
+    value: before || '',
+    placeholder: 'a name for this instrument',
+    hint: 'Enter renames · Esc cancels',
+    onSubmit: (text) => {
+      const name = text.trim();
+      if (!name) return 'Type a name first.';
+      if (name === before) return;
+      const saved = before && library.has(before);
+      if (saved && library.has(name) && replacing !== name) {
+        replacing = name;
+        return `"${name}" is already saved. Enter again to replace it.`;
+      }
+      setNameLine(view, name);
+      if (saved) {
+        if (!library.save(name, view.state.doc.toString())) {
+          showNotice(`Couldn't save "${name}": the browser's storage refused it.`);
+          return;
+        }
+        library.remove(before);
+        refreshInstrumentCommands();
+      }
+      showInstrumentName();
+      flashStatus(`renamed ${name}`);
+    },
+  });
+  return true;
+}
+
 function storeInstrument(view, name) {
+  setNameLine(view, name);
   if (!library.save(name, view.state.doc.toString())) {
     showNotice(`Couldn't save "${name}": the browser's storage refused it.`);
     return;
   }
-  library.setCurrent(name);
-  fileName = null;
   showInstrumentName();
   refreshInstrumentCommands();
   flashStatus('saved');
@@ -1749,9 +1791,9 @@ const replaceableTexts = () => [SEED_DOCUMENT, ...PRESETS.map(p => p.doc)];
  * the seed). `opened` describes it for the notice.
  */
 function switchTo(view, name, text, { opened = null } = {}) {
-  const prevName = library.current();
   const prevText = view.state.doc.toString();
-  if (prevText === text && prevName === name) return true;
+  const prevName = readName(prevText);
+  if (prevText === text) return true;
 
   let kept = null;
   if (prevName && library.has(prevName)) {
@@ -1763,14 +1805,12 @@ function switchTo(view, name, text, { opened = null } = {}) {
       showNotice('Your work couldn\'t be kept (the browser\'s storage is full), so it was not replaced. Save or copy it first.');
       return true;
     }
-    if (result) kept = { ...result, named: false };
+    if (result) kept = { ...result, named: false, original: prevText };
   }
 
-  rewind.record(prevText, { name: prevName || fileName, release: RELEASE, reason: 'replaced' });
-  library.setCurrent(name);
-  fileName = null;
+  rewind.record(prevText, { name: prevName, release: RELEASE, reason: 'replaced' });
   replaceDocument(view, text);
-  rewind.record(text, { name, release: RELEASE, reason: 'opened' });
+  rewind.record(text, { name: readName(text) ?? name, release: RELEASE, reason: 'opened' });
   sayMissingSamples(text);
   showInstrumentName();
   refreshInstrumentCommands();
@@ -1833,18 +1873,18 @@ function goBack(view, kept, openedText) {
   const text = library.get(kept.name);
   if (text === null) return;
   const nowText = view.state.doc.toString();
-  const nowName = library.current();
-  if (nowName && library.has(nowName)) library.save(nowName, nowText);
+  const nowName = readName(nowText);
+  if (nowName && library.has(nowName) && nowName !== kept.name) library.save(nowName, nowText);
   else if (nowText !== openedText) library.keepUnnamed(nowText, { skip: replaceableTexts() });
 
-  if (kept.named) {
-    library.setCurrent(kept.name);
-  } else {
-    library.setCurrent(null);
-    if (kept.created) library.remove(kept.name); // back to exactly where it was
+  // Back to exactly where it was: work kept only for the switch leaves the
+  // library again (with the name line it was given)
+  let back = text;
+  if (!kept.named && kept.created) {
+    library.remove(kept.name);
+    back = kept.original ?? text;
   }
-  fileName = null;
-  replaceDocument(view, text);
+  replaceDocument(view, back);
   showInstrumentName();
   refreshInstrumentCommands();
 }
@@ -1871,7 +1911,8 @@ async function openShareLink(view) {
   // keep yours open and take pieces from it
   const current = view.state.doc.toString();
   const plain = readStamp(text).text;
-  const unsaved = !library.current() && current.trim() && current !== plain && !replaceableTexts().includes(current);
+  const nowName = readName(current);
+  const unsaved = !(nowName && library.has(nowName)) && current.trim() && current !== plain && !replaceableTexts().includes(current);
   if (unsaved) {
     showNotice('A shared instrument is waiting.', {
       actions: [
@@ -2017,12 +2058,11 @@ function refreshInstrumentCommands() {
 }
 
 // ============================================================================
-// FILES (save to and open from a .mix file; src/instrument-file.js)
+// FILES (save to and open from a .hot file; src/instrument-file.js)
 // ============================================================================
 
 function saveToFile(view) {
-  const name = library.current() || fileName;
-  const file = fileNameFor(name);
+  const file = fileNameFor(readName(view.state.doc.toString()));
   // The file's first line records the release it was written with
   fileText = view.state.doc.toString();
   downloadBlob(new Blob([stampDocument(fileText)], { type: 'text/plain' }), file);
@@ -2043,17 +2083,18 @@ async function openFile(file) {
     flashStatus(result.error, 4000);
     return;
   }
-  await openPinned(editorView, result.text, {
+  // A file without a name line is named after the file, in its text
+  const named = readName(result.text) ? result.text : writeName(result.text, nameFromFileName(file.name));
+  await openPinned(editorView, named, {
     what: `"${file.name}"`,
     after: () => {
-      fileName = nameFromFileName(file.name);
-      fileText = readStamp(result.text).text;
+      fileText = readStamp(named).text;
       showInstrumentName();
     },
   });
 }
 
-// Cmd/Ctrl-S saves to a .mix file and Cmd/Ctrl-O opens one, wherever the
+// Cmd/Ctrl-S saves to a .hot file and Cmd/Ctrl-O opens one, wherever the
 // focus is (the browser's own save and open would take the page)
 function wireFileKeys() {
   document.addEventListener('keydown', (e) => {
@@ -2077,7 +2118,7 @@ function goToDocumentLine(index) {
   editorView.focus();
 }
 
-function chooseFile(accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain,.syx`) {
+function chooseFile(accept = `${FILE_ACCEPT},.syx`) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = accept;
@@ -2097,10 +2138,8 @@ async function openDx7File(file) {
     return;
   }
   const open = (voice) => {
-    const text = voiceToDocument(voice, { source: file.name });
+    const text = writeName(voiceToDocument(voice, { source: file.name }), voice.name || nameFromFileName(file.name));
     switchTo(editorView, null, text, { opened: `the DX7 voice "${voice.name || file.name}"` });
-    fileName = voice.name || nameFromFileName(file.name);
-    showInstrumentName();
   };
   if (read.voices.length === 1) {
     open(read.voices[0]);
@@ -2228,7 +2267,7 @@ async function takePiecesFromLink(link) {
 function chooseRemixFile() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = `${MIX_FILE_EXTENSION},${OLD_FILE_EXTENSION},.txt,text/plain`;
+  input.accept = FILE_ACCEPT;
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
     if (!file) return;
@@ -2289,18 +2328,23 @@ function libraryCommands() {
       run: (view) => saveInstrument(view, { askName: true }),
     },
     {
+      name: 'Rename Instrument…',
+      description: 'Change the name line at the top; a saved instrument moves to the new name',
+      run: (view) => renameInstrument(view),
+    },
+    {
       name: 'Rewind…',
       description: 'Go back to an earlier state of your instrument, from this or an earlier session',
       run: (view) => openRewind(view),
     },
     {
       name: 'Save to File',
-      description: `Download this instrument as a ${MIX_FILE_EXTENSION} file, plain text (Cmd/Ctrl-S)`,
+      description: `Download this instrument as a ${FILE_EXTENSION} file, plain text (Cmd/Ctrl-S)`,
       run: (view) => saveToFile(view),
     },
     {
       name: 'Open File…',
-      description: `Open a ${MIX_FILE_EXTENSION} or .txt file (Cmd/Ctrl-O; or drop one on the page; drop a sound file to add it as a sample)`,
+      description: `Open a ${FILE_EXTENSION} (or older .mix) or .txt file (Cmd/Ctrl-O; or drop one on the page; drop a sound file to add it as a sample)`,
       run: () => chooseFile(),
     },
     {
@@ -2616,7 +2660,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // The saved document, else the seed. A share link then opens over it
     // as its own instrument, keeping the saved work in the library
     const saved = loadSavedDocument();
-    createAppEditor(saved !== null ? saved : SEED_DOCUMENT);
+    // Names live in the text since Dec 24: saved instruments get their name
+    // line, and the open one takes the name the browser kept for it
+    library.writeNamesIntoText();
+    const oldName = library.takeOldCurrent();
+    const start = saved === null ? SEED_DOCUMENT
+      : oldName && !readName(saved) ? writeName(saved, oldName) : saved;
+    createAppEditor(start);
     // The sounds this browser keeps, decoded for sample components
     restoreSamples();
     sayMissingSamples(getDocumentText());
@@ -2657,7 +2707,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupPlayMode({
       send: playOnScreen,
       getStore: () => instanceStore,
-      getName: () => library.current() || fileName || '',
+      getName: () => currentName() || '',
     });
 
     // First parse + panel + audio configuration
@@ -2672,7 +2722,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mediaSession = setupMediaSession({
       getContext: () => audioContext,
       isSounding: () => (audioEngine?.activeVoiceInfo().length ?? 0) > 0 || !!sequencer?.running,
-      getName: () => library.current() || fileName,
+      getName: () => currentName(),
       stop: stopAllNotes,
     });
     initLayout({

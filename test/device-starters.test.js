@@ -123,11 +123,13 @@ describe('CL-82: starters that are whole devices', () => {
         expect({ errors: result.errors, warnings: result.warnings }).toEqual({ errors: [], warnings: [] });
       });
 
-      it('opens with a comment saying what it is and what to press', () => {
-        const top = doc.split('\n').slice(0, 2);
+      it('opens with its name line, then a comment saying what it is and what to press', () => {
+        const lines = doc.split('\n');
+        expect(lines[0]).toBe(`name ${name}`);
+        const top = lines.slice(1, 3);
         expect(top.every(l => l.startsWith('# '))).toBe(true);
         expect(top[0]).toMatch(new RegExp(`^# ${name}`, 'i'));
-        expect(doc.split('\n').slice(0, 4).join(' ')).toMatch(/press|hold/i);
+        expect(lines.slice(1, 5).join(' ')).toMatch(/press|hold/i);
       });
 
       it('plays from the computer keyboard, with pads as extras', () => {
