@@ -9,7 +9,10 @@ import {
   decodeCbor, parseAuthData, coseToJwk, derToRaw, verifyRegistration, verifyAssertion,
   toBase64Url, fromBase64Url,
 } from '../home/worker/webauthn.js';
-import { listPage, instrumentPage } from '../home/worker/pages.js';
+import { listPage, instrumentPage, publishPage } from '../home/worker/pages.js';
+import worker from '../home/worker/index.js';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 
 describe('version ids', () => {
   it('are the first ten hex digits of the text hash, the same for the same text', async () => {
@@ -275,5 +278,84 @@ describe('pages', () => {
     expect(page).toContain('frequency 800 → 1200 in lowpass haze');
     expect(page).toContain('version 2');
     expect(page).toContain('action="/i/abcdef0123/report"');
+  });
+});
+
+/** D1's calls over node:sqlite, with the real migration */
+function fakeD1() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../home/migrations/0001_community.sql', import.meta.url), 'utf8'));
+  return {
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...a) { args = a; return stmt; },
+        async first() { return db.prepare(sql).get(...args) ?? null; },
+        async run() { db.prepare(sql).run(...args); return { success: true }; },
+        async all() { return { results: db.prepare(sql).all(...args) }; },
+      };
+      return stmt;
+    },
+  };
+}
+
+describe('adding a passkey', () => {
+  const env = { DB: fakeD1(), RP_ID: site.rpId, ORIGIN: site.origin, ASSETS: { fetch: () => new Response('asset') } };
+  const call = async (path, body, cookie, origin = site.origin) => {
+    const headers = { 'content-type': 'application/json' };
+    if (origin) headers.origin = origin;
+    if (cookie) headers.cookie = cookie;
+    const res = await worker.fetch(new Request(`https://hotmix.studio${path}`, { method: 'POST', headers, body: JSON.stringify(body || {}) }), env);
+    const cookieOut = (res.headers.get('set-cookie') || '').split(';')[0];
+    return { status: res.status, data: await res.json(), cookie: cookieOut };
+  };
+  const register = async (handle, device) => {
+    const { data } = await call('/api/register/options', { handle });
+    const response = await device.create({ challenge: data.options.challenge });
+    return call('/api/register/verify', { challengeId: data.challengeId, credential: { id: device.credentialId, response } });
+  };
+
+  it('needs a session and a post from this site', async () => {
+    expect((await call('/api/passkeys/options')).status).toBe(401);
+    const first = await authenticator('ES256');
+    const { cookie } = await register('alba', first);
+    expect((await call('/api/passkeys/options', {}, cookie, 'https://evil.example')).status).toBe(403);
+  });
+
+  it('adds a second device to the same account, which then signs in as it', async () => {
+    const phone = await authenticator('ES256');
+    const laptop = await authenticator('RS256');
+    const signedUp = await register('nick', phone);
+    expect(signedUp.status).toBe(200);
+    const { data: opts } = await call('/api/passkeys/options', {}, signedUp.cookie);
+    expect(opts.options.excludeCredentials).toEqual([{ type: 'public-key', id: phone.credentialId }]);
+    expect(opts.options.user.name).toBe('nick');
+    const response = await laptop.create({ challenge: opts.options.challenge });
+    const added = await call('/api/passkeys/verify', { challengeId: opts.challengeId, credential: { id: laptop.credentialId, response } }, signedUp.cookie);
+    expect(added).toMatchObject({ status: 200, data: { handle: 'nick', passkeys: 2 } });
+
+    // The challenge is used up, and the same passkey can't be added twice
+    expect((await call('/api/passkeys/verify', { challengeId: opts.challengeId, credential: { id: laptop.credentialId, response } }, signedUp.cookie)).status).toBe(400);
+    const again = await call('/api/passkeys/options', {}, signedUp.cookie);
+    expect(again.data.options.excludeCredentials).toHaveLength(2);
+    const dup = await call('/api/passkeys/verify', { challengeId: again.data.challengeId, credential: { id: laptop.credentialId, response: await laptop.create({ challenge: again.data.options.challenge }) } }, signedUp.cookie);
+    expect(dup.data.error).toMatch(/already/);
+
+    const { data: login } = await call('/api/login/options');
+    const signedIn = await call('/api/login/verify', { challengeId: login.challengeId, credential: { id: laptop.credentialId, response: await laptop.get({ challenge: login.options.challenge }) } });
+    expect(signedIn).toMatchObject({ status: 200, data: { handle: 'nick' } });
+  });
+
+  it("won't finish a challenge another account started", async () => {
+    const a = await register('ana', await authenticator('ES256'));
+    const b = await register('bea', await authenticator('ES256'));
+    const { data: opts } = await call('/api/passkeys/options', {}, a.cookie);
+    const other = await authenticator('ES256');
+    const res = await call('/api/passkeys/verify', { challengeId: opts.challengeId, credential: { id: other.credentialId, response: await other.create({ challenge: opts.options.challenge }) } }, b.cookie);
+    expect(res.status).toBe(403);
+  });
+
+  it('offers the button when signed in', () => {
+    expect(publishPage({ handle: 'nick' })).toContain('id="add-passkey"');
   });
 });

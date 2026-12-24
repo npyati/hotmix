@@ -4,7 +4,8 @@
  * the script sees /i/ (listed first in wrangler.jsonc's run_worker_first),
  * and any address with no file: /i/<id>, /publish, /reports and /api/*.
  *
- * Accounts are passkeys only (webauthn.js). A published version is
+ * Accounts are passkeys only (webauthn.js); a signed-in account can add
+ * more, one per device. A published version is
  * immutable and addressed by the hash of its text (ids.js); its parent is
  * the `# from` line in that text. D1 holds it all (migrations/).
  */
@@ -139,6 +140,47 @@ async function registerVerify(request, env) {
   await env.DB.prepare('INSERT INTO credentials (id, account_id, jwk, alg, sign_count, created) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(checked.credentialId, account.id, JSON.stringify(checked.jwk), checked.alg, checked.signCount, now).run();
   return json({ handle: row.handle }, 200, { 'set-cookie': await startSession(env, account.id) });
+}
+
+/** Another passkey for the signed-in account: its own device, the same user */
+async function addPasskeyOptions(env, account) {
+  const row = await env.DB.prepare('SELECT user_handle FROM accounts WHERE id = ?').bind(account.id).first();
+  const { results } = await env.DB.prepare('SELECT id FROM credentials WHERE account_id = ?').bind(account.id).all();
+  const id = randomBase64Url(16);
+  const challenge = randomBase64Url(32);
+  await env.DB.prepare('INSERT INTO challenges (id, challenge, kind, handle, user_handle, expires) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, challenge, 'add', account.handle, row.user_handle, Date.now() + CHALLENGE_MS).run();
+  return json({
+    challengeId: id,
+    options: {
+      challenge,
+      rp: { id: site(env).rpId, name: 'HOT MIX' },
+      user: { id: row.user_handle, name: account.handle, displayName: account.handle },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      // The passkeys it has already, so a device that holds one says so
+      excludeCredentials: results.map((c) => ({ type: 'public-key', id: c.id })),
+      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+      attestation: 'none',
+      timeout: CHALLENGE_MS,
+    },
+  });
+}
+
+async function addPasskeyVerify(request, env, account) {
+  const { challengeId, credential } = await readJson(request);
+  const row = await takeChallenge(env, challengeId, 'add');
+  if (row.handle !== account.handle) return fail('That was started from another account. Try again.', 403);
+  let checked;
+  try {
+    checked = await verifyRegistration(credential?.response || {}, { challenge: row.challenge, ...site(env) });
+  } catch (e) {
+    return fail(`The passkey didn't check out: ${e.message}.`);
+  }
+  if (await env.DB.prepare('SELECT 1 FROM credentials WHERE id = ?').bind(checked.credentialId).first()) return fail('That passkey is already on an account.');
+  await env.DB.prepare('INSERT INTO credentials (id, account_id, jwk, alg, sign_count, created) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(checked.credentialId, account.id, JSON.stringify(checked.jwk), checked.alg, checked.signCount, Date.now()).run();
+  const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM credentials WHERE account_id = ?').bind(account.id).first();
+  return json({ handle: account.handle, passkeys: n });
 }
 
 async function loginOptions(env) {
@@ -341,6 +383,11 @@ async function route(request, env) {
       if (path === '/api/login/options') return await loginOptions(env);
       if (path === '/api/login/verify') return await loginVerify(request, env);
       if (path === '/api/signout') return await signOut(request, env);
+      if (path === '/api/passkeys/options' || path === '/api/passkeys/verify') {
+        const account = await currentAccount(request, env);
+        if (!account) return fail('Sign in first.', 401);
+        return path.endsWith('/options') ? await addPasskeyOptions(env, account) : await addPasskeyVerify(request, env, account);
+      }
       if (path === '/api/publish') {
         const account = await currentAccount(request, env);
         if (!account) return fail('Sign in first.', 401);

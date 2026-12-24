@@ -166,6 +166,7 @@ export function publishPage({ handle }) {
         <h2 class="made-title">You</h2>
         <div id="signed-in" ${handle ? '' : 'hidden'}>
           <p>Signed in as <span class="strong" id="me">${e(handle || '')}</span>. <button class="copy" type="button" id="sign-out">Sign out</button></p>
+          <p class="muted">On another computer or phone, sign in by scanning the code with your phone, then add a passkey made there so it signs in by itself next time. <button class="copy" type="button" id="add-passkey">Add a passkey</button></p>
         </div>
         <div id="signed-out" ${handle ? 'hidden' : ''}>
           <p><button class="copy" type="button" id="sign-in">Sign in with a passkey</button></p>

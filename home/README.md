@@ -24,7 +24,9 @@ instrument's `@fontsource` packages; their licences sit beside them in
 
 - **Accounts are passkeys** (WebAuthn, checked by hand in `worker/webauthn.js`):
   a handle and a key on your device, no password or email. Sessions are an
-  HttpOnly cookie.
+  HttpOnly cookie. Signed in, /publish's "Add a passkey" makes another for the
+  same account (`/api/passkeys/options` and `/verify`), so each device can
+  have its own.
 - **Publishing**: the instrument's publish button opens
   `hotmix.studio/publish#doc=<share payload>&name=<name>`. The page reads the
   text in the browser, signs you in if needed and posts it. A version's id is

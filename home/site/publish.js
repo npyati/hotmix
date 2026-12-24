@@ -102,6 +102,36 @@
     }
   }
 
+  // Another passkey for this account, made on this device
+  async function addPasskey() {
+    say('account-note', '');
+    try {
+      const { challengeId, options } = await post('/api/passkeys/options');
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          ...options,
+          challenge: fromB64(options.challenge),
+          user: { ...options.user, id: fromB64(options.user.id) },
+          excludeCredentials: (options.excludeCredentials || []).map((c) => ({ ...c, id: fromB64(c.id) })),
+        },
+      });
+      const done = await post('/api/passkeys/verify', {
+        challengeId,
+        credential: {
+          id: credential.id,
+          response: {
+            clientDataJSON: toB64(credential.response.clientDataJSON),
+            attestationObject: toB64(credential.response.attestationObject),
+          },
+        },
+      });
+      say('account-note', `Added. ${done.handle} has ${done.passkeys} passkeys.`);
+    } catch (err) {
+      say('account-note', err.name === 'InvalidStateError' ? 'This device already has a passkey for this account.'
+        : err.name === 'NotAllowedError' ? 'The passkey was not made.' : err.message);
+    }
+  }
+
   async function signOut() {
     await post('/api/signout').catch(() => {});
     handle = '';
@@ -146,6 +176,7 @@
   $('register').addEventListener('submit', register);
   $('sign-in').addEventListener('click', signIn);
   $('sign-out').addEventListener('click', signOut);
+  $('add-passkey').addEventListener('click', addPasskey);
   $('details').addEventListener('submit', publish);
   start();
 })();
