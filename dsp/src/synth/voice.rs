@@ -58,6 +58,7 @@ pub struct Voice {
     pub active: bool,
     pub released: bool,
     pub started_at: u64,
+    pub(super) start_order: u64,
     pub freq: f64,
     glide: Option<(f64, f64, f64, f64)>, // from, to, samples done, samples
     pub gain: f64,
@@ -106,6 +107,7 @@ impl Voice {
             active: false,
             released: false,
             started_at: 0,
+            start_order: 0,
             freq: 440.0,
             glide: None,
             gain: 1.0,
