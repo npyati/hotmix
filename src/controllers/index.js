@@ -46,6 +46,9 @@ import novationLaunchControlXl3 from './novation-launch-control-xl-3.js';
 import korgMinilogueXd from './korg-minilogue-xd.js';
 import rolandTr8s from './roland-tr-8s.js';
 import novationCircuitTracks from './novation-circuit-tracks.js';
+import presonusAtom from './presonus-atom.js';
+import alesisV49Mkii from './alesis-v49-mkii.js';
+import korgNanokeyFold from './korg-nanokey-fold.js';
 
 export const CONTROLLERS = [
   arturiaMiniLabMk2,
@@ -93,6 +96,9 @@ export const CONTROLLERS = [
   korgMinilogueXd,
   rolandTr8s,
   novationCircuitTracks,
+  presonusAtom,
+  alesisV49Mkii,
+  korgNanokeyFold,
 ];
 
 /** The drawing for a MIDI port name, or null when none matches */
