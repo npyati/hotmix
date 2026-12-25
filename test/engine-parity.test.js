@@ -17,6 +17,7 @@ import { Parser } from '../src/dsl/parser.js';
 import { AudioEngine } from '../src/engine/engine.js';
 import { Voice } from '../src/engine/voice.js';
 import { SynthVoice } from '../src/engine/synth-voice.js';
+import { SplitVoice } from '../src/engine/synth-split.js';
 import { Synth } from '../src/engine/dsp/kernel.js';
 import { DRIFT_CENTS } from '../src/engine/synth-patch.js';
 import { runSynthCommand } from '../src/engine/dsp/synth-commands.js';
@@ -120,7 +121,8 @@ function synthSound(engine, seconds) {
     synth.free();
     for (let i = 0; i < l.length; i++) { l[i] += hl[i]; r[i] += hr[i]; }
   }
-  const notes = [...engine.voices.values()].filter(v => v instanceof SynthVoice).length;
+  // (a note split between synths, CL-46, is one note)
+  const notes = [...engine.voices.values()].filter(v => v instanceof SynthVoice || v instanceof SplitVoice).length;
   return { l, r, notes };
 }
 

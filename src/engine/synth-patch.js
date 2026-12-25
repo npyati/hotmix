@@ -14,7 +14,12 @@
  *  - more oscillators, unison copies, modulators or routes than it holds
  *  - no oscillator sounds for this note
  *  - an oscillator plays `wave harmonics` or `wave shape` (a PeriodicWave)
- *  - an oscillator has effects of its own (`effect` under it)
+ *  - an oscillator has effects of its own (`effect` under it), unless
+ *    they are a delay or reverb (and what follows) that `note.chained`
+ *    says the synth's output already goes through (osc-effects.js)
+ *
+ * `note.only` (a Set of oscillator names) keeps just those: a note whose
+ * oscillators go different ways plays on several synths (synth-split.js).
  *
  * An oscillator named under another's pitch or detune (FM), volume (ring)
  * or `sync` is a route from that oscillator, which the synth reads every
@@ -32,6 +37,7 @@ import {
 } from './component-factory.js';
 import { envelopeOf, playGroupOf, sampleOf } from './voice.js';
 import { readWave } from '../dsl/wave-shape.js';
+import { oscillatorEffects, splitEffects } from './osc-effects.js';
 
 /** What the synth holds (dsp/src/synth/patch.rs) */
 export const LIMITS = { oscillators: 8, unison: 8, modulators: 16, routes: 32 };
@@ -72,7 +78,11 @@ function filterOf(store, osc, scopeKey) {
  */
 export function buildPatch(note) {
   const { store, components, scopeKey, keyScope = null, instrumentScope = null, part = 'chord', playGroup = '' } = note;
-  const oscs = oscillatorsFor(store, components, scopeKey, part, playGroup);
+  // (a note split between synths, CL-46: only some of its oscillators)
+  const only = note.only || null;
+  const oscs = oscillatorsFor(store, components, scopeKey, part, playGroup).filter(o => !only || only.has(o.name));
+  // Oscillators whose delay or reverb the synth's output goes through
+  const chained = note.chained || null;
   if (oscs.length === 0 || oscs.length > LIMITS.oscillators) return null;
   const info = noteInfo(note.env || {}, note.when ?? 0);
 
@@ -199,7 +209,12 @@ export function buildPatch(note) {
     const wave = readWave(resolveAttr(store, attrs.wave, scopeKey).value || COMPONENT_SCHEMAS.oscillator.attributes.wave.default);
     if (wave.error || wave.kind === 'harmonics' || wave.kind === 'shape') unsupported = true;
     const noise = wave.kind === 'noise';
-    if (attrs.effect !== undefined && attrs.effect !== null) unsupported = true;
+    if (attrs.effect !== undefined && attrs.effect !== null) {
+      const { perNote, shared } = splitEffects(oscillatorEffects(store, component));
+      // (a delay or reverb shared by the oscillator's notes is where this
+      // synth's output goes, when the engine gave it one)
+      if (perNote.length || (shared.length && !chained?.has(component.name))) unsupported = true;
+    }
 
     let filter = null;
     const processor = filterOf(store, component, scopeKey);

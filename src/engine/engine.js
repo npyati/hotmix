@@ -34,6 +34,8 @@ import { cancelAndHold } from './envelopes.js';
 import { ComponentRole, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
 import { buildRouting, routingSignature, routesVoice, synthRoute, routeKey } from './routing.js';
 import { oscillatorsFor } from './synth-patch.js';
+import { synthGroups, SplitVoice } from './synth-split.js';
+import { sharedChain } from './osc-effects.js';
 import { resolveChord, voiceChord, orderNotes, noteNameToMidi, combineChords, walkStep, addTones } from './voicing.js';
 import { lockedStore } from './locks.js';
 
@@ -47,7 +49,7 @@ const MONO_HANDOFF = 0.02;   // one note at a time: the last note's release, cut
 const LATE_START = 0.04;     // a synced part pressed this soon after a step plays at once
 const WALK_STEP = 0.25;      // a walking bass with no rhythm walks in quarter notes
 const MIN_STRUM_TONE = 0.03; // a tapped strum's tones sound at least this long
-const MAX_ROUTE_SYNTHS = 6;  // synths for routed notes, past which they play on browser nodes
+const MAX_ROUTE_SYNTHS = 12; // synths for routed and split notes, past which they play on browser nodes
 
 export function midiToNoteName(midiNote) {
   const octave = Math.floor(midiNote / 12) - 1;
@@ -1289,22 +1291,31 @@ export class AudioEngine {
       onEnded: (v) => this.voices.delete(v.id),
     };
 
-    // The synth engine plays the note in its one node when it can; a note
-    // or key section's own effects, and a note routed into a mix or send,
-    // stay on browser nodes (the synth renders every note into the bus)
-    // or key section's own effects stay on browser nodes. A note routed into
-    // a mix or to a send plays on a synth of its own for that route, whose
-    // output goes there (CL-91); one whose oscillators go different ways
-    // stays on browser nodes
+    // The synth engine plays the note in its one node when it can. A note
+    // or key section's own effects stay on browser nodes. A note routed
+    // into a mix or to a send plays on a synth of its own for that route,
+    // whose output goes there (CL-91); one whose oscillators go different
+    // ways, or with a delay or reverb of its own, is split between synths,
+    // one for each way (CL-46, synth-split.js)
     const scopeKey = instrumentScope || reachScope(store, keyScope, noteScope);
-    const route = routesVoice(store, components, instrumentScope, routing)
-      ? synthRoute(store, oscillatorsFor(store, components, scopeKey, part, playGroup), instrumentScope, routing, scopeKey)
-      : null;
-    const synth = scopedProcessors.length === 0 && route !== false ? this._synth(route) : null;
-    const voice = synth?.makeVoice({
+    const note = {
       store, components, noteScope, keyScope, instrumentScope, part, playGroup,
       scopeKey, env: options.env, when: t,
-    }, { ...options, store }) || new Voice(this.audioContext, store, options);
+    };
+    let voice = null;
+    if (scopedProcessors.length === 0) {
+      const oscs = oscillatorsFor(store, components, scopeKey, part, playGroup);
+      const groups = synthGroups(store, oscs, instrumentScope, routing, scopeKey);
+      if (groups === null) {
+        const route = routesVoice(store, components, instrumentScope, routing)
+          ? synthRoute(store, oscs, instrumentScope, routing, scopeKey)
+          : null;
+        if (route !== false) voice = this._synth(route)?.makeVoice(note, { ...options, store }) || null;
+      } else if (groups) {
+        voice = this._splitVoice(groups, note, { ...options, store });
+      }
+    }
+    voice ||= new Voice(this.audioContext, store, options);
 
     if (!this._heldAt(t)) this._masterGate(true, t);
     voice.start(this.busIn, t);
@@ -1320,23 +1331,26 @@ export class AudioEngine {
    * engine, or another registered in ./dsp/next.js). Each engine keeps its
    * own host; one no longer chosen is let go once its notes have ended.
    */
-  _synth(route = null) {
+  _synth(route = null, chain = null) {
     const chosen = noteEngine(this.audioContext);
     for (const [name, host] of this._noteHosts) {
-      if (host.engineName === chosen?.name || host.sounding) continue;
+      // (one playing into a delay or reverb since rebuilt is let go too)
+      const stale = host.chain && (host.chain.retired || host.chain.disposed);
+      if ((host.engineName === chosen?.name && !stale) || host.sounding) continue;
       host.dispose();
       host.routeOut?.disconnect();
       this._noteHosts.delete(name);
     }
     if (!chosen) return null;
-    const name = route ? `${chosen.name}|${route.key}` : chosen.name;
+    const name = (route ? `${chosen.name}|${route.key}` : chosen.name) + (chain ? `|chain:${this._chainId(chain)}` : '');
     let host = this._noteHosts.get(name);
     if (!host) {
-      if (route && this._noteHosts.size > MAX_ROUTE_SYNTHS) return null; // browser nodes, as before
-      const out = route ? this._routeOut(route) : null;
+      if ((route || chain) && this._noteHosts.size > MAX_ROUTE_SYNTHS) return null; // browser nodes, as before
+      const out = route || chain ? this._routeOut(route, chain) : null;
       const destination = out ? out.node : this.busIn;
       host = new SynthHost(this.audioContext, destination, chosen.make(this.audioContext, destination));
       host.engineName = chosen.name;
+      host.chain = chain;
       if (out) {
         host.routeOut = out.node;
         // (a send's share follows the document, as a browser voice's does)
@@ -1358,11 +1372,12 @@ export class AudioEngine {
    * A routed synth's output (CL-91): into its mix (or the bus), and a share
    * to each send, at the share the document gives now
    */
-  _routeOut(route) {
+  _routeOut(route, chain = null) {
     const ctx = this.audioContext;
     const node = ctx.createGain();
-    node.connect(route.into ? this._routeInput(routeKey(route.into, true)) : this.busIn);
-    const sends = route.sends.map(send => {
+    // (an oscillator's own delay or reverb plays into its mix or the bus)
+    node.connect(chain ? chain.input : route?.into ? this._routeInput(routeKey(route.into, true)) : this.busIn);
+    const sends = (route?.sends ?? []).map(send => {
       const gain = ctx.createGain();
       gain.gain.value = route.share(this.store, send.name);
       node.connect(gain);
@@ -1375,6 +1390,44 @@ export class AudioEngine {
         for (const { gain, send } of sends) smoothSet(ctx, gain.gain, route.share(store, send.name));
       },
     };
+  }
+
+  /** A number for each shared effect chain, for its synth's name */
+  _chainId(chain) {
+    this._chainIds ||= new WeakMap();
+    if (!this._chainIds.has(chain)) this._chainIds.set(chain, (this._chainSeq = (this._chainSeq || 0) + 1));
+    return this._chainIds.get(chain);
+  }
+
+  /**
+   * A note split between synths (CL-46): each group of its oscillators on
+   * the synth for where it goes. Null if any part can't be played there
+   * (the note then plays on browser nodes).
+   */
+  _splitVoice(groups, note, options) {
+    if (!noteEngine(this.audioContext)) return null;
+    const parts = [];
+    const undo = () => {
+      for (const part of parts) part.voice.host.reap(part.voice);
+      return null;
+    };
+    for (const [i, group] of groups.entries()) {
+      let chain = null;
+      if (group.chain) {
+        const into = group.route?.into ? this._routeInput(routeKey(group.route.into, true)) : null;
+        chain = sharedChain(this.audioContext, note.store, group.chain.osc.name, note.instrumentScope,
+          group.chain.effects, into || this.busIn);
+        if (!chain) return undo();
+      }
+      const host = this._synth(group.route, chain);
+      const voice = host?.makeVoice(
+        { ...note, only: group.names, chained: chain ? new Set([group.chain.osc.name]) : null },
+        { ...options, id: `${options.id}.${i}`, onEnded: () => {} },
+      );
+      if (!voice) return undo();
+      parts.push({ voice, chain });
+    }
+    return new SplitVoice(parts, options);
   }
 
   /** The chosen engine's synth host, if it has made one */

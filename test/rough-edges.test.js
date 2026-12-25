@@ -236,6 +236,7 @@ describe('1: notes routed into a mix or to a send play on the Rust synth', async
   const { AudioEngine } = await import('../src/engine/engine.js');
   const { Voice } = await import('../src/engine/voice.js');
   const { SynthVoice } = await import('../src/engine/synth-voice.js');
+  const { SplitVoice } = await import('../src/engine/synth-split.js');
   const { _markLoaded, _setChosen } = await import('../src/engine/dsp/next.js');
   const { fakeContext, manualTransport, installFakeWorklet } = await import('./helpers/fake-audio.js');
 
@@ -261,7 +262,12 @@ describe('1: notes routed into a mix or to a send play on the Rust synth', async
     engine.applySnapshot();
     engine.noteOn(midi, { velocity: 100 });
     const voices = [...engine.voices.values()];
-    return { engine, store, result, synth: voices.filter(v => v instanceof SynthVoice).length, browser: voices.filter(v => v instanceof Voice).length };
+    return {
+      engine, store, result,
+      synth: voices.filter(v => v instanceof SynthVoice).length,
+      split: voices.filter(v => v instanceof SplitVoice).length,
+      browser: voices.filter(v => v instanceof Voice).length,
+    };
   }
   const reaches = (node, target, seen = new Set()) => {
     if (node === target) return true;
@@ -301,10 +307,71 @@ describe('1: notes routed into a mix or to a send play on the Rust synth', async
     expect({ synth, browser }).toEqual({ synth: 1, browser: 0 });
   });
 
-  it('oscillators that go different ways stay on browser voices', () => {
-    const { synth, browser } = play(['mix drift', '  feedback 20', 'oscillator', '  wave sine', '  into drift', 'oscillator', '  wave square', '  volume 30']);
-    expect(synth).toBe(0);
-    expect(browser).toBe(1);
+  it('oscillators that go different ways: one note split between the synths for each way (CL-46)', () => {
+    const { engine, split, browser } = play(['mix drift', '  feedback 20', 'oscillator', '  wave sine', '  into drift', 'oscillator', '  wave square', '  volume 30']);
+    expect({ split, browser }).toEqual({ split: 1, browser: 0 });
+    const voice = [...engine.voices.values()][0];
+    expect(voice.parts).toHaveLength(2);
+    const routed = [...engine._noteHosts.entries()].find(([k]) => k.includes('into:drift'))[1];
+    expect(reaches(routed.routeOut, engine._routeInput('mix:drift'))).toBe(true);
+    expect(engine._synthHost.notes.size).toBe(1); // the square, on the bus's synth
+  });
+
+  it('an audible oscillator driving one that goes another way stays on browser voices', () => {
+    const { split, browser } = play(['mix drift', '  feedback 20', 'oscillator a', '  wave sine', '  into drift', '  pitch 0', '    modulation op * 2',
+      'oscillator op', '  wave sine', '  volume 40']);
+    expect({ split, browser }).toEqual({ split: 0, browser: 1 });
+  });
+
+  it('a silent operator goes along with each group it drives', () => {
+    const { engine, split } = play(['mix drift', '  feedback 20', 'oscillator a', '  wave sine', '  into drift', '  pitch 0', '    modulation op * 2',
+      'oscillator b', '  wave square', '  pitch 0', '    modulation op * 1',
+      'oscillator op', '  wave sine', '  volume 0']);
+    expect(split).toBe(1);
+    const parts = [...engine.voices.values()][0].parts;
+    expect(parts).toHaveLength(2);
+    for (const part of parts) {
+      expect(part.voice.host.slots.get(part.voice.slotKey).note.only.has('op')).toBe(true);
+    }
+  });
+
+  it('one random modulator read by two ways stays on browser voices (two synths would draw twice)', () => {
+    const { split, browser } = play(['mix drift', '  feedback 20', 'random wob', '  rate 4', '  depth 30',
+      'oscillator a', '  wave sine', '  into drift', '  pitch 0', '    modulation wob',
+      'oscillator b', '  wave square', '  pitch 0', '    modulation wob']);
+    expect({ split, browser }).toEqual({ split: 0, browser: 1 });
+  });
+
+  it('an oscillator with its own delay: the synth plays into that delay, shared by its notes (CL-46)', () => {
+    const { engine, split, browser } = play(['oscillator', '  wave sawtooth', '  effect echo', 'delay echo', '  time 300']);
+    expect({ split, browser }).toEqual({ split: 1, browser: 0 });
+    const [, host] = [...engine._noteHosts.entries()].find(([k]) => k.includes('chain:'));
+    expect(host.chain.users.size).toBe(1);
+    expect(reaches(host.routeOut, host.chain.input)).toBe(true);
+    expect(reaches(host.chain.input, engine.busIn)).toBe(true);
+    // a second note feeds the same delay, on the same synth
+    engine.noteOn(64, { velocity: 100 });
+    expect(host.chain.users.size).toBe(2);
+    expect(host.notes.size).toBe(2);
+  });
+
+  it('a delay of its own into a mix: through the delay, then the mix', () => {
+    const { engine, split } = play(['mix drift', '  feedback 20', 'oscillator', '  wave sine', '  into drift', '  effect echo', 'delay echo', '  time 200']);
+    expect(split).toBe(1);
+    const [, host] = [...engine._noteHosts.entries()].find(([k]) => k.includes('chain:'));
+    expect(reaches(host.chain.input, engine._routeInput('mix:drift'))).toBe(true);
+  });
+
+  it('ends once every part has ended, and lets go of the delay', () => {
+    const { engine } = play(['oscillator a', '  wave sine', '  effect echo', 'delay echo', '  time 300', 'oscillator b', '  wave square']);
+    const voice = [...engine.voices.values()][0];
+    expect(voice.parts).toHaveLength(2);
+    const chain = voice.parts.find(p => p.chain).chain;
+    voice.release(0.1);
+    expect(voice.released).toBe(true);
+    for (const part of voice.parts) part.voice.host._receive({ ended: [part.voice.synthId] });
+    expect(engine.voices.size).toBe(0);
+    expect(chain.users.size).toBe(0);
   });
 
   it('an oscillator with an effect of its own still plays on browser voices', () => {
