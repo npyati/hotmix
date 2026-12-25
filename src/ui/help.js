@@ -51,6 +51,12 @@ export function content() {
     and, on a number, what could move it; after a setting's name, the variables or choices that fit.
     Click one to write it at the cursor, or drag it into place (a component onto master attaches it).</p>
 
+    <p>A <code>module</code> is a named block of components with settings, written once and used like a built-in:
+    its name under an oscillator or master, its settings on the lines below. A <code>use</code> line at the top brings one in without pasting it,
+    from hotmix.studio (<code>use nick/tape-echo</code>, pinned to the version it found) or from an instrument saved here (<code>use tape-echo.hot</code>).
+    The <em>Modules</em> command finds them; publish one by publishing a text with a module in it.
+    Write <code>locked</code> under any section to keep its lines from being edited by accident.</p>
+
     <p class="help-more"><a href="./docs/" target="_blank" rel="noopener">The docs: a guide, every attribute, every command</a>
     · <button class="help-link" data-action="syntax">Syntax reference and shortcuts</button>
     · <a href="${REPO_URL}#readme" target="_blank" rel="noopener">How it works, and running it on your computer</a></p>

@@ -52,6 +52,7 @@ export const APP_COMMANDS = [
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
     ['Night', 'Light ink on dark paper, or back to day. Also the day/night button in the top bar.'],
     ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
+    ['Modules', 'Find a module saved in this browser or published on hotmix.studio: use it (one line at the top, pinned to its version) or copy the block in.'],
     ['Preferences', 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs and learned pads, autosave, text size.'],
   ]],
   ['help', [
