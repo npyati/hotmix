@@ -16,7 +16,7 @@ import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
 import { Transport } from './engine/transport.js';
-import { loadNewEngine, chosenEngine, chooseEngine, onEngineChange, DEFAULT_ENGINE, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
+import { loadNewEngine, chosenEngine, chooseEngine, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
@@ -2367,7 +2367,6 @@ function libraryCommands() {
 // A choice made in the Preferences dialog, applied where it lives
 function choosePreference(id, value) {
   if (id === 'night') setNight(value === null ? null : value === 'on');
-  else if (id === 'engine') chooseEngine(value);
   else if (id === 'topbar') { layout.topbar = value; applyLayout(); }
   else if (id === 'fontSize' && editorView) changeFontSize(editorView, value);
   else if (id === 'lineHeight' && editorView) changeLineHeight(editorView, value / 10);
@@ -2431,23 +2430,6 @@ function layoutCommands() {
       run: () => { layout.topbar = !layout.topbar; applyLayout(); },
     },
   ];
-}
-
-/** The new / classic engine switch beside "playing", for hearing the difference */
-function wireEngineSwitch() {
-  const button = document.getElementById('engine-switch');
-  if (!button) return;
-  const show = () => {
-    const chosen = chosenEngine();
-    button.textContent = `${chosen} engine`;
-    button.setAttribute('aria-pressed', String(chosen !== 'classic'));
-  };
-  // Between the default (the synth) and classic; ?engine=new also goes to classic
-  button.addEventListener('click', () => {
-    chooseEngine(chosenEngine() === 'classic' ? DEFAULT_ENGINE : 'classic');
-  });
-  onEngineChange(show);
-  show();
 }
 
 function wireTopBar() {
@@ -2652,7 +2634,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // HOT MIX's own processing loads alongside; until it's in (or where the
     // browser can't run it) the classic engine plays
     loadNewEngine(audioContext, workletUrl);
-    wireEngineSwitch();
 
     // Visualizer connects to the engine's persistent master gain
     visualizer = initializeVisualizer(audioEngine);

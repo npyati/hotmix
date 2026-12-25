@@ -16,7 +16,6 @@ export const PREFS_VERSION = 1;
 /** Every preference and its value when nothing is saved */
 export const PREF_DEFAULTS = Object.freeze({
   night: null,            // 'on', 'off', or null: follow the system
-  engine: null,           // 'synth', 'new' or 'classic'; null: the default
   phoneMode: 'play',      // the phone's mode: play, shape or write
   visualizer: null,       // which display the scope shows; null: the first
   editor: { fontSize: 14, lineHeight: 1.6 },
@@ -37,7 +36,8 @@ const word = (raw) => raw;
 // The keys each setting lived under before, and how its text reads
 const LEGACY = [
   ['night', 'hotmix.night', (raw) => (raw === 'on' || raw === 'off' ? raw : null)],
-  ['engine', 'hotmix.engine', (raw) => (raw === 'new' ? null : raw)],
+  // The engine is no longer a preference (Dec 24): the old key is only cleared
+  ['engine', 'hotmix.engine', () => null],
   ['phoneMode', 'hotmix.phoneMode', word],
   ['visualizer', 'hotmix.visualizer', word],
   ['editor', 'hotmix.appearance', json],

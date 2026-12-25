@@ -4,8 +4,8 @@ An engine is what turns HOT MIX's notes into sound. Everything above it is
 shared and stays HOT MIX's: the document, chords and voicing, envelopes,
 modulation, the sequencer, the bend wheel and pressure. An engine is a
 component: it adds itself to the registry in `src/engine/dsp/next.js`, and
-the app, the engine switch and `?engine=<name>` read the registry. The
-document never names an engine; the same document plays on any of them.
+the app and `?engine=<name>` read the registry. There is no switch or
+preference (Nick, Dec 24): the document never names an engine; the same document plays on any of them.
 
 ## The registry
 
@@ -24,8 +24,8 @@ chooseEngine('acme');
 
 In the running app the same calls are on `window.hotmixEngines`
 (`register`, `choose`, `list`, `chosen`), for trying an engine from the
-console. The choice is saved; an engine saved as chosen but not registered
-yet plays the default until it registers.
+console. A choice lasts for the visit and is never saved; an engine named
+in the address but not registered yet plays the default until it registers.
 
 The built-in engines:
 

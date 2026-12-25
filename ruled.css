@@ -362,8 +362,7 @@
 :root[data-theme="ruled"] .note-played { color: var(--ink); font-weight: 500; }
 :root[data-theme="ruled"] .note-sep,
 :root[data-theme="ruled"] .note-synthetic { color: var(--text-muted); }
-/* the engine switch, MIDI and the controller, in the cell's top right */
-:root[data-theme="ruled"] .engine-switch,
+/* MIDI and the controller, in the cell's top right */
 :root[data-theme="ruled"] .midi-status,
 :root[data-theme="ruled"] .controller-open {
   position: static;
@@ -379,8 +378,6 @@
 /* one column each, so they sit side by side; a long device name is cut short */
 :root[data-theme="ruled"] .midi-status { grid-column: 2; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="ruled"] .controller-open { grid-column: 3; }
-:root[data-theme="ruled"] .engine-switch { grid-column: 4; }
-:root[data-theme="ruled"] .engine-switch:hover { color: var(--ink); }
 
 /* --------------------------------------------------------------------------
    The instrument: each section a heading row, then its settings as ruled
@@ -1029,7 +1026,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 :root[data-theme="ruled"][data-layout="player"] .note-display .note-label,
-:root[data-theme="ruled"][data-layout="player"] .note-display .engine-switch,
 :root[data-theme="ruled"][data-layout="player"] .note-display .perf-line { display: none; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .midi-status { grid-column: 1; grid-row: 1; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .controller-open { grid-column: 2; grid-row: 1; }
