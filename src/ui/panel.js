@@ -1,3 +1,4 @@
+import { MODULE_VARIABLE_PREFIX } from '../dsl/modules.js';
 import { AttributeType, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, textRange } from '../dsl/schemas.js';
 import { knownSamples, fileValue } from '../engine/samples.js';
 import { instanceStore } from '../dsl/instance-store.js';
@@ -486,6 +487,7 @@ class UIGenerator {
     // For each component type
     for (const [typeKey, instances] of Object.entries(globalComponents)) {
       for (const [name, component] of Object.entries(instances)) {
+        if (this.store.generated?.has(name)) continue; // a module's own (src/dsl/modules.js)
         const section = this._createComponentSection(component);
         if (section) {
           container.appendChild(section);
@@ -498,7 +500,10 @@ class UIGenerator {
    * Generate variables section (grouped by consecutive lines)
    */
   _generateVariablesSection(container) {
-    const globalVars = this.store.variables.global;
+    // A module's settings are variables of its own (src/dsl/modules.js):
+    // they're set in the text under the line that uses the module
+    const globalVars = Object.fromEntries(Object.entries(this.store.variables.global)
+      .filter(([name]) => !name.startsWith(MODULE_VARIABLE_PREFIX)));
 
     if (Object.keys(globalVars).length === 0) return;
 
