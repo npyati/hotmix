@@ -116,7 +116,9 @@ export class SynthHost {
     }
     // A pattern step's own values are a sound of their own
     const lock = store?.lock?.key ? `|${store.lock.key}` : '';
-    return `${scope}|${part}|${playGroup}${lock}`;
+    // Part of a note split between synths is a sound of its own
+    const only = note.only ? `|${[...note.only].sort().join(',')}` : '';
+    return `${scope}|${part}|${playGroup}${lock}${only}`;
   }
 
   /**

@@ -4,8 +4,11 @@
 use super::audio::{drive_for, white, Drive, Pink, Signal};
 use super::modulator::{hash01, lfo_shape, Envelope, Rng, SmoothNoise};
 use super::patch::{
-    delta_for, ModKind, ModParam, OscParam, Patch, SampleSource, Target, CONTROLS, MAX_MODS, MAX_OSCS, MAX_UNISON, SAMPLE_ROOT_HZ,
+    delta_for, FxKind, ModKind, ModParam, OscParam, OscPatch, Patch, SampleSource, Target, CONTROLS, MAX_MODS, MAX_OSCS,
+    MAX_UNISON, SAMPLE_ROOT_HZ,
 };
+use crate::crush::Crush;
+use crate::drive::Drive as Shaper;
 use super::{Live, Overrides, SampleBuf};
 use crate::filter::{Mode, SvFilter};
 use crate::oscillator::{Oscillator, Wave};
@@ -43,6 +46,91 @@ pub struct VoiceOsc {
     /// `wave noise`: each copy's own noise, and pink's filters
     noise: Rng,
     pink: [Pink; MAX_UNISON],
+    /// Where its own effects' state starts in the voice's `fx`
+    fx_at: usize,
+}
+
+/// Effects of their own one note's oscillators hold, together (the host
+/// leaves a note with more to the browser's nodes)
+pub const VOICE_FX: usize = 4;
+
+/// One effect of an oscillator's own, for one note: whichever of these its
+/// kind uses
+struct FxState {
+    shapers: [Shaper; 2],
+    filters: [SvFilter; 2],
+    crush: [Crush; 2],
+}
+
+impl FxState {
+    fn new(sample_rate: f64) -> FxState {
+        FxState {
+            shapers: [Shaper::new(), Shaper::new()],
+            filters: [SvFilter::new(sample_rate, Mode::Lowpass), SvFilter::new(sample_rate, Mode::Lowpass)],
+            crush: [Crush::new(sample_rate), Crush::new(sample_rate)],
+        }
+    }
+}
+
+/// Equal-power gains for a position 0..1 (StereoPannerNode's)
+#[inline]
+fn pan_gains(x: f64) -> (f64, f64) {
+    ((x * FRAC_PI_2).cos(), (x * FRAC_PI_2).sin())
+}
+
+/// An oscillator's own effects on one sample, in order (osc-effects.js,
+/// as the browser's nodes run them). `mono`: the sound is one channel (no
+/// unison copies spread it), as a browser node chain carries it until a
+/// pan makes it two.
+#[inline]
+fn run_fx(fx: &mut [FxState], p: &OscPatch, live: &Live, i: usize, mut l: f64, mut r: f64, mut mono: bool) -> (f64, f64) {
+    for k in 0..p.fx_n.min(fx.len()) {
+        let v = |j: usize| live.fx(i, k, j);
+        let st = &mut fx[k];
+        match p.fx[k].kind {
+            FxKind::Distortion => {
+                let amount = v(0);
+                let mix = (v(1) / 100.0).clamp(0.0, 1.0);
+                let wl = st.shapers[0].tick(l, amount);
+                let wr = if mono { wl } else { st.shapers[1].tick(r, amount) };
+                l = l * (1.0 - mix) + wl * mix;
+                r = if mono { l } else { r * (1.0 - mix) + wr * mix };
+            }
+            FxKind::Pan => {
+                let pan = (v(0) / 100.0).clamp(-1.0, 1.0);
+                if mono {
+                    let (gl, gr) = pan_gains((pan + 1.0) / 2.0);
+                    let m = l;
+                    l = m * gl;
+                    r = m * gr;
+                    mono = false;
+                } else if pan <= 0.0 {
+                    let (gl, gr) = pan_gains(pan + 1.0);
+                    let (il, ir) = (l, r);
+                    l = il + ir * gl;
+                    r = ir * gr;
+                } else {
+                    let (gl, gr) = pan_gains(pan);
+                    let (il, ir) = (l, r);
+                    l = il * gl;
+                    r = ir + il * gr;
+                }
+            }
+            FxKind::Filter => {
+                l = st.filters[0].tick(l);
+                r = if mono { l } else { st.filters[1].tick(r) };
+            }
+            FxKind::Crush => {
+                let (bits, rate) = (v(0), v(1));
+                let mix = (v(2) / 100.0).clamp(0.0, 1.0);
+                let wl = st.crush[0].tick(l, bits, rate);
+                let wr = if mono { wl } else { st.crush[1].tick(r, bits, rate) };
+                l = l * (1.0 - mix) + wl * mix;
+                r = if mono { l } else { r * (1.0 - mix) + wr * mix };
+            }
+        }
+    }
+    (l, r)
 }
 
 #[derive(Clone, Copy)]
@@ -81,6 +169,8 @@ pub struct Voice {
     rng: Rng,
     /// Each oscillator's last samples, for the ones it drives (synth/audio.rs)
     signals: [Signal; MAX_OSCS],
+    /// Its oscillators' own effects (each oscillator's from its `fx_at`)
+    fx: Vec<FxState>,
 }
 
 impl Voice {
@@ -107,6 +197,7 @@ impl Voice {
                 tremolo_to: 1.0,
                 noise: Rng::new(1),
                 pink: [Pink::default(); MAX_UNISON],
+                fx_at: 0,
             })
             .collect();
         let noise = SmoothNoise::new(&mut rng);
@@ -132,6 +223,7 @@ impl Voice {
             control_left: 0,
             rng,
             signals: [Signal::default(); MAX_OSCS],
+            fx: (0..VOICE_FX).map(|_| FxState::new(sample_rate)).collect(),
         }
     }
 
@@ -165,6 +257,8 @@ impl Voice {
         self.fade_step = 0.0;
         self.control_left = 0;
         self.osc_count = patch.oscs.len();
+        let mut fx_at = 0;
+        let fx = &mut self.fx;
         for ((o, p), own) in self.oscs.iter_mut().zip(patch.oscs.iter()).zip(overrides.0.iter()) {
             let or = |field: usize, patch_value: f64| {
                 let v = own[field];
@@ -188,6 +282,18 @@ impl Voice {
             for f in o.filters.iter_mut() {
                 f.set_mode(p.filter.unwrap_or(Mode::Lowpass));
                 f.reset();
+            }
+            o.fx_at = fx_at;
+            for e in p.fx.iter().take(p.fx_n) {
+                // (past what the voice holds, the effect isn't run: the host never sends that)
+                let Some(st) = fx.get_mut(fx_at) else { break };
+                fx_at += 1;
+                st.shapers = [Shaper::new(), Shaper::new()];
+                for f in st.filters.iter_mut() {
+                    f.set_mode(e.mode);
+                    f.reset();
+                }
+                st.crush = [Crush::new(sample_rate), Crush::new(sample_rate)];
             }
             let e = p.envelope;
             o.envelope.start(sample_rate, or(1, e.attack), or(2, e.decay), or(3, e.sustain), or(4, e.release));
@@ -213,6 +319,23 @@ impl Voice {
                 m.envelope.start_shaped(sample_rate, e.attack, e.decay, e.sustain, e.release, x.delay, x.hold, x.curve, x.repeat);
             } else {
                 m.envelope = Envelope::idle();
+            }
+        }
+    }
+
+    /// A start that arrived `late` frames past its time: each oscillator's
+    /// copies go to the phase they would have reached at the note's pitch
+    /// (not its detune, a few cents, or its unison spread), so two synths
+    /// sharing one note (synth-split.js) stay in phase however their
+    /// messages land. The envelopes still start now.
+    pub fn catch_up(&mut self, late: u64, sample_rate: f64) {
+        if late == 0 || late > sample_rate as u64 {
+            return;
+        }
+        for o in self.oscs.iter_mut().take(self.osc_count) {
+            let phase = late as f64 * self.freq * o.octave_ratio / sample_rate;
+            for c in o.copies.iter_mut() {
+                c.set_phase(phase);
             }
         }
     }
@@ -412,6 +535,17 @@ impl Voice {
                 o.filters[0].tune(cutoff, resonance);
                 o.filters[1].tune(cutoff, resonance);
             }
+            let p = &patch.oscs[i];
+            let at = o.fx_at;
+            for k in 0..p.fx_n {
+                if p.fx[k].kind == FxKind::Filter {
+                    let (f, q) = (live.fx(i, k, 0), live.fx(i, k, 1));
+                    if let Some(st) = self.fx.get_mut(at + k) {
+                        st.filters[0].tune(f, q);
+                        st.filters[1].tune(f, q);
+                    }
+                }
+            }
         }
     }
 
@@ -486,6 +620,7 @@ impl Voice {
                     o.inc_freq = freq;
                 }
                 let filtered = o.filter.is_some();
+                let own = &patch.oscs[i];
                 let tick = |o: &mut VoiceOsc, c: usize| -> f64 {
                     if !is_sample {
                         return o.copies[c].tick_inc(o.incs[c]);
@@ -536,6 +671,14 @@ impl Voice {
                             xl = o.filters[0].tick(xl);
                             xr = o.filters[1].tick(xr);
                         }
+                    }
+                    if own.fx_n > 0 {
+                        // Its own effects come after its envelope, before its volume
+                        let e = env * tremolo;
+                        let (yl, yr) = run_fx(&mut self.fx[o.fx_at..], own, live, i, xl * e, xr * e, count == 1);
+                        l_run[k] += yl * level;
+                        r_run[k] += yr * level;
+                        continue;
                     }
                     let g = env * tremolo * level;
                     l_run[k] += xl * g;
@@ -680,6 +823,13 @@ impl Voice {
                     let signal = &mut self.signals[i];
                     signal.push((xl + xr) * 0.5 * shaped);
                     signal.wrapped = if !is_sample && !noise && after < before && dt > 0.0 { Some(after / dt) } else { None };
+                }
+                let own = &patch.oscs[i];
+                if own.fx_n > 0 {
+                    let (yl, yr) = run_fx(&mut self.fx[o.fx_at..], own, live, i, xl * shaped, xr * shaped, count == 1);
+                    l += yl * level;
+                    r += yr * level;
+                    continue;
                 }
                 let g = shaped * level;
                 l += xl * g;

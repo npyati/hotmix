@@ -11,6 +11,9 @@ pub const MAX_OSCS: usize = 8;
 pub const MAX_UNISON: usize = 8;
 pub const MAX_MODS: usize = 16;
 pub const MAX_ROUTES: usize = 32;
+/// Effects an oscillator holds of its own (the effects extension)
+pub const MAX_FX: usize = 3;
+pub const FX_FIELDS: usize = 4;
 /// Recordings one synth holds at once
 pub const MAX_SAMPLES: usize = 64;
 /// A sample plays at its recorded speed when its oscillator sounds this (c4)
@@ -72,6 +75,31 @@ pub struct Adsr {
     pub release: f64,
 }
 
+/// An effect of an oscillator's own, heard per note after its envelope
+/// (osc-effects.js): what kind, and its three values
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FxKind {
+    /// amount, mix (percent)
+    Distortion,
+    /// position (-100..100)
+    Pan,
+    /// cutoff (Hz), resonance; its mode in `mode`
+    Filter,
+    /// bits, rate (Hz), mix (percent)
+    Crush,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FxPatch {
+    pub kind: FxKind,
+    pub mode: Mode,
+    pub values: [f64; 3],
+}
+
+impl FxPatch {
+    pub const NONE: FxPatch = FxPatch { kind: FxKind::Pan, mode: Mode::Lowpass, values: [0.0; 3] };
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct OscPatch {
     pub wave: Wave,
@@ -89,6 +117,9 @@ pub struct OscPatch {
     /// A sample oscillator plays a recording (one of the synth's sample
     /// slots) instead of a wave; None is a sample not loaded (silence)
     pub sample: Option<SampleSource>,
+    /// Its own effects, in order (the first `fx_n`)
+    pub fx_n: usize,
+    pub fx: [FxPatch; MAX_FX],
 }
 
 /// A recording an oscillator plays, sped up or slowed down for pitch
@@ -275,6 +306,8 @@ impl Patch {
                 } else {
                     None
                 },
+                fx_n: 0,
+                fx: [FxPatch::NONE; MAX_FX],
             });
         }
         let mut mods = Vec::with_capacity(n_mod);
@@ -350,9 +383,12 @@ impl Patch {
         }
         let mut steps = Vec::new();
         if data[6] == 1.0 {
-            Self::decode_mod_ext(data, at, &mut mods, &mut steps)?;
+            at = Self::decode_mod_ext(data, at, &mut mods, &mut steps)?;
         } else if mods.iter().any(|m| m.kind == ModKind::Steps) {
             return None; // a steps modulator needs its values
+        }
+        if data[7] == 1.0 {
+            Self::decode_fx(data, at, &mut oscs)?;
         }
         let order = evaluation_order(n_osc, &links);
         Some(Patch { oscs, mods, routes, drift: data[4] as f64, bend_range: data[5] as f64, links, order, steps, index: RouteIndex::default() })
@@ -361,7 +397,7 @@ impl Patch {
     /// The modulator extension, from `at` (just after the routes): each
     /// modulator's [slew, phase, retrigger (0 free-running), delay, hold,
     /// curve, repeat, steps], then the steps modulators' values in order
-    fn decode_mod_ext(data: &[f32], mut at: usize, mods: &mut [ModPatch], steps: &mut Vec<f64>) -> Option<()> {
+    fn decode_mod_ext(data: &[f32], mut at: usize, mods: &mut [ModPatch], steps: &mut Vec<f64>) -> Option<usize> {
         if data.len() < at + mods.len() * MOD_EXT_FIELDS {
             return None;
         }
@@ -401,6 +437,43 @@ impl Patch {
             steps.extend(data[at..at + lens[i]].iter().map(|v| if v.is_finite() { *v as f64 } else { 0.0 }));
             at += lens[i];
         }
+        Some(at)
+    }
+
+    /// The effects extension, from `at`: for each oscillator, how many
+    /// effects, then each one's [kind, three values]
+    fn decode_fx(data: &[f32], mut at: usize, oscs: &mut [OscPatch]) -> Option<()> {
+        for o in oscs.iter_mut() {
+            let n = *data.get(at)? as usize;
+            at += 1;
+            if n > MAX_FX || data.len() < at + n * FX_FIELDS {
+                return None;
+            }
+            for k in 0..n {
+                let f = &data[at..at + FX_FIELDS];
+                at += FX_FIELDS;
+                let finite = |v: f32| if v.is_finite() { v as f64 } else { 0.0 };
+                let kind = match f[0] as i32 {
+                    0 => FxKind::Distortion,
+                    1 => FxKind::Pan,
+                    2 => FxKind::Filter,
+                    3 => FxKind::Crush,
+                    _ => return None,
+                };
+                let mode = if kind == FxKind::Filter {
+                    let m = f[1] as i32;
+                    if !(0..=3).contains(&m) {
+                        return None;
+                    }
+                    Mode::from_u32(m as u32)
+                } else {
+                    Mode::Lowpass
+                };
+                let values = if kind == FxKind::Filter { [finite(f[2]), finite(f[3]), 0.0] } else { [finite(f[1]), finite(f[2]), finite(f[3])] };
+                o.fx[k] = FxPatch { kind, mode, values };
+            }
+            o.fx_n = n;
+        }
         Some(())
     }
 
@@ -430,5 +503,8 @@ impl Patch {
             && self.mods.len() == other.mods.len()
             && self.routes.len() == other.routes.len()
             && self.links.len() == other.links.len()
+            && self.oscs.iter().zip(other.oscs.iter()).all(|(a, b)| {
+                a.fx_n == b.fx_n && a.fx.iter().zip(b.fx.iter()).take(a.fx_n).all(|(x, y)| x.kind == y.kind && x.mode == y.mode)
+            })
     }
 }
