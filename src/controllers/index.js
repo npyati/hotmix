@@ -43,6 +43,9 @@ import arturiaKeylab61Mk3 from './arturia-keylab-61-mk3.js';
 import arturiaMinifreak from './arturia-minifreak.js';
 import novationLaunchControl3 from './novation-launch-control-3.js';
 import novationLaunchControlXl3 from './novation-launch-control-xl-3.js';
+import korgMinilogueXd from './korg-minilogue-xd.js';
+import rolandTr8s from './roland-tr-8s.js';
+import novationCircuitTracks from './novation-circuit-tracks.js';
 
 export const CONTROLLERS = [
   arturiaMiniLabMk2,
@@ -87,6 +90,9 @@ export const CONTROLLERS = [
   arturiaMinifreak,
   novationLaunchControl3,
   novationLaunchControlXl3,
+  korgMinilogueXd,
+  rolandTr8s,
+  novationCircuitTracks,
 ];
 
 /** The drawing for a MIDI port name, or null when none matches */
