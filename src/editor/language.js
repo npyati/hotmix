@@ -115,7 +115,7 @@ export const hotmixLanguage = StreamLanguage.define({
           return 'propertyName';
         }
         state.role = 'event';
-        if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
+        if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) return 'propertyName';
       }
       // A pattern or a scene opens at the margin; a pattern's steps start
       // with their number
@@ -181,7 +181,7 @@ export const hotmixLanguage = StreamLanguage.define({
         return 'propertyName';
       }
       state.role = 'value';
-      if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
+      if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) return 'propertyName';
     }
 
     if (state.role === 'duration' && stream.match(/^(?:bars?|beats?)(?=\s|$)/)) {
@@ -200,7 +200,7 @@ export const hotmixLanguage = StreamLanguage.define({
     if (state.role === 'event' && stream.match(/^(?:chord|for)(?=\s|$)/)) return 'propertyName';
     if (stream.match(/^-?\d+\.?\d*/)) return 'number';
     if (stream.match(/^[+\-*/()=\[\],]/)) return 'operator';
-    if (stream.match(/^[a-zA-Z_][\w]*/)) {
+    if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) {
       if (state.role === 'modref') return 'link';
       if (state.role === 'decl') return 'variableName';
       if (state.role === 'event') return 'string';
