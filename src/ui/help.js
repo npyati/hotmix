@@ -16,7 +16,7 @@ const REPO_URL = 'https://github.com/npyati/hotmix';
 // Shared with the Claude panel's hosted-site explainer
 export const LOCAL_SETUP_HTML = `
   <ol class="help-steps">
-    <li>Install <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> and sign in once by running <code>claude</code> in a terminal.</li>
+    <li>Install <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> and sign in once by running <code>claude</code> in a terminal. Codex, Gemini or another agent work too: see <a href="./docs/contributing.html#agent" target="_blank" rel="noopener">wire your code agent</a>.</li>
     <li>Get HOT MIX and start it:
       <pre>git clone ${REPO_URL}
 cd hotmix

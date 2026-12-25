@@ -90,4 +90,62 @@ process.stdin.on('end', () => {
       fs.rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  it('with HOTMIX_AGENT=codex, runs codex exec and the page hears it in the panel’s shapes', async () => {
+    const bin = path.join(tmp, 'codex-bin');
+    fs.mkdirSync(bin);
+    const sent = path.join(tmp, 'codex-sent.txt');
+    fs.writeFileSync(path.join(bin, 'codex'), `#!/usr/bin/env node
+const fs = require('fs');
+let input = '';
+process.stdin.on('data', d => { input += d; });
+process.stdin.on('end', () => {
+  fs.writeFileSync(${JSON.stringify(sent)}, JSON.stringify({ input, args: process.argv.slice(2) }));
+  console.log(JSON.stringify({ type: 'thread.started', thread_id: '${SESSION}' }));
+  fs.writeFileSync('instrument.mix', 'name bells\\npad 1\\n');
+  console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text: 'Added a pad.' } }));
+  console.log(JSON.stringify({ type: 'turn.completed', usage: {} }));
+});
+`, { mode: 0o755 });
+    const oldPath = process.env.PATH;
+    const oldAgent = process.env.HOTMIX_AGENT;
+    process.env.PATH = `${bin}${path.delimiter}${oldPath}`;
+    process.env.HOTMIX_AGENT = 'codex';
+    const chatId = `codex${Date.now()}`;
+    const ws = path.resolve('.claude-live', chatId);
+    try {
+      const handlers = new Map();
+      claudeLivePlugin().configureServer({ middlewares: { use: (route, fn) => handlers.set(route, fn) } });
+      const req = new EventEmitter();
+      Object.assign(req, { method: 'POST', headers: {} });
+      const lines = [];
+      const done = new Promise(resolve => {
+        const res = new EventEmitter();
+        Object.assign(res, {
+          statusCode: 200, destroyed: false, writableEnded: false,
+          setHeader() {}, writeHead() {},
+          write: (chunk) => { lines.push(...String(chunk).split('\n').filter(Boolean)); },
+          end: (chunk) => { if (chunk) lines.push(String(chunk)); res.writableEnded = true; resolve(); },
+        });
+        handlers.get('/api/claude/chat')(req, res);
+      });
+      // the panel's Claude model rides along and is ignored
+      req.emit('data', JSON.stringify({ message: 'add a pad', doc: 'name bells\n', chat_id: chatId, model: 'sonnet' }));
+      req.emit('end');
+      await done;
+      const events = lines.map(l => JSON.parse(l));
+      expect(events[0]).toEqual({ type: 'system', subtype: 'init', session_id: SESSION });
+      expect(events.find(e => e.type === 'doc_update')?.text).toBe('name bells\npad 1\n');
+      expect(events.find(e => e.event?.type === 'content_block_delta')?.event.delta.text).toBe('Added a pad.');
+      expect(events.some(e => e.type === 'server_error')).toBe(false);
+      const { input, args } = JSON.parse(fs.readFileSync(sent, 'utf8'));
+      expect(args.slice(0, 2)).toEqual(['exec', '--json']);
+      expect(input.endsWith('add a pad')).toBe(true);
+    } finally {
+      process.env.PATH = oldPath;
+      if (oldAgent === undefined) delete process.env.HOTMIX_AGENT;
+      else process.env.HOTMIX_AGENT = oldAgent;
+      fs.rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

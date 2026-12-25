@@ -88,14 +88,52 @@ site builds without Rust. After changing anything in `dsp/`, run
 `npm run build:dsp`, which needs Rust from rustup with the
 `wasm32-unknown-unknown` target.
 
-Run locally, the *claude* button (Cmd/Ctrl+J) opens a chat with
-[Claude Code](https://claude.com/claude-code) that edits the instrument as
-you watch. It needs the `claude` command installed and signed in.
-
 Pushing to `main` releases both sites through Cloudflare: the root
 `wrangler.jsonc` is play.hotmix.studio, `home/` is hotmix.studio and
 Instruments (see [home/README.md](home/README.md)). GitHub runs the tests on
 every push.
+
+Run locally, the *claude* button (Cmd/Ctrl+J) opens a chat with a code
+agent that edits the instrument as you watch. It uses
+[Claude Code](https://claude.com/claude-code) unless you choose another.
+
+### Wire your code agent
+
+The `HOTMIX_AGENT` variable picks the agent when you start the dev server.
+Install the agent's command and sign in to it once in a terminal first.
+The agent works in its own folder under `.claude-live/`, one per chat,
+and can change only the instrument there.
+
+**Claude Code** (the default). Install it, run `claude` once to sign in,
+then `npm run dev`. The panel's menu picks Haiku, Sonnet or Opus.
+
+**Codex.** Install the [Codex CLI](https://developers.openai.com/codex/cli)
+(`npm i -g @openai/codex`), run `codex` once to sign in, then start
+HOT MIX with `HOTMIX_AGENT=codex npm run dev`. It runs `codex exec` in
+its workspace-write sandbox, so it writes only in the chat's folder.
+
+**Gemini.** Install the [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+(`npm i -g @google/gemini-cli`), run `gemini` once to sign in, then start
+HOT MIX with `HOTMIX_AGENT=gemini npm run dev`. It may edit files
+without asking; shell commands are refused.
+
+For Codex and Gemini, `HOTMIX_AGENT_MODEL` sets the model, for example
+`HOTMIX_AGENT_MODEL=gemini-2.5-flash`. Without it they use their own default.
+
+**Anything else.** Give a command line:
+`HOTMIX_AGENT=custom HOTMIX_AGENT_COMMAND='my-agent --headless' npm run dev`.
+It runs through `/bin/sh` in the chat's folder, which holds
+`instrument.mix` (the instrument it edits) and `SYNTAX.md` (the language).
+The message arrives on stdin. HOT MIX's instructions for the agent are in
+`$HOTMIX_SYSTEM_NOTE`. The other variables are `HOTMIX_DOC` (the
+instrument's path), `HOTMIX_WORKSPACE`, `HOTMIX_UPLOADS` (pasted images)
+and `HOTMIX_SESSION_ID` (empty on a new chat). Each line it prints shows
+as its reply. To be resumed next turn, print
+`{"type":"system","subtype":"init","session_id":"<a uuid>"}`. HOT MIX does
+not sandbox a custom command, so keep it to the folder yourself.
+
+If the panel says it is not connected, the dev server could not find the
+command. Check that it runs in the same terminal, then restart `npm run dev`.
 
 ## How it is built
 

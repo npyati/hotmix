@@ -1,5 +1,6 @@
 /**
- * Claude panel — chat with the local Claude Code CLI about the live
+ * Claude panel — chat with a local code agent (Claude Code by default;
+ * Codex, Gemini CLI or any command via HOTMIX_AGENT) about the live
  * document. Each send POSTs to the dev server's /api/claude/chat, which
  * runs `claude -p` headless over a sandboxed mirror of the document and
  * streams stream-json back as NDJSON; {type:'doc_update'} events carry
@@ -42,6 +43,15 @@ function chatBlank(model) {
   };
 }
 
+// What the dev server's ping said: which agent is wired up, and its models
+let agent = { agent: 'claude', label: 'Claude Code', models: CHAT_MODELS.map(([v]) => v) };
+
+// Sessions belong to the agent that started them: a chat begun with one
+// agent starts afresh with another
+function sessionFor(c) {
+  return (c.agent || 'claude') === agent.agent ? c.sessionId : null;
+}
+
 let state = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(CHAT_KEY));
@@ -76,7 +86,7 @@ function save() {
     localStorage.setItem(CHAT_KEY, JSON.stringify({
       open: state.open, pos: state.pos, size: state.size, activeId: state.activeId,
       chats: state.chats.map(c => ({
-        id: c.id, model: c.model, sessionId: c.sessionId, unread: c.unread,
+        id: c.id, model: c.model, sessionId: c.sessionId, agent: c.agent, unread: c.unread,
         messages: c.messages.slice(-100),
       })),
     }));
@@ -414,7 +424,7 @@ async function run(c, text, asst, allowRetry) {
   const ctrl = new AbortController();
   runs.set(c.id, ctrl);
   render();
-  const sentSession = c.sessionId;
+  const sentSession = sessionFor(c);
   let errText = null;
   const seenTools = new Set();
   // The document as Claude last saw it: each update is applied as the
@@ -428,6 +438,7 @@ async function run(c, text, asst, allowRetry) {
       base = ev.text;
     } else if (ev.type === 'system' && ev.subtype === 'init') {
       c.sessionId = ev.session_id;
+      c.agent = agent.agent;
     } else if (ev.type === 'stream_event' && ev.event) {
       const e = ev.event;
       if (e.type === 'content_block_start' && e.content_block?.type === 'text') {
@@ -449,7 +460,7 @@ async function run(c, text, asst, allowRetry) {
         }
       }
     } else if (ev.type === 'result') {
-      if (ev.session_id) c.sessionId = ev.session_id;
+      if (ev.session_id) { c.sessionId = ev.session_id; c.agent = agent.agent; }
       if (ev.is_error) errText = ev.result || ev.subtype || 'Claude returned an error';
     } else if (ev.type === 'server_error') {
       errText = ev.error;
@@ -465,7 +476,7 @@ async function run(c, text, asst, allowRetry) {
         chat_id: c.id,
         message: text,
         model: c.model,
-        session_id: c.sessionId,
+        session_id: sentSession,
         doc: base,
         syntax: syntaxMarkdown(),
       }),
@@ -494,7 +505,7 @@ async function run(c, text, asst, allowRetry) {
   runs.delete(c.id);
 
   // A dead --resume id (cleaned-up session) -> retry once on a fresh session
-  if (errText && sentSession && allowRetry && /no conversation found/i.test(errText)) {
+  if (errText && sentSession && allowRetry && /no conversation found|invalid session identifier|failed to find session/i.test(errText)) {
     c.sessionId = null;
     asst.parts = [];
     await run(c, text, asst, false);
@@ -508,7 +519,14 @@ async function run(c, text, asst, allowRetry) {
 
 // Hosted site: same button and frame, but the panel explains what it does
 // when HOT MIX runs locally instead of chatting
-function initOffline() {
+function initOffline(status) {
+  // A dev server that answered, with no agent to run: say which and why
+  const why = status ? `<p class="claude-offline-why">HOT MIX is set to use ${esc(status.label || status.agent)}${
+    status.agent && status.agent !== 'claude' ? ` (<code>HOTMIX_AGENT=${esc(status.agent)}</code>)` : ''}, ${
+    status.error ? esc(status.error)
+      : status.agent === 'custom' ? 'but <code>HOTMIX_AGENT_COMMAND</code> is not set'
+      : `but the <code>${esc(status.command || status.agent)}</code> command was not found`}.
+    See <a href="./docs/contributing.html#agent" target="_blank" rel="noopener">wire your code agent</a> to set it up, then restart <code>npm run dev</code>.</p>` : '';
   const root = document.createElement('div');
   root.id = 'claude-root';
   root.innerHTML = `
@@ -519,6 +537,7 @@ function initOffline() {
         <button class="claude-icon-btn" id="claude-close" title="Close">×</button>
       </div>
       <div class="claude-offline help-body">
+        ${why}
         <p>Claude edits your instrument with you, live. Ask for "a warmer pad", "add a slow filter sweep"
         or "make the bass punchier", and the text and sound change as it works.</p>
         <p>Paste screenshots, run several chats side by side in tabs, and pick the model per chat.
@@ -557,27 +576,34 @@ export async function initClaudePanel(opts) {
   // The chat needs the dev server's CLI bridge; without it, explain
   // (a built site has no server to ask, so it doesn't)
   let live = false;
+  let status = null;
   if (!import.meta.env?.PROD) {
     try {
       const ping = await fetch('/api/claude/ping');
-      live = ping.ok && !!(await ping.json()).ok;
+      if (ping.ok) {
+        status = await ping.json();
+        live = !!status.ok;
+      }
     } catch (e) { /* no dev server */ }
   }
   if (!live) {
-    initOffline();
+    initOffline(status);
     return;
   }
+  agent = { agent: status.agent || 'claude', label: status.label || 'Claude Code', models: status.models || null };
+  const isClaude = agent.agent === 'claude';
+  const models = CHAT_MODELS.filter(([v]) => agent.models && agent.models.includes(v));
 
   const root = document.createElement('div');
   root.id = 'claude-root';
   root.innerHTML = `
-    <button id="claude-fab" title="Ask Claude (⌘J)">${CLAUDE_LOGO}</button>
+    <button id="claude-fab" title="Ask ${esc(agent.label)} (⌘J)">${CLAUDE_LOGO}</button>
     <div id="claude-panel">
       <div class="claude-head">
-        <span class="claude-title">${CLAUDE_LOGO} claude</span>
-        <select id="claude-model" title="Model for this chat">
-          ${CHAT_MODELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
-        </select>
+        <span class="claude-title">${isClaude ? `${CLAUDE_LOGO} claude` : esc(agent.agent)}</span>
+        ${models.length ? `<select id="claude-model" title="Model for this chat">
+          ${models.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+        </select>` : ''}
         <button class="claude-icon-btn" id="claude-close" title="Close (⌘J)">×</button>
       </div>
       <div id="claude-tabs"></div>
@@ -627,11 +653,13 @@ export async function initClaudePanel(opts) {
   panel.addEventListener('paste', onPaste);
 
   const sel = document.getElementById('claude-model');
-  sel.value = activeChat().model;
-  sel.addEventListener('change', () => {
-    activeChat().model = sel.value;
-    save();
-  });
+  if (sel) {
+    sel.value = activeChat().model;
+    sel.addEventListener('change', () => {
+      activeChat().model = sel.value;
+      save();
+    });
+  }
 
   const ta = document.getElementById('claude-input');
   ta.addEventListener('keydown', e => {
