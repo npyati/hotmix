@@ -77,6 +77,67 @@ fn wrap(p: f64) -> f64 {
     p - p.floor()
 }
 
+/// Corey Beard's upper edge (Dec 23, audit/oscillators on his branch): a
+/// saw, square or pulse keeps the two-sample step up to START cycles per
+/// sample, then crossfades to a four-sample step by FULL. High notes keep
+/// their fundamental and fold far less back into the audible range (on a
+/// 7,043 Hz pulse the unwanted tone drops about 24 dB). Worked out per
+/// sample from the step alone, so pulse width can change at any sample.
+struct UpperEdge {
+    step: f64,
+    reciprocal: f64,
+    curvature: f64,
+    blend: f64,
+}
+
+impl UpperEdge {
+    const START: f64 = 1.0 / 22.0;
+    const FULL: f64 = 1.0 / 16.0;
+
+    #[inline(always)]
+    fn new(dt: f64) -> UpperEdge {
+        // Match the original fundamental. Approximate
+        // ((pi*dt / sin(pi*dt))^2 - 1) / z for z = (pi*dt)^2.
+        let z = PI * PI * dt * dt;
+        let curvature = (1.0 / 3.0 + z * (1.0 / 15.0 + z * (0.0108195 + z * (0.00106791 + z * 0.00040296)))) as f32 as f64;
+        let t = ((dt - Self::START) / (Self::FULL - Self::START)).min(1.0);
+        let blend = (t * t * (3.0 - 2.0 * t)) as f32 as f64;
+        UpperEdge { step: dt, reciprocal: 1.0 / dt, curvature, blend }
+    }
+
+    // Integral of a cubic B-spline with a second-derivative correction,
+    // blended with the original quadratic. x is distance in samples.
+    #[inline(always)]
+    fn side(&self, x: f64) -> f64 {
+        let k = self.curvature;
+        let w = self.blend;
+        if x < 1.0 {
+            let a = 2.0 + w * (k - 2.0 / 3.0);
+            let b = -1.0 + w * (1.0 - 0.75 * k);
+            -1.0 + x * (a + x * (b + x * w * (-2.0 / 3.0 + x * 0.25)))
+        } else {
+            let u = (2.0 - x) * (2.0 - x);
+            w * u * (0.25 * k - u / 12.0)
+        }
+    }
+
+    #[inline(always)]
+    fn at(&self, t: f64) -> f64 {
+        let offset = t - (t + 0.5).floor();
+        let distance = offset.abs();
+        let radius = self.step + self.step;
+        if distance >= radius {
+            return 0.0;
+        }
+        let mut y = self.side(distance * self.reciprocal);
+        // Above a quarter cycle per sample, adjacent periods can overlap.
+        if 1.0 - distance < radius {
+            y -= self.side((1.0 - distance) * self.reciprocal);
+        }
+        y * 1.0f64.copysign(offset)
+    }
+}
+
 pub struct Oscillator {
     sample_rate: f64,
     wave: Wave,
@@ -163,6 +224,16 @@ impl Oscillator {
         let dt = inc.abs();
         let y = if dt >= 0.5 {
             0.0
+        } else if dt > UpperEdge::START && matches!(self.wave, Wave::Square | Wave::Pulse | Wave::Sawtooth) {
+            let edge = UpperEdge::new(dt);
+            if self.wave == Wave::Sawtooth {
+                let t = wrap(p + 0.5);
+                (2.0 * t - 1.0 - edge.at(t)) / GIBBS
+            } else {
+                let d = if self.wave == Wave::Pulse { self.duty } else { 0.5 };
+                let naive = if p < d { 1.0 } else { -1.0 };
+                (naive - (2.0 * d - 1.0) + edge.at(p) - edge.at(p - d)) / GIBBS
+            }
         } else {
             match self.wave {
                 Wave::Sine => (2.0 * PI * p).sin(),
@@ -316,6 +387,60 @@ mod tests {
         assert!(mean.abs() < 1e-3, "dc {}", mean);
         let high = samples.iter().filter(|&&y| y > 0.0).count() as f64 / n as f64;
         assert!((high - 0.2).abs() < 0.01, "high {}", high);
+    }
+
+    #[test]
+    fn upper_edges_keep_the_fundamental_and_reduce_the_fold() {
+        // Corey's check: a 3,521 Hz note at 48 kHz, against the two-sample step
+        let hz = 3521.0;
+        for wave in [Wave::Sawtooth, Wave::Square, Wave::Pulse] {
+            let mut osc = Oscillator::new(SR, wave);
+            let duty = if wave == Wave::Pulse { 0.23 } else { 0.5 };
+            osc.set_duty(duty);
+            let mut old = Vec::new();
+            let mut new = Vec::new();
+            for _ in 0..48000 {
+                let p = osc.phase;
+                let dt = hz / SR;
+                let reference = if wave == Wave::Sawtooth {
+                    let t = wrap(p + 0.5);
+                    2.0 * t - 1.0 - blep(t, dt)
+                } else {
+                    let level = if p < duty { 1.0 } else { -1.0 };
+                    level - (2.0 * duty - 1.0) + blep(p, dt) - blep(wrap(p - duty), dt)
+                };
+                old.push(reference / GIBBS);
+                new.push(osc.tick(hz));
+            }
+            let change = 10.0 * (power(&new, hz) / power(&old, hz)).log10();
+            assert!(change.abs() < 0.001, "{:?} fundamental moved {} dB", wave as u8, change);
+            let fold = SR - 11.0 * hz;
+            assert!(power(&new, fold) < 0.04 * power(&old, fold));
+        }
+    }
+
+    #[test]
+    fn overlapping_edges_and_crossover_are_continuous() {
+        for wave in [Wave::Sawtooth, Wave::Square, Wave::Pulse] {
+            for dt in [UpperEdge::START, UpperEdge::FULL, 0.25, 0.49] {
+                let mut osc = Oscillator::new(SR, wave);
+                osc.set_duty(0.01);
+                for i in 0..1024 {
+                    let p = i as f64 / 1024.0;
+                    osc.phase = p;
+                    let lo = osc.tick((dt - 1e-9) * SR);
+                    osc.phase = p;
+                    let hi = osc.tick(-(dt + 1e-9) * SR);
+                    assert!((hi - lo).abs() < 1e-6);
+                }
+            }
+        }
+        let mut pulse = Oscillator::new(SR, Wave::Pulse);
+        let mut square = Oscillator::new(SR, Wave::Square);
+        for i in 0..12000 {
+            let hz = 2.0 * i as f64;
+            assert!((pulse.tick(hz) - square.tick(hz)).abs() < 1e-9);
+        }
     }
 
     #[test]
