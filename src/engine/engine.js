@@ -27,6 +27,7 @@ import { setDelayLimit } from './delay-limit.js';
 import { onEngineChange, noteEngine } from './dsp/next.js';
 import { SynthHost } from './synth-host.js';
 import { createProcessor, createModulatorFor, createLimiter, limiterSignature, processorSignature, roleOf } from './component-factory.js';
+import { nativeMasterSettings } from './native-master.js';
 import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.js';
 import { resolveAttr, resolveNumeric, reachOrder, reachScope, isFirst } from './resolve.js';
 import { smoothSet } from './param.js';
@@ -470,6 +471,7 @@ export class AudioEngine {
     const volume = resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
       TRIGGER_SCHEMAS.master.attributes.volume.default);
     smoothSet(this.audioContext, this.masterGain.gain, Math.max(0, Math.min(1, volume / 100)));
+    this._sendNativeMaster(volume);
 
     return structureChanged;
   }
@@ -1329,6 +1331,8 @@ export class AudioEngine {
       this._noteHosts.delete(name);
     }
     if (!chosen) return null;
+    // The app's native synth plays outside the page, past its routing
+    if (route && chosen.name === 'native') return null;
     const name = route ? `${chosen.name}|${route.key}` : chosen.name;
     let host = this._noteHosts.get(name);
     if (!host) {
@@ -1337,6 +1341,7 @@ export class AudioEngine {
       const destination = out ? out.node : this.busIn;
       host = new SynthHost(this.audioContext, destination, chosen.make(this.audioContext, destination));
       host.engineName = chosen.name;
+      if (host.native) this._sendNativeMaster(null, host);
       if (out) {
         host.routeOut = out.node;
         // (a send's share follows the document, as a browser voice's does)
@@ -1381,6 +1386,17 @@ export class AudioEngine {
   get _synthHost() {
     const chosen = noteEngine(this.audioContext);
     return (chosen && this._noteHosts.get(chosen.name)) || undefined;
+  }
+
+  /** A native synth plays past the page's master chain: it gets its own */
+  _sendNativeMaster(volume = null, host = this._synthHost) {
+    if (!host?.native) return;
+    volume ??= resolveNumeric(this.store, this.store.getTriggerAttribute('master', 'volume'), null,
+      TRIGGER_SCHEMAS.master.attributes.volume.default);
+    host.setMaster(nativeMasterSettings(this.store, this._masterRefs(), {
+      volume,
+      limiter: this._masterSetting('limiter') === 'on',
+    }));
   }
 
   _stealCandidate() {

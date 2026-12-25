@@ -4,7 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function dspSourceHash(crate) {
-  const files = ['Cargo.toml', ...readdirSync(join(crate, 'src')).filter(f => f.endsWith('.rs')).sort().map(f => `src/${f}`)];
+  // Every .rs under src/, subfolders included (synth/, ffi/, native/)
+  const rust = readdirSync(join(crate, 'src'), { recursive: true })
+    .map(f => String(f).split('\\').join('/'))
+    .filter(f => f.endsWith('.rs'))
+    .sort();
+  const files = ['Cargo.toml', ...rust.map(f => `src/${f}`)];
   const hash = createHash('sha256');
   for (const file of files) {
     hash.update(`${file}\n`);
