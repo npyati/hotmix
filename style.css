@@ -700,7 +700,8 @@ input[type="range"]::-moz-range-thumb:hover {
 /* Syntax cheatsheet + help — same dialog frame */
 #cheatsheet,
 #help,
-#preferences {
+#preferences,
+#modules {
   position: fixed;
   top: 50%;
   left: 50%;

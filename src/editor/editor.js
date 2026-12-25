@@ -11,6 +11,7 @@ import { syntaxHighlighting, indentUnit, indentOnInput } from '@codemirror/langu
 import { hotmixLanguage, hotmixHighlightStyle } from './language.js';
 import { appearanceExtension } from './appearance.js';
 import { foldExtension } from './fold.js';
+import { lockedExtension } from './locked.js';
 
 // Marks transactions that originate from the instrument panel, so the sync
 // pipeline can skip panel regeneration (replaces the isUpdatingFromText flag)
@@ -181,6 +182,7 @@ export function createEditor({ parent, doc, extraKeymap = [], extensions = [], o
       indentOnInput(),
       loopLineExtension,
       foldExtension,
+      lockedExtension,
       hotmixTheme,
       // Long lines (mostly comments) wrap instead of running off the pane
       EditorView.lineWrapping,

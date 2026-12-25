@@ -24,6 +24,7 @@ import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
 import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
+import { createModuleStore, pinnedUseLine } from './module-store.js';
 import { readName, writeName, nameChange } from './doc-name.js';
 import { encodeShare, decodeShare, sharePayload, shareFlags } from './share.js';
 import { RELEASE, stampDocument, readStamp, runningRelease, placeFor, releaseAddress, storageKey } from './release.js';
@@ -71,6 +72,7 @@ import { portableFor, portableScope, portableSource, portableName } from './midi
 import { newStepLine } from './ui/step-row.js';
 import { getPref, setPref, updatePref } from './prefs.js';
 import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
+import { setupModulesDialog, toggleModulesDialog, useInsertion } from './ui/modules-dialog.js';
 import { setupSpread, toggleSpread } from './ui/spread.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
 import { lineChanges } from './editor/doc-merge.js';
@@ -92,9 +94,56 @@ let editorView = null;
 let panelFilter = null; // the top bar's panel filter (src/ui/filter.js)
 let sequencer = null;   // the loop sequencer under the panes (src/ui/sequencer.js)
 
+let moduleStore = null;
+
+// The Modules dialog's "use": a line at the top, under the name
+function insertUseLine(useLine) {
+  const view = editorView;
+  if (!view) return;
+  const at = useInsertion(view.state.doc.toString(), useLine);
+  if (!at) { flashStatus('already used here'); return; }
+  const from = at.line <= view.state.doc.lines ? view.state.doc.line(at.line).from : view.state.doc.length;
+  const insert = at.line <= view.state.doc.lines ? `${useLine}\n` : `\n${useLine}`;
+  view.dispatch({ changes: { from, insert }, userEvent: 'input.module' });
+  flashStatus(`${useLine}: now write its name under an oscillator or master`, 5000);
+}
+
+// Its "copy": the block, pasted at the end with its # from line
+function insertModuleCopy(block) {
+  const view = editorView;
+  if (!view) return;
+  const doc = view.state.doc;
+  const sep = doc.length === 0 ? '' : doc.toString().endsWith('\n\n') ? '' : doc.toString().endsWith('\n') ? '\n' : '\n\n';
+  view.dispatch({ changes: { from: doc.length, insert: `${sep}${block}\n` }, userEvent: 'input.module', scrollIntoView: true });
+}
+
+// "use nick/tape-echo" becomes "use nick/tape-echo 3f9a1c0b2e" once the
+// newest version is known, so the instrument always sounds the same
+function pinUse(ref, version) {
+  const doc = editorView?.state.doc;
+  if (!doc) return;
+  const changes = [];
+  for (let n = 1; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    const pinned = pinnedUseLine(line.text, ref, version);
+    if (pinned) changes.push({ from: line.from, to: line.to, insert: pinned });
+  }
+  if (changes.length) editorView.dispatch({ changes });
+}
+
 function initializeNewArchitecture() {
   initializeChordValues();
   initializeParser();
+  // `use` lines: modules from this browser's library or hotmix.studio
+  // (src/module-store.js); a fetched one makes the document read again
+  moduleStore = createModuleStore({
+    library: { get: (name) => library.get(name) },
+    onArrive: (use, { version, error }) => {
+      if (!error && use.kind === 'community' && !use.version) pinUse(use.ref, version);
+      syncUIFromText();
+    },
+  });
+  parser.moduleSource = (use) => moduleStore.source(use);
   initializeUIGenerator();
   // Variable names in the panel link to their definitions in the editor
   uiGenerator.onVariableLink = (name) => editorView && goToVariable(editorView, name);
@@ -2486,6 +2535,11 @@ function createAppEditor(initialDoc) {
       run: () => toggleSpread(),
     },
     {
+      name: 'Modules',
+      description: 'Find a module saved here or on hotmix.studio, and use it (one line at the top) or copy it in',
+      run: () => toggleModulesDialog(),
+    },
+    {
       name: 'Preferences',
       description: 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs, autosave, text size',
       run: () => togglePreferences(),
@@ -2673,6 +2727,13 @@ document.addEventListener('DOMContentLoaded', () => {
       setInputOn: setMIDIInputOn,
     });
     setupPreferences({ choose: choosePreference, devices: () => connectedMIDI });
+    setupModulesDialog({
+      library: () => library,
+      search: (q) => moduleStore.search(q),
+      moduleText: (use) => moduleStore.textOf(use),
+      insertUse: (line) => insertUseLine(line),
+      insertCopy: (block) => insertModuleCopy(block),
+    });
     wirePanelScrollsText();
     setupSpread({
       getText: getDocumentText,

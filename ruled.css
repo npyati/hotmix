@@ -1174,6 +1174,22 @@
 /* Preferences (src/ui/preferences.js): a label, then its choices as words,
    the chosen one underlined in ink */
 #preferences { width: min(560px, calc(100vw - 40px)); }
+/* Modules (src/ui/modules-dialog.js): the same rows, with a search line */
+.modules-search {
+  margin: 12px 16px 0;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+}
+.modules-search:focus { border-bottom-color: var(--ink); }
+.modules-note { color: var(--text-off); }
+.modules-empty { color: var(--text-off); font-size: 13px; margin: 8px 0; }
 .prefs-body h3 { font-family: var(--font-ui); color: var(--text); }
 .prefs-row {
   display: grid;

@@ -10,6 +10,7 @@ import { parseSong, attachSong } from './song.js';
 import { parsePattern, parseScene } from './pattern.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
+import { expandModules } from './modules.js';
 
 // The names a component written without one is given, in order (the pool
 // repeats a few words)
@@ -315,7 +316,12 @@ class Parser {
     this.store.reset();
     this.context.reset();
 
-    const lines = text.split('\n');
+    // Modules and `use` lines become plain components first (modules.js);
+    // the lines that expansion writes are mapped back below
+    this.store.generated = new Set();
+    const expanded = expandModules(text, this.moduleSource);
+    this.lastModules = expanded;
+    const lines = (expanded.changed ? expanded.text : text).split('\n');
     // Kept for looking ahead: a section's `from` line names its device
     this._lines = lines;
     this._name = null;
@@ -426,6 +432,10 @@ class Parser {
     this._checkPatterns(patterns, scenes);
     this._checkTriggerActions(loop, song, scenes);
 
+    if (expanded.changed) this._mapModuleLines(expanded, { loop, song, patterns, scenes });
+    this.context.errors.push(...expanded.errors);
+    this.context.warnings.push(...expanded.warnings);
+
     // Source map: line <-> node lookups for editor features
     // (cursor->panel sync, UI->text write-back, diagnostics)
     const lineMap = this.context.sourceMap;
@@ -473,6 +483,54 @@ class Parser {
       // Components written without a name, and the name each was given
       autoNames: this.context.autoNames,
     };
+  }
+
+  /**
+   * After modules were expanded (modules.js), every line number read from
+   * the expanded text goes back to the document's: errors to the line they
+   * belong to, and what was generated leaves the source map, so the panel
+   * and write-back only ever touch the document's own lines.
+   */
+  _mapModuleLines({ origin, blame }, blocks) {
+    const toDoc = (n) => (Number.isInteger(n) && n >= 1 ? origin[n - 1] ?? null : n);
+    const toBlame = (n) => (Number.isInteger(n) && n >= 1 ? blame[n - 1] ?? origin[n - 1] ?? n : n);
+    for (const list of [this.context.errors, this.context.warnings]) {
+      for (const e of list) if (e && e.line != null) e.line = toBlame(e.line);
+    }
+    // Components a module wrote: the panel leaves them out (their settings
+    // are the module's, written under the line that uses it)
+    this.store.generated = new Set();
+    for (const [name, line] of this.context.componentLines || []) {
+      if (toDoc(line) == null) this.store.generated.add(name);
+    }
+    const mapped = new Map();
+    for (const [line, node] of this.context.sourceMap) {
+      const doc = toDoc(line);
+      if (doc != null && !mapped.has(doc)) mapped.set(doc, node);
+    }
+    this.context.sourceMap.clear();
+    for (const [line, node] of mapped) this.context.sourceMap.set(line, node);
+    this.context.autoNames = (this.context.autoNames || []).filter((a) => toDoc(a.line) != null)
+      .map((a) => ({ ...a, line: toDoc(a.line) }));
+    const lineKeys = new Set(['line', 'endLine', 'groupLine', 'stepLine', 'lineNumber']);
+    const seen = new Set();
+    const walk = (v) => {
+      if (!v || typeof v !== 'object' || seen.has(v)) return;
+      seen.add(v);
+      if (v instanceof Map) { for (const x of v.values()) walk(x); return; }
+      for (const key of Object.keys(v)) {
+        if (lineKeys.has(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toBlame(v[key]);
+        else walk(v[key]);
+      }
+    };
+    walk(blocks);
+    // Variables carry their line for write-back; a generated one has none
+    const vars = this.store.variables;
+    for (const table of [vars.global, ...Object.values(vars.triggers || {})]) {
+      for (const meta of Object.values(table || {})) {
+        if (meta && typeof meta === 'object' && meta.lineNumber != null) meta.lineNumber = toDoc(meta.lineNumber);
+      }
+    }
   }
 
   /**

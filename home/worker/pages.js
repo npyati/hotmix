@@ -115,7 +115,17 @@ const publishedEntry = (counts) => (v) => entry({
  * counts: descendantCounts() of everything published. Without published
  * (the static fallback) it is the starters alone.
  */
-export function listPage({ starters, published = null, counts = new Map() }) {
+// A module (home/worker/modules.js): its name to write in a use line, and
+// how many published instruments use it
+const moduleEntry = (m) => entry({
+  href: `/i/${m.version}`,
+  no: m.version,
+  name: `${m.handle}/${m.name}`,
+  desc: [m.description, `use ${m.handle}/${m.name} ${m.version}`, m.uses === 1 ? 'used in 1 instrument' : `used in ${m.uses} instruments`].filter(Boolean).join(' · '),
+  device: '',
+});
+
+export function listPage({ starters, published = null, counts = new Map(), modules = [] }) {
   const starterList = `<ol class="catalogue rule">${starters.map(starterEntry(counts)).join('')}
     </ol>`;
   const top = head('HOT MIX: instruments', 'Instruments written in HOT MIX, to play, copy and change.', 'https://hotmix.studio/i/')
@@ -142,6 +152,16 @@ export function listPage({ starters, published = null, counts = new Map() }) {
       ? `<ol class="catalogue rule">${published.map(publishedEntry(counts)).join('')}
     </ol>`
       : `<p class="empty rule">Nothing published yet.</p>`}
+
+    <section class="cat-head">
+      <h2 class="cat-title">Modules</h2>
+      <p class="cat-note">Blocks to use in any instrument: write the use line at the top, then the module's name under an oscillator or master. Publish one by publishing a text with a <span class="mono">module</span> block in it.</p>
+    </section>
+
+    ${modules.length
+      ? `<ol class="catalogue rule">${modules.map(moduleEntry).join('')}
+    </ol>`
+      : `<p class="empty rule">No modules published yet.</p>`}
 
     <section class="cat-head minor">
       <h2 class="cat-title">Starters</h2>

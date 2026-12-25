@@ -83,8 +83,9 @@ describe('CL-5: trailing comments', () => {
     const code = [...md.matchAll(/```\n([\s\S]*?)```/g)].flatMap(m => m[1].split('\n'));
     for (const line of code) {
       // (a loop's bare "rest" is a whole step, and a section's bare
-      // "first" turns it on, as do "latch" and "stops": the lines with no value)
-      if (/^\s+[a-z]/.test(line) && !line.trim().startsWith('#') && !['rest', 'first', 'latch', 'stops'].includes(line.trim())) {
+      // "first" turns it on, as do "latch" and "stops": the lines with no value;
+      // so do a module's "input", "locked", and a module used by its name)
+      if (/^\s+[a-z]/.test(line) && !line.trim().startsWith('#') && !['rest', 'first', 'latch', 'stops', 'input', 'locked', 'tape-echo'].includes(line.trim())) {
         expect(line.trim().split(/\s+/).length, line).toBeGreaterThan(1);
       }
     }

@@ -124,6 +124,21 @@ export const hotmixLanguage = StreamLanguage.define({
         state.role = 'decl';
         return 'keyword';
       }
+      // Modules (src/dsl/modules.js): `module tape-echo` and `use ...` at
+      // the margin; `setting`, `input` and `locked` inside a section
+      if (stream.indentation() === 0 && matchWord(stream, 'module')) {
+        state.header = true;
+        state.role = 'decl';
+        return 'keyword';
+      }
+      if (stream.indentation() === 0 && matchWord(stream, 'use')) {
+        state.role = 'name';
+        return 'keyword';
+      }
+      if (stream.indentation() > 0 && (matchWord(stream, 'setting') || matchWord(stream, 'locked') || matchWord(stream, 'input'))) {
+        state.role = 'decl';
+        return 'keyword';
+      }
       if (stream.indentation() > 0 && stream.match(/^\d+(?=\s)/)) {
         state.role = 'event';
         return 'number';

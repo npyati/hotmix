@@ -18,6 +18,7 @@ import { listPage, instrumentPage, publishPage, reportsPage, messagePage, descen
 import { STARTERS } from './starters.js';
 import { encodeShare } from './share.js';
 import { readName, writeName } from './doc-name.js';
+import { moduleIndex, moduleNames } from './modules.js';
 
 const SESSION_COOKIE = 'hm_session';
 const SESSION_DAYS = 90;
@@ -261,12 +262,46 @@ async function familyCounts(env) {
   return descendantCounts(results);
 }
 
+// Anyone may read these: they're the published texts
+const OPEN = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET', 'access-control-max-age': '86400' };
+
+async function publishedRows(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${VERSION_COLUMNS} FROM versions JOIN accounts ON accounts.id = versions.account_id WHERE versions.hidden = 0 ORDER BY versions.created DESC, versions.id`
+  ).all();
+  return results;
+}
+
+async function moduleApi(env, path, params) {
+  const version = /^\/api\/versions\/([0-9a-f]{10})$/.exec(path);
+  if (version) {
+    const v = await getVersion(env, version[1]);
+    if (!v || v.hidden) return json({ error: `Nothing is published at hotmix.studio/i/${version[1]}.` }, 404, OPEN);
+    return json({ text: v.text, version: v.id, name: v.name, handle: v.handle }, 200, { ...OPEN, 'cache-control': 'public, max-age=31536000, immutable' });
+  }
+  if (path === '/api/modules') {
+    const q = String(params.get('q') || '').trim().toLowerCase();
+    const all = moduleIndex(await publishedRows(env));
+    const found = q ? all.filter((m) => `${m.handle}/${m.name} ${m.description}`.toLowerCase().includes(q)) : all;
+    return json({ modules: found.slice(0, 100) }, 200, { ...OPEN, 'cache-control': 'public, max-age=60' });
+  }
+  const named = /^\/api\/modules\/([a-z0-9][a-z0-9_-]{0,30})\/([A-Za-z_][A-Za-z0-9_-]*)$/i.exec(path);
+  if (!named) return json({ error: 'Not found.' }, 404, OPEN);
+  const handle = named[1].toLowerCase();
+  const name = named[2];
+  const wanted = params.get('v');
+  const rows = (await publishedRows(env)).filter((r) => r.handle === handle && moduleNames(r.text).includes(name));
+  const row = wanted ? rows.find((r) => r.id === wanted) : rows[0];
+  if (!row) return json({ error: wanted ? `${handle}/${name} has no version ${wanted}.` : `${handle} hasn't published a module called ${name}.` }, 404, OPEN);
+  return json({ text: row.text, version: row.id, handle, name }, 200, { ...OPEN, 'cache-control': wanted ? 'public, max-age=31536000, immutable' : 'public, max-age=60' });
+}
+
 async function listInstruments(request, env) {
   try {
     const { results } = await env.DB.prepare(
       `SELECT ${VERSION_COLUMNS} FROM versions JOIN accounts ON accounts.id = versions.account_id WHERE versions.hidden = 0 ORDER BY versions.created DESC LIMIT 200`
     ).all();
-    return html(listPage({ starters: STARTERS, published: results, counts: await familyCounts(env) }));
+    return html(listPage({ starters: STARTERS, published: results, counts: await familyCounts(env), modules: moduleIndex(await publishedRows(env)) }));
   } catch (e) {
     console.error('listing failed', e);
     return env.ASSETS.fetch(request); // the static list of starters
@@ -379,6 +414,14 @@ async function route(request, env) {
   if (path === '/reports') return reports(request, env, await currentAccount(request, env));
 
   if (path.startsWith('/api/')) {
+    // Modules and published texts, read by the instrument at
+    // play.hotmix.studio (src/module-store.js): public, from anywhere
+    if (method === 'GET' && (path === '/api/modules' || path.startsWith('/api/modules/') || path.startsWith('/api/versions/'))) {
+      return moduleApi(env, path, url.searchParams);
+    }
+    if (method === 'OPTIONS' && (path.startsWith('/api/modules') || path.startsWith('/api/versions/'))) {
+      return new Response(null, { status: 204, headers: OPEN });
+    }
     if (path === '/api/children' && method === 'GET') {
       const of = url.searchParams.get('of') || '';
       const ok = /^[a-z0-9-]{1,80}$/.test(of);

@@ -61,6 +61,9 @@ const GENERAL = [
   ['mix bus\n  filter warm\n  feedback 30', 'a mix: filters and effects on everything in it; feedback back into itself (or a mix upstream), at most 95'],
   ['master\n  instrument lead\ninstrument bass\n  range c1 b2\n  channel 2', 'a named instrument plays from the keyboard, a range of keys, a MIDI channel, a held key or pad, or a note section'],
   ['display\n  front pink\n  slices colors', "Terrain's colours: the front slice's fill, and a palette colour for each slice (or name them: slices pink blue)"],
+  ['module tape-echo\n  input\n  setting time = 300 [20, 2000]\n  setting amount = 40 [0, 100]\n  delay echo\n    time time\n    mix amount\n\noscillator lead\n  wave sawtooth\n  tape-echo\n    time 500', 'a module: a named block with settings, written once and used like a built-in under an oscillator or master, its settings on the lines below (each use gets its own)'],
+  ['use nick/tape-echo 3f9a1c0b2e\nuse hotmix.studio/i/3f9a1c0b2e\nuse tape-echo.hot', 'use a module without pasting it in: one published on hotmix.studio (the editor writes in the version it found, so the sound stays the same), a published text by its address, or an instrument saved in this browser. Modules (in the commands) finds them'],
+  ['oscillator lead\n  locked\n  wave sawtooth\n  volume 70', 'locked, under any section: its lines can\'t be edited until you remove the word'],
   ['# comment', 'ignored, on its own line or after a value'],
 ];
 
@@ -161,6 +164,8 @@ function buildContent() {
 // The Basics of the markdown reference: each block is a whole document
 // that parses clean, so an instrument written in its style plays as written
 const BASICS = [
+  ['module tape-echo\n  input\n  setting time = 300 [20, 2000]\n  setting amount = 40 [0, 100]\n  delay echo\n    time time\n    mix amount\n\noscillator lead\n  wave sawtooth\n  tape-echo\n    time 500', 'a module: a named block with input and setting lines, then components; used by its name under an oscillator or master like any effect, its settings on the lines below. Each use gets its own copy. A `use` line at the top pulls one in without pasting it: `use nick/tape-echo 3f9a1c0b2e` (published on hotmix.studio, pinned to that version), `use hotmix.studio/i/<id>`, or `use tape-echo.hot` (an instrument saved in this browser)'],
+  ['oscillator lead\n  locked\n  wave sawtooth\n  volume 70', 'locked, under any section, makes its lines read-only in the editor until the word is removed; it changes nothing in the sound'],
   ['variable brightness = 2400 [300, 9000]\n\noscillator\n  wave sawtooth\n  lowpass brightness\n    resonance 4\n\nmaster\n  delay 1/8\n  reverb 2s', 'the short form: a component without a name is given one from the name pool; written under an oscillator or master, a filter or effect is defined and used there in one go, with its main setting (or a variable) on the header line. The same as lowpass tone at the margin with filter tone under the oscillator'],
   ['variable level = 50', 'reusable value'],
   ['variable cutoff = 2000 [200, 8000]', 'variable with a range (slider + CC target)'],
