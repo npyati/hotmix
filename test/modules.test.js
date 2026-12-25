@@ -73,6 +73,13 @@ describe('a module in the document', () => {
     expect(store.getTriggerAttribute('master', 'effect')).toMatchObject({ type: 'component_ref', componentType: 'delay' });
   });
 
+  it("a bare component inside takes the module's name, not a pool word", () => {
+    const { result, store } = parse([...ECHO, '', 'oscillator lead', '  tape-echo', '', 'oscillator pad', '  tape-echo']);
+    expect(result.errors).toEqual([]);
+    expect(store.getComponentAttribute('lead', 'effect')).toMatchObject({ value: { value: 'tape_echo' } });
+    expect(store.getComponentAttribute('pad', 'effect')).toMatchObject({ value: { value: 'tape_echo_2' } });
+  });
+
   it('keeps every later line where it was: errors and the source map point at the document', () => {
     const doc = [...ECHO, '', 'oscillator lead', '  tape-echo', '', 'oscillator pad', '  wave nonsense'];
     const { result } = parse(doc);

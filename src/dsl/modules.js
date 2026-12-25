@@ -292,7 +292,14 @@ export function expandModules(text, source = null) {
     const pad = ' '.repeat(indent);
     const body = mod.body.map((b) => ({ ...b, text: substitute(b.text, map) }));
     // A module's body can use another module
-    expandLines(body.map((b) => ({ text: pad + ' '.repeat(b.rel) + b.text, blame: mod.foreign ? usageLine : b.line })), depth + 1, usageLine);
+    // A component written bare at the module's top level is named after
+    // the module (tape_echo), so the panel shows that, not a pool word
+    const hint = mod.name.replace(/[^A-Za-z0-9_]/g, '_');
+    expandLines(body.map((b) => ({
+      text: pad + ' '.repeat(b.rel) + b.text,
+      blame: mod.foreign ? usageLine : b.line,
+      hint: b.rel === 0 ? hint : undefined,
+    })), depth + 1, usageLine);
   };
 
   const expandLines = (items, depth, rootLine) => {
@@ -319,7 +326,7 @@ export function expandModules(text, source = null) {
         i = j - 1;
         continue;
       }
-      out.push({ text: lineText, origin: items[i].origin ?? null, blame });
+      out.push({ text: lineText, origin: items[i].origin ?? null, blame, hint: items[i].hint });
     }
   };
 
@@ -341,6 +348,7 @@ export function expandModules(text, source = null) {
     changed: true,
     origin: all.map((o) => o.origin),
     blame: all.map((o) => o.blame),
+    hints: all.map((o) => o.hint ?? null),
     errors,
     warnings,
     uses: resolved,

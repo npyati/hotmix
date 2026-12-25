@@ -577,11 +577,18 @@ class Parser {
   }
 
   /** The next name from the pool that nothing else has */
-  _autoName() {
+  _autoName(hint = null) {
     const ctx = this.context;
     const utils = this.schemas.SchemaUtils;
     const taken = (name) => ctx.declaredNames.has(name) || this.store.isNameRegistered(name) ||
       utils.getAllComponentTypes().includes(name) || utils.getAllTriggerTypes().includes(name);
+    // Inside a module: its own name (tape_echo, tape_echo_2...)
+    if (hint) {
+      if (!taken(hint)) return hint;
+      let n = 2;
+      while (taken(`${hint}_${n}`)) n++;
+      return `${hint}_${n}`;
+    }
     while (ctx.autoNameIndex < AUTO_NAMES.length) {
       const name = AUTO_NAMES[ctx.autoNameIndex++];
       if (!taken(name)) return name;
@@ -1164,7 +1171,7 @@ class Parser {
     const inline = header.auto || !!host || (ctx.currentTrigger?.type === 'master' && header.value !== undefined);
     const user = inline ? this._currentOwner() : null;
     const slot = user ? this._slotFor(user, componentType) : null;
-    const componentName = header.auto ? this._autoName() : header.name;
+    const componentName = header.auto ? this._autoName(this.lastModules?.hints?.[ctx.lineNumber - 1]) : header.name;
 
     const currentScope = ctx.getCurrentScope();
     const isGlobal = currentScope.type === 'global' || !!slot;
