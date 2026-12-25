@@ -188,6 +188,9 @@ export class SplitVoice {
     return ends.some(e => e === undefined) ? undefined : Math.max(...ends);
   }
 
+  // Each part's synth is its own worklet node, so their starts can land a
+  // block apart; a start that lands late catches its oscillators up
+  // (Voice::catch_up in dsp/src/synth/voice.rs), keeping the parts in phase
   start(destination, when) { this._each(v => v.start(destination, when)); }
   glideTo(frequency, when, time = 0) {
     this.frequency = frequency;
@@ -197,6 +200,7 @@ export class SplitVoice {
     for (const part of this.parts) part.chain?.refresh();
   }
   release(when, opts) {
+    when = Math.max(when, this.startTime ?? when);
     this._each(v => v.release(when, opts));
     return this.endTime;
   }

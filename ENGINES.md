@@ -91,6 +91,26 @@ without breaking older engines.
 and is the reference; `src/engine/dsp/worklet.js` (`hotmix-synth`) is a
 complete engine in about forty lines around it.
 
+## What the Rust synth plays
+
+`buildPatch` (`src/engine/synth-patch.js`) returns null for a note the
+synth can't play, and `voice.js` plays that note instead. A note whose
+oscillators go different ways (into different mixes, different sends), or
+with an oscillator's own delay or reverb, is split
+(`src/engine/synth-split.js`): one synth for each way, each playing only
+its oscillators, and an oscillator's own delay or reverb is a chain shared
+by its notes, as on browser voices. A start that lands a block late in one
+of them catches its oscillators' phase up, so the parts stay together.
+
+An oscillator's own distortion, pan, filters and crush run inside the
+synth (`dsp/PATCH.md`, the effects extension). These still play on
+`voice.js`: an oscillator's own chorus, flanger, phaser, eq, tape, shift or
+compressor; an own effect whose setting is modulated; more than 3 own
+effects on an oscillator, or 4 on a note; an oscillator heard on one way
+driving one on another (FM, ring, sync), or a random, noise or random lfo
+modulator read on two ways; harmonics, drawn shapes, and unison above 8;
+a key's or note's own effects.
+
 ## A processor-only engine
 
 An engine with `notes: null` plays notes as `voice.js` graphs and differs

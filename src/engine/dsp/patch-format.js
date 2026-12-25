@@ -11,6 +11,10 @@ const MOD_KINDS = {
 };
 const LFO_WAVES = { sine: 0, square: 1, sawtooth: 2, triangle: 3, down: 4, random: 5 };
 const MOD_EXT_FIELDS = 8;
+/** An oscillator's own effects (the effects extension, dsp/PATCH.md) */
+export const SYNTH_MAX_FX = 3;
+const FX_FIELDS = 4;
+const FX_KINDS = { distortion: 0, pan: 1, filter: 2, crush: 3 };
 /** Values a steps modulator holds at most */
 export const SYNTH_MAX_STEPS = 64;
 
@@ -71,9 +75,13 @@ export function encodePatch(patch) {
   // The modulator extension follows all the routes when any modulator needs it
   const ext = mods.some(extended);
   const steps = ext ? mods.filter(m => m.kind === 'steps').reduce((n, m) => n + Math.min(SYNTH_MAX_STEPS, (m.values || []).length), 0) : 0;
+  // The effects extension follows when any oscillator has effects of its own
+  const fx = oscs.some(o => o.effects?.length);
+  const fxCount = (o) => Math.min(SYNTH_MAX_FX, o.effects?.length ?? 0);
+  const fxLength = fx ? oscs.reduce((n, o) => n + 1 + fxCount(o) * FX_FIELDS, 0) : 0;
   const data = new Float32Array(PATCH_HEADER + oscs.length * OSC_FIELDS + mods.length * MOD_FIELDS + routes.length * ROUTE_FIELDS
-    + (ext ? mods.length * MOD_EXT_FIELDS + steps : 0));
-  data.set([1, oscs.length, mods.length, routes.length, patch.drift ?? 0, patch.bendRange ?? 0, ext ? 1 : 0]);
+    + (ext ? mods.length * MOD_EXT_FIELDS + steps : 0) + fxLength);
+  data.set([1, oscs.length, mods.length, routes.length, patch.drift ?? 0, patch.bendRange ?? 0, ext ? 1 : 0, fx ? 1 : 0]);
   let at = PATCH_HEADER;
   const env = (e = {}) => [e.attack ?? 0, e.decay ?? 0, e.sustain ?? 1, e.release ?? 0];
   for (const o of oscs) {
@@ -118,6 +126,21 @@ export function encodePatch(patch) {
       const values = (m.values || []).slice(0, SYNTH_MAX_STEPS);
       data.set(values, at);
       at += values.length;
+    }
+  }
+  if (fx) {
+    // Each oscillator: how many, then each [kind, three values]:
+    // distortion [amount, mix %], pan [position], filter [mode, cutoff, resonance], crush [bits, rate, mix %]
+    for (const o of oscs) {
+      data[at++] = fxCount(o);
+      for (const e of (o.effects || []).slice(0, SYNTH_MAX_FX)) {
+        const values = e.kind === 'filter' ? [MODES[e.mode] ?? 0, e.cutoff ?? 20000, e.resonance ?? 0]
+          : e.kind === 'pan' ? [e.position ?? 0, 0, 0]
+            : e.kind === 'crush' ? [e.bits ?? 8, e.rate ?? 12000, e.mix ?? 100]
+              : [e.amount ?? 25, e.mix ?? 100, 0];
+        data.set([FX_KINDS[e.kind] ?? 0, ...values], at);
+        at += FX_FIELDS;
+      }
     }
   }
   return data;

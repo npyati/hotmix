@@ -14,9 +14,12 @@
  *  - more oscillators, unison copies, modulators or routes than it holds
  *  - no oscillator sounds for this note
  *  - an oscillator plays `wave harmonics` or `wave shape` (a PeriodicWave)
- *  - an oscillator has effects of its own (`effect` under it), unless
- *    they are a delay or reverb (and what follows) that `note.chained`
- *    says the synth's output already goes through (osc-effects.js)
+ *  - an oscillator has effects of its own (`effect` under it) the synth
+ *    hasn't got, or whose settings are modulated; its distortion, pan,
+ *    filters and crush it runs per note (dsp/src/synth/voice.rs), and a
+ *    delay or reverb (and what follows) is where the synth plays into when
+ *    `note.chained` says so (osc-effects.js, synth-split.js)
+ *  - more than three such effects on one oscillator, or four on a note
  *
  * `note.only` (a Set of oscillator names) keeps just those: a note whose
  * oscillators go different ways plays on several synths (synth-split.js).
@@ -38,6 +41,31 @@ import {
 import { envelopeOf, playGroupOf, sampleOf } from './voice.js';
 import { readWave } from '../dsl/wave-shape.js';
 import { oscillatorEffects, splitEffects } from './osc-effects.js';
+import { SYNTH_MAX_FX } from './dsp/patch-format.js';
+
+/** Effects of their own one note's oscillators hold together (dsp/src/synth/voice.rs VOICE_FX) */
+export const VOICE_FX = 4;
+
+/**
+ * One of an oscillator's own per-note effects as the synth runs it, or
+ * null when it can't yet: a kind it hasn't got (chorus, flanger, phaser,
+ * eq, tape, shift, a compressor), or one whose settings are modulated
+ */
+function ownEffect(store, effect, scopeKey, num) {
+  const attrs = currentComponent(store, effect).attributes || {};
+  if (Object.values(attrs).some(v => modulationRefs(store, v).length)) return null;
+  const n = (attr) => num(effect, attr);
+  switch (effect.type) {
+    case 'distortion': return { kind: 'distortion', amount: n('amount'), mix: n('mix') };
+    case 'pan': return { kind: 'pan', position: Math.max(-100, Math.min(100, n('position'))) };
+    case 'crush': return { kind: 'crush', bits: n('bits'), rate: n('rate'), mix: n('mix') };
+    default: {
+      if (!FILTER_TYPES.has(effect.type)) return null;
+      const band = bandOf(effect.type, (attr) => attrs[attr] !== undefined, (attr) => n(attr));
+      return { kind: 'filter', mode: effect.type, cutoff: band.frequency, resonance: band.q };
+    }
+  }
+}
 
 /** What the synth holds (dsp/src/synth/patch.rs) */
 export const LIMITS = { oscillators: 8, unison: 8, modulators: 16, routes: 32 };
@@ -193,6 +221,7 @@ export function buildPatch(note) {
 
   const oscillators = [];
   const overrides = [];
+  let fxTotal = 0;
   oscs.forEach((component, i) => {
     const now = currentComponent(store, component).attributes;
     const attrs = component.attributes;
@@ -209,11 +238,15 @@ export function buildPatch(note) {
     const wave = readWave(resolveAttr(store, attrs.wave, scopeKey).value || COMPONENT_SCHEMAS.oscillator.attributes.wave.default);
     if (wave.error || wave.kind === 'harmonics' || wave.kind === 'shape') unsupported = true;
     const noise = wave.kind === 'noise';
+    let effects = [];
     if (attrs.effect !== undefined && attrs.effect !== null) {
       const { perNote, shared } = splitEffects(oscillatorEffects(store, component));
       // (a delay or reverb shared by the oscillator's notes is where this
       // synth's output goes, when the engine gave it one)
-      if (perNote.length || (shared.length && !chained?.has(component.name))) unsupported = true;
+      if (shared.length && !chained?.has(component.name)) unsupported = true;
+      effects = perNote.map(effect => ownEffect(store, effect, scopeKey, num));
+      fxTotal += effects.length;
+      if (effects.some(e => !e) || effects.length > SYNTH_MAX_FX || fxTotal > VOICE_FX) unsupported = true;
     }
 
     let filter = null;
@@ -266,6 +299,7 @@ export function buildPatch(note) {
       width: unisonAttr('width'),
       filter,
       envelope,
+      ...(effects.length && !unsupported ? { effects } : {}),
       ...(sample ? { sample: { file: sample.file, start: sample.start, end: sample.end, loop: sample.loop } } : {}),
     });
     overrides.push({ octave, unison: Math.max(1, Math.min(LIMITS.unison, unison)), ...envelope });

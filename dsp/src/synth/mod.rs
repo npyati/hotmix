@@ -7,7 +7,7 @@ pub mod modulator;
 pub mod patch;
 pub mod voice;
 
-use patch::{Patch, CONTROLS, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
+use patch::{Patch, CONTROLS, MAX_FX, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
 use voice::{Globals, Voice};
 
 /// Notes at once: the engine's 64, plus room for the ones it steals to
@@ -60,6 +60,8 @@ pub struct Live {
     pub osc: [[Smooth; OSC_LIVE]; MAX_OSCS],
     pub mods: [[Smooth; 2]; MAX_MODS],
     pub amounts: [Smooth; MAX_ROUTES],
+    /// Each oscillator's own effects' three values
+    pub fx: [[[Smooth; 3]; MAX_FX]; MAX_OSCS],
 }
 
 impl Live {
@@ -103,6 +105,10 @@ impl Live {
     pub fn amount(&self, r: usize) -> f64 {
         self.amounts[r].now
     }
+    #[inline]
+    pub fn fx(&self, i: usize, k: usize, v: usize) -> f64 {
+        self.fx[i][k][v].now
+    }
 
     fn set(&mut self, patch: &Patch, glide: bool) {
         let put = |s: &mut Smooth, v: f64| if glide { s.target = v } else { s.jump(v) };
@@ -110,6 +116,11 @@ impl Live {
             let values = [o.detune, o.volume, o.cutoff, o.resonance, o.spread, o.width, o.duty];
             for (k, v) in values.iter().enumerate() {
                 put(&mut self.osc[i][k], *v);
+            }
+            for (k, fx) in o.fx.iter().enumerate().take(o.fx_n) {
+                for (v, value) in fx.values.iter().enumerate() {
+                    put(&mut self.fx[i][k][v], *value);
+                }
             }
         }
         for (i, m) in patch.mods.iter().enumerate() {
@@ -138,6 +149,13 @@ impl Live {
         for s in self.amounts.iter_mut() {
             s.step(k);
         }
+        for o in self.fx.iter_mut() {
+            for fx in o.iter_mut() {
+                for s in fx.iter_mut() {
+                    s.step(k);
+                }
+            }
+        }
     }
 }
 
@@ -155,7 +173,9 @@ impl Overrides {
 
 #[derive(Clone, Copy, Debug)]
 enum Action {
-    On { slot: usize, freq: f64, gain: f64, velocity: f64, midi: f64, pressure: f64, overrides: Overrides },
+    /// `late`: how many frames past its time the start arrived (it plays
+    /// at once, its oscillators where they would have got to)
+    On { slot: usize, freq: f64, gain: f64, velocity: f64, midi: f64, pressure: f64, overrides: Overrides, late: u64 },
     Off { max_release: f64 },
     Stop,
     Glide { freq: f64, seconds: f64 },
@@ -205,6 +225,7 @@ impl Synth {
                     osc: [[Smooth::default(); OSC_LIVE]; MAX_OSCS],
                     mods: [[Smooth::default(); 2]; MAX_MODS],
                     amounts: [Smooth::default(); MAX_ROUTES],
+                    fx: [[[Smooth::default(); 3]; MAX_FX]; MAX_OSCS],
                 })
                 .collect(),
             voices: (0..MAX_VOICES).map(|i| Voice::new(sample_rate, (seed ^ 0x9E37_79B9_7F4A_7C15).wrapping_mul(i as u64 + 1) | 1)).collect(),
@@ -367,7 +388,8 @@ impl Synth {
         }
         self.reserved_ends += 1;
         let slot = slot.min(MAX_PATCHES - 1);
-        self.schedule(frame, id, Action::On { slot, freq, gain, velocity, midi, pressure: 0.0, overrides });
+        let late = self.frame.saturating_sub(frame);
+        self.schedule(frame, id, Action::On { slot, freq, gain, velocity, midi, pressure: 0.0, overrides, late });
         true
     }
 
@@ -455,7 +477,7 @@ impl Synth {
     fn apply(&mut self, e: Event) {
         let sr = self.sample_rate;
         match e.action {
-            Action::On { slot: patch, freq, gain, velocity, midi, pressure, overrides } => {
+            Action::On { slot: patch, freq, gain, velocity, midi, pressure, overrides, late } => {
                 // Reclaim a release tail before a held note. Several notes can
                 // start in one frame, so break ties by start order, never by
                 // slot index (which would keep stealing the replacement).
@@ -468,6 +490,7 @@ impl Synth {
                 self.voices[slot].start_order = self.starts;
                 self.starts = self.starts.wrapping_add(1);
                 self.voices[slot].start(&self.patches[patch], patch, sr, e.id, freq, gain, velocity, midi, e.frame, &overrides);
+                self.voices[slot].catch_up(late, sr);
                 self.voices[slot].pressure = pressure;
             }
             Action::Off { max_release } => {
