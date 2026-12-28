@@ -218,3 +218,46 @@ describe('writing', () => {
     expect(rows[0].notes[0].line).toBe(5);
   });
 });
+
+describe('slides in a row', () => {
+  const slid = (rows, seconds, { steps = 8, extra = '', loop = '' } = {}) => heard(
+    `oscillator a\n  wave sine\npattern p\n  steps ${steps}\n${rows.map(r => `  ${r}`).join('\n')}\n${extra}loop x\n${loop}  pattern p`, seconds).notes;
+  const path = (n) => [n.midi, ...n.glides.map(g => g.midi)];
+  const varied = `pattern g\n  play p\n  every 50th time\n    reverse\n`;
+
+  it('carry one note through every step to the end of the last', () => {
+    const [two, ...rest] = slid(['1 c2 slide', '2 d2 slide', '3 e2'], 1);
+    expect(rest).toEqual([]);
+    expect(path(two)).toEqual([36, 38, 40]);
+    expect(two.glides.map(g => g.when)).toEqual([0.125, 0.25].map(t => expect.closeTo(t, 9)));
+    expect(two.end).toBeCloseTo(0.25 + 0.1, 9);
+    expect(slid(['1 c2 slide', '2 d2 slide', '3 e2 slide', '4 f2', '6 g2'], 1).map(path)).toEqual([[36, 38, 40, 41], [43]]);
+  });
+
+  it('cross the end of the loop, in fixed and in varying patterns', () => {
+    const rows = ['1 c2 slide', '2 d2', '3 e2 slide', '4 f2 slide'];
+    // The first time, step 1 starts by itself; after that the run reaches it
+    const expected = [[36, 38], [40, 41, 36, 38], [40, 41, 36, 38]];
+    expect(slid(rows, 1, { steps: 4 }).map(path)).toEqual(expected);
+    const text = `oscillator a\n  wave sine\npattern p\n  steps 4\n${rows.map(r => `  ${r}`).join('\n')}\n${varied}loop x\n  pattern g`;
+    expect(heard(text, 1).notes.map(path)).toEqual(expected);
+  });
+
+  it('start again on each repeat when every step slides', () => {
+    expect(slid(['1 c2 slide', '2 d2 slide'], 0.75, { steps: 2 }).map(path)).toEqual([[36, 38], [36, 38], [36, 38]]);
+  });
+
+  it('a step whose slider stayed silent starts by itself, and slides on', () => {
+    const notes = slid(['1 c2 slide chance 50', '2 d2 slide', '3 e2'], 40, { steps: 4, loop: '  seed 3\n' }).map(path);
+    expect(notes).toHaveLength(80);
+    const whole = notes.filter(n => n[0] === 36);
+    expect(whole.length).toBeGreaterThan(20);
+    expect(whole.length).toBeLessThan(60);
+    for (const n of notes) expect(n).toEqual(n[0] === 36 ? [36, 38, 40] : [38, 40]);
+  });
+
+  it('a slide carries on through a step whose own chance is low', () => {
+    const notes = slid(['1 c2 slide', '2 d2 slide chance 1', '3 e2'], 5, { steps: 4 }).map(path);
+    expect(notes).toEqual(Array.from({ length: 10 }, () => [36, 38, 40]));
+  });
+});

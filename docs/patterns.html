@@ -56,7 +56,7 @@ loop groove
     <li><code>swing 60</code> delays every second step; <code>50</code> is straight. See <a href="./loops.html#swing">swing</a>.</li>
     <li><code>gate 80</code> is how much of its step a note lasts, from 1 to 100. <code>length 2</code> on a step makes that note last two whole steps, or <code>length 0.5</code> half of one.</li>
     <li><code>accent</code> plays the step at full velocity. The other steps play a little softer.</li>
-    <li><code>slide</code> holds the note into the next step and glides to its pitch, without starting it again. <code>glide 60</code> on the pattern sets how long the glide takes, in milliseconds.</li>
+    <li><code>slide</code> holds the note into the next step and glides to its pitch, without starting it again. Several in a row carry one note through all of them. <code>glide 60</code> on the pattern sets how long the glide takes, in milliseconds.</li>
     <li><code>chance 50</code> plays the step on about half of the repeats. It falls differently each time you press play, unless the loop or track has a <code>seed 7</code>: then the same steps play every time, and another number is another roll.</li>
     <li>Any variable or setting can follow, with a value: <code>cutoff 4000</code> or <code>tone.resonance 14</code>. That step's note uses the value; every other note uses the document's. A step slid into keeps the values of the step that slid.</li>
     <li><code>5 rest</code> is a rest written out. <code>chord minor</code> on a step plays a chord.</li>

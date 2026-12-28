@@ -138,7 +138,8 @@ in one time round all have limits, with an error that names the line.
   what will play, where clicking a note goes to the line that made it.
 - **The panel** gives the numbers on these lines sliders, like any other.
 
-Existing patterns must play exactly as they do now.
+There are few users yet, so the better behaviour wins over keeping old
+patterns the same. Say so when a change alters how something plays.
 
 ## Order
 

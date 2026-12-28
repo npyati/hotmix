@@ -571,10 +571,19 @@ export class Voice {
     const ratio = frequency / this.frequency;
     this.frequency = frequency;
     if (this.env) this.env.midi = 69 + 12 * Math.log2(frequency / 440);
+    // Booked ahead (a loop's slides), a glide needs the pitch it starts from
+    // written at its start, or it would ramp from the glide before it
+    const ahead = when > this.ctx.currentTime;
+    const last = this._glide;
+    const done = last && last.time > 0 ? Math.min(1, Math.max(0, (when - last.when) / last.time)) : 1;
+    const behind = last ? last.ratio ** (done - 1) : 1;
+    this._glide = { when, time, ratio: ratio / behind };
     for (const entry of this.oscillators) {
+      const from = entry.baseFreq * behind;
       entry.baseFreq *= ratio;
       for (const { osc } of entry.copies) {
         cancelAndHold(osc.frequency, when);
+        if (ahead) osc.frequency.setValueAtTime(from, when);
         if (time > 0) osc.frequency.exponentialRampToValueAtTime(entry.baseFreq, when + time);
         else osc.frequency.setValueAtTime(entry.baseFreq, when);
       }
