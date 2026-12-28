@@ -1,6 +1,6 @@
 # A broader pattern language
 
-A design; only the first step of its order is built. The aim is broad
+A design; the first three steps of its order are built. The aim is broad
 functionality: patterns made from other patterns, patterns that move settings,
 reusable pieces people can share, and light logic. It stops short of a general
 programming language.
@@ -58,7 +58,17 @@ Short forms (`speed 2`, `every 4`) are read too, and Format Document writes
 them out in full. `play` can mean this because the old `play` section, for
 strums and arpeggios, is now `arp` and `strum`.
 
-Built already: `swing` on loops, tracks and patterns, `step 1/8 triplet`, and
+Decided while building:
+
+- A pattern lasts as long as the longest one it plays, whatever speed that
+  plays at. `steps` sets the length instead. Shorter ones repeat at their own
+  length.
+- A pattern's own steps go above these lines.
+- `every` counts the times that pattern has played, not the loop's repeats.
+- A `play` under `every` or `sometimes` adds a pattern on those times only.
+- A slide goes to the next note of its own layer.
+
+All of the table is built except `spread`. Built before it: `swing` on loops, tracks and patterns, `step 1/8 triplet`, and
 `seed 7`, which makes chance fall the same way on every play. Without `seed`
 it differs each time.
 
@@ -133,9 +143,9 @@ Existing patterns must play exactly as they do now.
 ## Order
 
 1. `swing`, `step 1/8 triplet`, `seed`. Done.
-2. Patterns as questions, with no visible change. Tests compare every starter
-   before and after.
-3. `play`, `then` and the changes in the table.
+2. Patterns as questions, with no visible change. Done (`src/dsl/pattern-turns.js`).
+3. `play`, `then` and the changes in the table, except `spread`. Done. Sliders
+   in the panel for the numbers on these lines are still to do.
 4. `spread`, then patterns that move settings.
 5. Pattern modules.
 6. Lists, repeats and `if`.

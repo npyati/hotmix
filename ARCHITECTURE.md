@@ -97,6 +97,8 @@ Elements inherit unless set expressly.
 | `tempo-sync.js` | Delay times and lfo rates written in bars or beats (`1/8 bar`), which follow master tempo. |
 | `name-pool.js` | Words for naming what the palette inserts. |
 | `loop.js`, `song.js` | The `loop` block (tracks, phrases, steps) and the `song` block that arranges it, parsed apart from the store. |
+| `pattern-lines.js` | The lines that make a pattern from others (`play`, `then`, `speed 2x`, `every 4th time`), read and written out in full. |
+| `pattern-turns.js` | What a pattern plays each time round: every line wraps the turn above it. A part whose patterns vary asks for each repeat's notes as it plays (`eventsAt`). |
 | `timing.js` | What a step can be (plain or triplet) and how it is written; where a swung step falls, and back. Scores hold plain-grid positions only: swing is applied as notes are booked. |
 | `output.js` | `output midi fm channel 2` on a track or instrument: where its notes go (the synth, MIDI or both). |
 

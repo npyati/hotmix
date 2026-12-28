@@ -15,6 +15,14 @@
  *     4 d#2 slide
  *     5 c3 brightness 6000 chance 50
  *
+ * A pattern can also play others and change what they play, one line for
+ * each idea (src/dsl/pattern-lines.js, src/dsl/pattern-turns.js):
+ *
+ *   pattern groove
+ *     play kick
+ *     play hats
+ *       speed 2x
+ *
  * A loop's track plays patterns in a row with "pattern acid acid fill".
  *
  * A scene sets many values at once; a pad or key recalls it ("scene verse"):
@@ -26,6 +34,7 @@
 import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { scoreIdentifier } from './loop.js';
+import { isPatternLine, readPatternLine } from './pattern-lines.js';
 import { readStepSize, readSwing, isTriplet, STEP_HELP, SWING_HELP } from './timing.js';
 
 export const DEFAULT_PATTERN_STEPS = 16;
@@ -80,6 +89,7 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
     steps: DEFAULT_PATTERN_STEPS, step: DEFAULT_PATTERN_STEP,
     gate: DEFAULT_PATTERN_GATE, glide: DEFAULT_PATTERN_GLIDE,
     hits: [],
+    changes: [],
   };
   if (getIndent(lines[index])) error(line, 'Start the pattern at the left margin.');
   if (!scoreIdentifier.test(name)) error(line, 'Give the pattern a name, e.g. "pattern acid".');
@@ -98,9 +108,16 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
     pattern[`${word}Line`] = row.line;
   };
   const level = rows[0]?.indent;
-  for (const row of rows) {
+  for (let i = 0; i < rows.length;) {
+    const row = rows[i++];
     const words = row.text.split(/\s+/);
     const first = words[0];
+    if (row.indent === level && isPatternLine(first)) {
+      const { change, next } = readPatternLine(rows, i - 1, error);
+      if (change) pattern.changes.push(change);
+      i = next;
+      continue;
+    }
     if (row.indent !== level) {
       error(row.line, 'Align every line of the pattern at the same indentation.');
       continue;
@@ -121,6 +138,10 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       setting(row, 'glide', v => /^\d+$/.test(v) && +v <= 2000,
         'Set glide, the time a slide takes, in milliseconds from 0 to 2000.', v => { pattern.glide = Number(v); });
     } else if (/^\d+$/.test(first)) {
+      if (pattern.changes.length) {
+        error(row.line, 'Write the pattern\'s own steps above the lines that play or change patterns.');
+        continue;
+      }
       const hit = readStep(words, row.line, error);
       if (!hit) continue;
       if (seen.has(hit.index)) {
@@ -130,10 +151,10 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       seen.set(hit.index, row.line);
       pattern.hits.push(hit);
     } else {
-      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", or set steps, step, swing, gate or glide.');
+      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", play another pattern, e.g. "play kick", or set steps, step, swing, gate or glide.');
     }
   }
-  if (pattern.swingLine && isTriplet(pattern.swingStep ?? pattern.step)) {
+  if (pattern.swingLine && !pattern.changes.length && isTriplet(pattern.swingStep ?? pattern.step)) {
     error(pattern.swingLine, 'Triplets have no second step to delay: swing goes with a plain step.');
     pattern.swing = null;
   }

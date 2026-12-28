@@ -103,7 +103,7 @@ export function createTrackList(container, player, select, mute) {
       }
       item.marker.hidden = !pos;
       if (pos) {
-        const at = reducedMotion ? pos.event.start : pos.step;
+        const at = reducedMotion ? pos.event?.start ?? 0 : pos.step;
         item.marker.style.left = at / track.length * 100 + '%';
       }
     }

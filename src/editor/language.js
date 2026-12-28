@@ -198,6 +198,8 @@ export const hotmixLanguage = StreamLanguage.define({
     if ((state.role === 'event' || state.role === 'decl') &&
         stream.match(/^[a-g][#b]?-?\d(?=\s|$)/i)) return 'variableName';
     if (state.role === 'event' && stream.match(/^(?:chord|for)(?=\s|$)/)) return 'propertyName';
+    // (2x and 4th are one word each)
+    if (stream.match(/^\d+\.?\d*(?:x|st|nd|rd|th)(?=\s|$)/)) return 'number';
     if (stream.match(/^-?\d+\.?\d*/)) return 'number';
     if (stream.match(/^[+\-*/()=\[\],]/)) return 'operator';
     if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) {

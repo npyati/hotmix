@@ -15,6 +15,7 @@
  *    while same-kind one-liners like `pad` or `cc` groups stay as written.
  *  - Comments keep their text and move with the section they sit above.
  */
+import { fullPatternLine, holdsLines } from '../dsl/pattern-lines.js';
 import { SchemaUtils } from '../dsl/schemas.js';
 import { changeBetween } from './doc-merge.js';
 
@@ -111,6 +112,7 @@ export function formatDocument(text) {
   let inner = null;     // a filter or effect written under that component: { type, raw, line }
   let eventLevel = 0;   // inside a loop: where event rows sit
   let stack = [];       // open lines: { raw, level }
+  let holds = false;    // inside a pattern: is this row under a `play` or `every`?
   let prevCode = null;
   let base = 0;         // level of the margin line that opened this block
 
@@ -120,6 +122,8 @@ export function formatDocument(text) {
     if (e.raw === 0) stack = [];
     while (stack.length && stack.at(-1).raw >= e.raw) stack.pop();
     // (an indented line with nothing above it to belong to stays indented)
+    holds = section?.kind === 'pattern' && stack.length > 1 && holdsLines(kindOf(stack.at(-1).content));
+    if (section?.kind === 'pattern' && e.raw > 0) e.content = fullPatternLine(e.content);
     let level = stack.length ? stack.at(-1).level + 1 : Math.min(e.raw, 1);
     e.role = 'attribute';
 
@@ -145,7 +149,9 @@ export function formatDocument(text) {
     } else {
       // Where the row goes by what it is (applied in a ragged block only)
       let guess = null;
-      if (section?.kind === 'song' && /^\d+$/.test(kind)) {
+      if (holds) {
+        guess = level;
+      } else if (section?.kind === 'song' && /^\d+$/.test(kind)) {
         guess = 1;
       } else if (eventLevel) {
         guess = loopLevel(kind);
@@ -200,7 +206,7 @@ export function formatDocument(text) {
     if (e.raw === 0) base = level;
     // (a tucked margin line opens for every indented line below it, as
     // the next run will read them once it is indented)
-    stack.push({ raw: e.raw === 0 && level > 0 ? -1 : e.raw, level });
+    stack.push({ raw: e.raw === 0 && level > 0 ? -1 : e.raw, level, content: e.content });
     prevCode = e;
 
     // Where a margin line goes, or null to leave it at the margin

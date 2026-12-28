@@ -2300,5 +2300,16 @@ body {
 .step-cell.playing .step-marks { color: var(--bg-deep); }
 .step-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* What a pattern made from others plays: one line for each, notes in time */
+.played { grid-column: 1 / -1; padding: 12px 24px 16px; font-size: var(--text-xs); color: var(--text-muted); }
+.played-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.played-turn { border: 0; background: none; color: var(--text); font: inherit; font-size: var(--text-md, 1rem); padding: 2px 8px; cursor: pointer; }
+.played-row { display: flex; align-items: center; gap: 8px; }
+.played-name { flex: 0 0 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.played-lane { position: relative; flex: 1; height: 20px; border-bottom: 1px solid var(--border-strong); }
+.played-note { position: absolute; top: 4px; bottom: 4px; min-width: 3px; padding: 0; border: 0; background: var(--text); cursor: pointer; }
+.played-note.playing { background: var(--accent); }
+.played-turn:focus-visible, .played-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* A key that latches stays marked until it is pressed again */
 .key-label.latched { border-bottom: 3px solid var(--accent-warm); }

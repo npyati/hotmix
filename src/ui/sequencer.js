@@ -166,7 +166,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const p = t.phrases.find(item => item.name === name) ?? t.phrases[0];
     const prev = choices.get(t.name);
     if (prev?.events === p.events && prev.phrases === t.phrases) return;
-    choices.set(t.name, { ...t, phraseName: p.name, events: p.events, length: p.length });
+    choices.set(t.name, { ...t, phraseName: p.name, events: p.events, turns: p.turns, length: p.length });
   }
   function atLine(line) {
     const row = score?.song?.sections.find(s => s.line === line);
@@ -221,7 +221,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const full = loop.length >= MAX_LOOP_STEPS;
     const inSong = t => !score.song || score.song.sections.some(s => s.tracks.includes(t.name)
       && (!t.phraseName || s.phrases?.[t.name] === t.phraseName));
-    const sounds = t => t.events.some(e => e.midi != null);
+    const sounds = t => t.events.some(e => e.midi != null) || !!t.turns?.length;
     const hasNotes = tracks().some(t => !score.song ? sounds(partFor(t))
       : t.phrases ? t.phrases.some(p => sounds(p) && inSong({ name: t.name, phraseName: p.name }))
       : inSong(t) && sounds(t));
@@ -247,7 +247,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     el('unit').disabled = bpm.disabled = el('volume').disabled = el('quantize').disabled = !valid;
     el('unit').value = stepName(noteLength ?? loop.step);
     if (document.activeElement !== el('quantize')) el('quantize').value = loop.quantize ?? 0;
-    el('snap').hidden = !shown.events.some(e => e.late || !Number.isInteger(e.duration));
+    el('snap').hidden = !shown.events.some(e => !e.pattern && (e.late || !Number.isInteger(e.duration)));
     el('snap').disabled = !valid;
     el('record').setAttribute('aria-pressed', !!take);
     el('record').disabled = !valid && !take;
@@ -361,7 +361,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     head.hidden = !pos || !present;
     if (player.running) frame = requestAnimationFrame(paint);
     if (!pos || !present) return;
-    const fraction = (motion.matches ? event.start : pos.step) / shown.length;
+    const fraction = (motion.matches ? event?.start ?? 0 : pos.step) / shown.length;
     head.style.left = fraction * 100 + '%';
     const x = fraction * track.clientWidth;
     if (x < viewport.scrollLeft || x > viewport.scrollLeft + viewport.clientWidth) {
@@ -855,7 +855,8 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const button = grip?.closest('button');
     if (!grip || button.disabled || dirty || player.running) return;
     const event = shown.events[Array.from(el('notes').children).indexOf(button)];
-    if (!event) return;
+    // (a pattern's step takes its length from the pattern)
+    if (!event || event.pattern) return;
     e.preventDefault();
     const x = e.clientX, width = track.clientWidth / shown.length;
     const length = ev => Math.max(1, Math.round(event.duration + (ev.clientX - x) / width));

@@ -277,6 +277,7 @@ export function restToNote(doc, event, noteText) {
 export function snapNotes(doc, part) {
   const changes = [];
   for (const event of part.events) {
+    if (event.pattern) continue;
     if (event.late) changes.push(setWord(doc, event.line, 'late', null));
     if (!Number.isInteger(event.duration)) {
       const whole = Math.max(1, Math.round(event.duration));

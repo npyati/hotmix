@@ -63,6 +63,55 @@ loop groove
   </ul>
   <p>When the cursor is in a pattern, the panel shows its steps in a row. A step lights as it plays. Click a step to find its line, or an empty step to write a note there.</p>
 
+  <h2 id="made">Patterns made from patterns</h2>
+  <p><code>play</code> puts another pattern in this one. Lines indented under it change that pattern only. Lines at the pattern's own level change everything above them.</p>
+
+  <pre class="hotmix">
+oscillator pluck
+  wave triangle
+  volume 35
+
+pattern low
+  steps 8
+  1 c2
+  4 c2
+  7 g2
+
+pattern high
+  steps 8
+  1 c4
+  3 d#4
+  6 g4
+
+pattern groove
+  play low
+  play high
+    speed 2x
+    chance 80
+    up 1 octave
+  every 4th time
+    reverse
+
+loop tune
+  track pluck
+    pattern groove
+</pre>
+
+  <p>Play the low part; play the high part at twice the speed, dropping some notes, an octave up; every fourth time, play it all backwards.</p>
+  <ul>
+    <li><code>play low</code> adds a pattern, at the same time as the others. A shorter one repeats at its own length.</li>
+    <li><code>then fill</code> adds one after everything above it.</li>
+    <li><code>speed 2x</code> is twice as fast, <code>speed 0.5x</code> half.</li>
+    <li><code>reverse</code> plays it backwards.</li>
+    <li><code>up 7 semitones</code> or <code>down 1 octave</code> moves the pitch.</li>
+    <li><code>late by half a step</code> or <code>early by 0.25 steps</code> moves it in time.</li>
+    <li><code>start from step 4</code> starts there and wraps round to the beginning.</li>
+    <li><code>chance 80</code> plays each note about 80% of the time.</li>
+    <li><code>swing 60</code> under a <code>play</code> swings that pattern.</li>
+    <li><code>every 4th time</code> applies the lines under it every fourth time round. <code>sometimes 30%</code> applies them about 30% of the times. A <code>play</code> under either adds a pattern on those times only.</li>
+  </ul>
+  <p>The pattern lasts as long as the longest one it plays, whatever speed that plays at. <code>steps 32</code> sets the length instead. It can have steps of its own too, above these lines. The panel shows what it all comes to: click a note to go to the line that made it. A <code>sometimes</code> isn't shown there, as it is decided when it plays.</p>
+
   <h2 id="chains">Patterns in a row</h2>
   <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>
 

@@ -1,6 +1,7 @@
 import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { patternEvents } from './pattern.js';
+import { turnEvents } from './pattern-turns.js';
 import { parseOutput } from './output.js';
 import { readStepSize, readSwing, isTriplet, STEP_HELP, SWING_HELP } from './timing.js';
 
@@ -189,6 +190,7 @@ function readTrack(track, rows, error, sourceMap, patterns) {
   if (track.phrases.length) {
     track.length = track.phrases[0].length;
     track.events = track.phrases[0].events;
+    track.turns = track.phrases[0].turns;
   }
 }
 
@@ -394,14 +396,15 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
         }
         // A part with no step of its own and nothing in it yet takes the
         // pattern's; otherwise the pattern's steps are laid on the part's
-        if (kind !== 'phrase' && part.stepLine === null && !part.events.length && cursor === 0) part.step = pattern.step;
-        const scale = pattern.step / part.step;
-        const span = pattern.steps * scale;
+        if (kind !== 'phrase' && part.stepLine === null && !part.events.length && cursor === 0) part.step = pattern.whole.step;
+        const scale = pattern.whole.step / part.step;
+        const span = pattern.whole.steps * scale;
         if (cursor + span > MAX_LOOP_STEPS) {
           error(line, `Shorten this ${kind} to at most ${MAX_LOOP_STEPS} steps.`);
           break;
         }
-        for (const event of patternEvents(pattern, cursor, scale)) {
+        if (pattern.whole.made) addTurn(part, pattern, cursor);
+        else for (const event of patternEvents(pattern, cursor, scale)) {
           part.events.push(event);
           end = Math.max(end, event.start + event.duration);
         }
@@ -447,6 +450,25 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
     // A phrase's bars wait for its track's step; readTrack checks those.
     if (!part.lengthBars || kind !== 'phrase') checkEnd(part, error, kind);
   }
+}
+
+// A pattern made from others may play different notes each time round. The
+// part keeps the first time's, for the strip, and asks for the rest as it
+// plays (eventsAt). "every 4th time" counts each time the pattern comes up,
+// so one named twice on the line counts twice a repeat.
+function addTurn(part, pattern, cursor) {
+  const { turn } = pattern.whole;
+  const scale = 1 / part.step;
+  const counts = part.turnCounts ??= new Map();
+  const count = counts.get(turn) ?? { times: 0 };
+  counts.set(turn, count);
+  const nth = count.times++;
+  const events = turnEvents(turn, nth, null, cursor, scale);
+  if (turn.varies) {
+    (part.turns ??= []).push({ turn, nth, of: () => count.times, cursor, scale });
+    for (const event of events) event.turn = true;
+  }
+  part.events.push(...events);
 }
 
 function checkEnd(part, error, kind) {

@@ -8,6 +8,7 @@ import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
 import { parsePattern, parseScene } from './pattern.js';
+import { assemblePatterns } from './pattern-turns.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
 import { expandModules } from './modules.js';
@@ -345,6 +346,7 @@ class Parser {
       blockAt.set(i, pattern);
       i = pattern.endLine - 1;
     }
+    assemblePatterns(patterns, this._choosablePatterns(lines, patterns), (line, message) => this.context.errors.push({ line, message }));
     this.store.patterns = patterns;
     this.store.scenes = scenes;
 
