@@ -28,7 +28,7 @@ export const hotmixLanguage = StreamLanguage.define({
   // `#` comments: lets Mod-/ (toggleComment) comment a line in and out
   languageData: {
     commentTokens: { line: '#' },
-    indentOnInput: new RegExp('^ +(?:(?:' + indentWords.join('|') + ') |rest|song|master|play|bass)$'),
+    indentOnInput: new RegExp('^ +(?:(?:' + indentWords.join('|') + ') |rest|song|master|arp|strum|play|bass)$'),
   },
   indent(state, text, context) {
     if (/^(loop|song)(?:\s|$)/.test(text)) return 0;

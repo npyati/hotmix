@@ -47,7 +47,7 @@ export function variableFraction(meta) {
 /** What a held section does, in a word or two: its chord and mode, else what it taps */
 function heldLabel(store, scope) {
   const chord = plain(store.getTriggerAttribute(scope, 'chord'));
-  const mode = plain(store.getTriggerAttribute(scope, 'mode'));
+  const mode = store.playModeOf(scope);
   const words = [chord && chord !== 'none' ? chord : '', mode || ''].filter(Boolean);
   if (words.length) return words.join(' ');
   const attrs = store.components?.triggers?.[scope]?.attributes || {};

@@ -68,7 +68,7 @@ key 2
 
   <p>A key can change more than the chord while it is held:</p>
   <ul>
-    <li><code>mode</code>: play the chord at once, strummed or as an arpeggio (<code>chord</code>, <code>strum</code>, <code>arp</code>). See <a href="./arpeggios.html">strums and arpeggios</a>.</li>
+    <li><code>strum</code> or <code>arp</code>, on its own: play the chord strummed or as an arpeggio while the key is held. <code>arp off</code> plays it all at once. See <a href="./arpeggios.html">strums and arpeggios</a>.</li>
     <li><code>pitch</code>: move the notes, in cents. <code>pitch 200</code> plays a whole tone up while the key is held.</li>
     <li><code>volume</code>: play the notes softer, 0 to 100.</li>
   </ul>
@@ -174,7 +174,7 @@ master
     <li>Scales: <code>major</code>, <code>minor</code>, <code>dorian</code>, <code>phrygian</code>, <code>lydian</code>, <code>mixolydian</code>, <code>locrian</code>, <code>harmonic minor</code>, <code>major pentatonic</code> and <code>minor pentatonic</code>. A pentatonic key has five chords, on <kbd>1</kbd> to <kbd>5</kbd>, taken from its major or minor scale. Flats are understood: <code>key bb major</code>.</li>
     <li>The letter keys stay chromatic. <code>snap on</code> moves a note outside the key to the nearest note in it, on the computer keyboard and a MIDI keyboard alike.</li>
     <li>Voicing, voice leading, register, the bass, arpeggios and strums all act on the key's chord as on any other.</li>
-    <li>A <code>key 3</code> section with its own <code>chord</code> still plays that chord. Its other lines, such as <code>mode arp</code>, apply to the step chord.</li>
+    <li>A <code>key 3</code> section with its own <code>chord</code> still plays that chord. Its other lines, such as <code>arp</code>, apply to the step chord.</li>
     <li>A key, pad or note section can set <code>key</code> too: hold it and the number keys play that key's chords; let go and they go back.</li>
   </ul>
 

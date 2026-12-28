@@ -32,7 +32,7 @@ document text ---> parser ---> instance store ---> engine  (sound)
 2. **Parse.** `parser.parse(text)` (`src/dsl/parser.js`) empties the store
    and rebuilds it. Pass 1 reads every line; pass 2 resolves names, since a
    name may be used above the line that declares it, then checks
-   modulations, `play` references and unused components. It returns
+   modulations, `arp` and `strum` references and unused components. It returns
    `{ success, errors, warnings, sourceMap }`.
 3. **Apply.** `engine.applySnapshot()` (`src/engine/engine.js`) brings the
    running audio graph up to date: values change in place, and if the
@@ -55,7 +55,7 @@ document text ---> parser ---> instance store ---> engine  (sound)
 ## Schemas: the single source
 
 `src/dsl/schemas.js` declares every component (`oscillator`, `lfo`,
-`lowpass`, `delay`...) and section (`master`, `play`, `bass`, `note`,
+`lowpass`, `delay`...) and section (`master`, `arp`, `strum`, `bass`, `note`,
 `key`, `pad`, `cc`) with its attributes: type, range, step, default, unit,
 description, and how it takes modulation (`modulationUnit`,
 `modulationTiming`, or `noModulation` with a reason). A loop at the bottom

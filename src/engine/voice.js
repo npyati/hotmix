@@ -62,8 +62,17 @@ export function periodicWaveFor(ctx, read, duty = 50) {
 
 const ENVELOPE_STAGES = ['attack', 'decay', 'sustain', 'release'];
 
-/** Which play an oscillator follows: '' for the main play, else its name */
+/**
+ * How an oscillator plays a chord: '' as the document does, 'off' all at
+ * once, 'arp sparkle' or 'strum sparkle' for a named section, or the name
+ * of a play section, as they were written before
+ */
 export function playGroupOf(store, oscComponent, scopeKey) {
+  for (const type of ['arp', 'strum']) {
+    const own = resolveAttr(store, oscComponent.attributes[type], scopeKey).value;
+    if (own === 'off') return 'off';
+    if (own && own !== 'main' && own !== 'on') return `${type} ${own}`;
+  }
   const name = resolveAttr(store, oscComponent.attributes.play, scopeKey).value;
   return !name || name === 'main' ? '' : String(name);
 }

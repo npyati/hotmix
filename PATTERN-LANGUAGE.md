@@ -25,12 +25,12 @@ pattern only; lines at the pattern's own level change everything above them.
 pattern groove
   play kick
   play hats
-    speed 2
+    speed 2x
     chance 80
   play bassline
-    semitones 12
-    late 0.5
-  every 4
+    up 1 octave
+    late by half a step
+  every 4th time
     reverse
 ```
 
@@ -42,16 +42,20 @@ reverse it all.
 | --- | --- |
 | `play <pattern>` | Adds a pattern, at the same time as the others |
 | `then <pattern>` | Adds a pattern after what came before |
-| `speed 2`, `speed 0.5` | Twice as fast, or half |
+| `speed 2x`, `speed 0.5x` | Twice as fast, or half |
 | `reverse` | Backwards |
-| `semitones 7`, `octave -1` | Moves the pitch |
-| `late 0.5` | Later, in steps; a minus sign for earlier |
-| `rotate 3` | Starts 3 steps in and wraps round |
+| `up 7 semitones`, `down 1 octave` | Moves the pitch |
+| `late by half a step`, `early by 0.25 steps` | Moves it in time |
+| `start from step 4` | Starts there and wraps round |
 | `swing 60` | Delays every second step; 50 is straight |
 | `chance 80` | Each note plays about 80% of the time |
-| `every 4` | The lines under it apply every fourth time round |
-| `sometimes 30` | The lines under it apply about 30% of the times round |
-| `hits 3 of 8 c2` | 3 notes spread as evenly as possible over 8 steps |
+| `every 4th time` | The lines under it apply every fourth time round |
+| `sometimes 30%` | The lines under it apply about 30% of the times round |
+| `spread 3 c2 over 8 steps` | 3 notes spread as evenly as possible |
+
+Short forms (`speed 2`, `every 4`) are read too, and Format Document writes
+them out in full. `play` can mean this because the old `play` section, for
+strums and arpeggios, is now `arp` and `strum`.
 
 Two smaller changes go with these: `step 1/8 triplet`, and `seed 7`, which
 makes chance fall the same way on every play. Without `seed` it differs each
@@ -82,7 +86,7 @@ hold pattern lines and take a pattern as its `input`:
 module stutter
   input
   setting amount = 4 [2, 16]
-  every 4
+  every 4th time
     speed amount
 
 pattern groove
@@ -131,7 +135,7 @@ Existing patterns must play exactly as they do now.
 2. Patterns as questions, with no visible change. Tests compare every starter
    before and after.
 3. `play`, `then` and the changes in the table.
-4. `hits`, then patterns that move settings.
+4. `spread`, then patterns that move settings.
 5. Pattern modules.
 6. Lists, repeats and `if`.
 
@@ -141,5 +145,5 @@ step 6 lands, so a special `kit` block may never be needed.
 ## To test before building
 
 Show the `groove` example to a few people who don't code and ask what it does.
-The words most likely to fail are `late`, `rotate` and `hits 3 of 8`. Also
-`play`, which already names the section for strums and arpeggios.
+The line most likely to fail is `spread 3 c2 over 8 steps`; `spread` is also
+an oscillator's setting for how far apart its unison voices are.

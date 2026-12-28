@@ -189,7 +189,7 @@ describe('CL-82: starters that are whole devices', () => {
   it('chord box: chords, latch, adds 7 and 9, voicing open, a strum or arp, knobs for brightness and space, a send to a reverb', () => {
     const { doc } = starter('Chord box');
     for (const line of [/^\s+chord \w+/, /^\s+latch$/, /^\s+adds 7$/, /^\s+adds 9$/, /^\s+voicing open$/,
-      /^\s+mode (strum|arp)$/, /^\s+controls brightness$/, /^\s+controls space$/, /^\s+send hall \w+/, /^reverb hall$/]) {
+      /^\s+(strum|arp)$/, /^\s+controls brightness$/, /^\s+controls space$/, /^\s+send hall \w+/, /^reverb hall$/]) {
       expect(has(doc, line), String(line)).toBe(true);
     }
     expect(has(doc, /^knob \d+/)).toBe(true);

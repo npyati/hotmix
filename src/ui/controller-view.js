@@ -19,7 +19,7 @@ import './controller.css';
 import { CONTROLLERS, matchController, genericController, withLearned, GENERIC_ID } from '../controllers/index.js';
 import { messageOf, keyGeometry, controlMatches, readMessage } from '../controllers/spec.js';
 import {
-  targetOf, portableTarget, bindingOf, noteName, setAttribute, removeSection, addVariable, wireSetting,
+  targetOf, portableTarget, bindingOf, noteName, setAttribute, setPlayMode, removeSection, addVariable, wireSetting,
   freeName, ccChoices, QUICK_CHORDS, BEND_RANGES, fromDevice, addDevice, deviceFor, sectionBounds,
 } from './controller-bind.js';
 import { devicesForPort } from '../midi-devices.js';
@@ -566,9 +566,9 @@ function renderPicker() {
     for (const c of QUICK_CHORDS) rows.push(button('chord', CHORD_ABBR[c] || c, { value: c, current: (chord?.value ?? chord) === c }));
     rows.push('</div>');
     if (target.kind === 'pad') {
-      const mode = own ? store.getTriggerAttribute(target.scopeKey, 'mode') : null;
+      const mode = own ? store.playModeOf(target.scopeKey) : null;
       rows.push('<p class="ctl-pick-head">play</p><div class="ctl-pick-grid">');
-      for (const m of ['chord', 'strum', 'arp']) rows.push(button('mode', m, { value: m, current: (mode?.value ?? mode) === m }));
+      for (const m of ['chord', 'strum', 'arp']) rows.push(button('mode', m, { value: m, current: mode === m }));
       rows.push('</div>');
     }
     if (own) rows.push(`<div class="ctl-pick-foot">${button('edit', `edit ${target.header}`)}${button('remove', 'remove')}</div>`);
@@ -663,7 +663,7 @@ function onPick(e) {
   else if (action === 'chord') applyText(setAttribute(text, target.header, 'chord', value, from));
   else if (action === 'mode') {
     // A pad that only changes how notes are played still needs a chord to play
-    let next = setAttribute(text, target.header, 'mode', value, from);
+    let next = setPlayMode(text, target.header, value, from);
     if (!store.getTriggerAttribute(target.scopeKey, 'chord') && value !== 'chord') next = setAttribute(next, target.header, 'chord', 'major', from);
     applyText(next);
   }

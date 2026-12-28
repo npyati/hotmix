@@ -295,7 +295,7 @@ describe('Arpeggio, strum and bass follow their modulations', () => {
   it('an lfo on the arpeggio rate changes the step length as it plays', () => {
     const doc = lines(
       'oscillator a', '  wave sine', 'master', '  chord major', '  tempo 120',
-      'play', '  mode arp', '  rate 1/8', '    modulation speed',
+      'arp', '  rate 1/8', '    modulation speed',
       'lfo speed', '  rate 0.5', '  depth 50',
     );
     const { engine, transport, result } = setup(doc);

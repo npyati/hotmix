@@ -270,7 +270,9 @@ describe('Named play sections', () => {
   it('parses a named play and an oscillator that follows it', () => {
     const result = parse(doc);
     expect(result.errors).toEqual([]);
-    expect(result.warnings).toEqual([]);
+    // (the older way to write it: read as it was, with a word about arp)
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toMatchObject({ line: 7, message: expect.stringMatching(/"arp"/) });
     expect(store.getTriggerAttribute('play_sparkle', 'mode')).toBe('arp');
     const pluck = store.getComponent('pluck');
     const play = pluck.attributes.play;

@@ -882,7 +882,7 @@ class Parser {
       this.context.addError(`Attribute "${word}" must be indented inside a component or section`);
       return;
     }
-    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable', 'name'];
+    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable', 'name'].filter(k => k !== 'play');
     const close = known
       .map(k => [k, distance(word.toLowerCase(), k)])
       .filter(([k, d]) => d <= Math.max(1, Math.floor(k.length / 4)))
@@ -1136,6 +1136,13 @@ class Parser {
     ctx.currentTrigger = { type: triggerType, key: scopeKey };
     ctx.currentComponent = null;
     this._recordSource({ kind: 'trigger', type: triggerType, scopeKey });
+
+    if (triggerType === 'play') {
+      ctx.addWarning(`"play" is now two sections: write "arp" for an arpeggio or "strum" for a strum, with no mode line. This one still works as it did`);
+    } else if (triggerType === 'arp' || triggerType === 'strum') {
+      // Being there is what turns it on, with no lines of its own too
+      this.store.components.triggers[scopeKey] ??= { type: triggerType, components: {}, attributes: {}, variableOverrides: {} };
+    }
   }
 
   /**
@@ -2044,23 +2051,39 @@ class Parser {
   }
 
   /**
-   * An oscillator's `play <name>` must name a `play <name>` section
+   * An oscillator's `arp <name>`, `strum <name>` or older `play <name>`
+   * must name a section; and a chord plays one way at a time
    */
   _checkPlayReferences() {
+    const triggers = this.store.components.triggers;
+    const isOn = (type) => {
+      const off = triggers[type]?.attributes?.off;
+      return triggers[type] && (off && typeof off === 'object' ? off.value : off) !== 'on';
+    };
+    if (isOn('arp') && isOn('strum')) {
+      this.context.warnings.push({
+        line: this.context.sectionLines.get('strum') ?? null,
+        message: 'A chord is played one way at a time, and "arp" is on, so this strum isn\'t heard: write "off" under one, and a key or pad can turn it on',
+      });
+    }
+    for (const type of ['arp', 'strum', 'play']) this._checkPlayNames(type);
+  }
+
+  _checkPlayNames(type) {
     const oscillators = this.store.components.global.oscillators || {};
     for (const [name, osc] of Object.entries(oscillators)) {
-      const ref = osc.attributes && osc.attributes.play;
+      const ref = osc.attributes && osc.attributes[type];
       const playName = ref && typeof ref === 'object' ? ref.value : ref;
-      if (!playName || playName === 'main') continue;
-      if (this.store.components.triggers[`play_${playName}`]) continue;
+      if (!playName || ['main', 'on', 'off'].includes(playName)) continue;
+      if (this.store.components.triggers[`${type}_${playName}`]) continue;
       let line = null;
       for (const [n, node] of this.context.sourceMap) {
-        if (node.kind === 'attribute' && node.attribute === 'play' &&
+        if (node.kind === 'attribute' && node.attribute === type &&
             node.owner && node.owner.kind === 'component' && node.owner.name === name) line = n;
       }
       this.context.warnings.push({
         line,
-        message: `No "play ${playName}" section: oscillator "${name}" uses the main play`,
+        message: `No "${type} ${playName}" section: oscillator "${name}" plays as the rest do`,
       });
     }
   }

@@ -112,7 +112,7 @@ export function bindingOf(target, store) {
   if (target.kind === 'note' && !triggers[scopeKey]) scopeKey = `note_${NAMES[target.note % 12]}`;
   if (!triggers[scopeKey]) return { bound: false, label: '' };
   const chord = plain(store.getTriggerAttribute(scopeKey, 'chord'));
-  const mode = target.kind === 'pad' ? plain(store.getTriggerAttribute(scopeKey, 'mode')) : null;
+  const mode = target.kind === 'pad' ? store.playModeOf(scopeKey) : null;
   const label = [chord && chord !== 'none' ? chord : '', mode || ''].filter(Boolean).join(' ');
   return { bound: true, scopeKey, label, value: chord || null, own: scopeKey === target.scopeKey };
 }
@@ -316,6 +316,23 @@ export function wireSetting(text, { cc, header, type, component, attribute, valu
 // What a cc can drive
 
 const NUMERIC = new Set(['number', 'integer', 'percentage', 'time_ms', 'time_sec', 'frequency']);
+
+/**
+ * How a held pad or key plays chords, as a line under it: `arp`, `strum`,
+ * or `arp off` for all at once. The one there before goes, `mode` too.
+ */
+export function setPlayMode(text, header, mode, from) {
+  let next = text;
+  for (const attr of ['mode', 'arp', 'strum']) next = removeAttribute(next, header, attr, from);
+  const word = mode === 'chord' ? 'arp' : mode;
+  next = setAttribute(next, header, word, mode === 'chord' ? 'off' : 'on', from);
+  if (mode === 'chord') return next;
+  // `arp on` is written on its own
+  const lines = next.split('\n');
+  const at = attributeLine(lines, sectionBounds(lines, header, from), word);
+  lines[at] = lines[at].replace(/\s+on\s*$/, '');
+  return lines.join('\n');
+}
 
 /**
  * The choices for a knob: the document's variables (with their ranges)

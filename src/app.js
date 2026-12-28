@@ -9,7 +9,7 @@
  */
 import { Transaction } from '@codemirror/state';
 import { SEED_DOCUMENT } from './seed-document.js';
-import { TRIGGER_SCHEMAS, initializeChordValues } from './dsl/schemas.js';
+import { SchemaUtils, initializeChordValues } from './dsl/schemas.js';
 import { InstanceStore, instanceStore } from './dsl/instance-store.js';
 import { parser, initializeParser } from './dsl/parser.js';
 import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
@@ -479,7 +479,7 @@ window.updateTextFromUIChange = function(componentOrTrigger, name, attribute, va
   const sourceMap = getSourceMap();
   if (!editorView || !sourceMap) return false;
 
-  const query = writeBackQuery(componentOrTrigger, name, attribute, Object.keys(TRIGGER_SCHEMAS));
+  const query = writeBackQuery(componentOrTrigger, name, attribute, SchemaUtils.getAllTriggerTypes());
   const line = writeBackLine(sourceMap.lines, query);
   const doc = editorView.state.doc;
   let change;
@@ -881,7 +881,7 @@ function isChordScope(scope) {
   const has = (attr) => instanceStore.getTriggerAttribute(scope, attr) != null;
   // (a key or pad that chooses an instrument, or moves the octave, the
   // spacing or the tones, changes held notes too)
-  return !!((chord && chord !== 'none') || has('mode') || has('instrument')
+  return !!((chord && chord !== 'none') || instanceStore.playModeOf(scope) || has('instrument')
     || has('octave') || has('voicing') || has('register') || has('adds'));
 }
 
@@ -1272,7 +1272,7 @@ function markDefinedKeys() {
     if (color) el.style.setProperty('--sec', color.css);
     else el.style.removeProperty('--sec');
     const chord = instanceStore.getTriggerAttribute(scope, 'chord');
-    const mode = instanceStore.getTriggerAttribute(scope, 'mode');
+    const mode = instanceStore.playModeOf(scope);
     // In a key, number keys 1-8 show their step (i, ii°, III...)
     const step = keyModeStep(el.dataset.key);
     el.classList.toggle('has-definition', defined || !!step);
@@ -1281,7 +1281,7 @@ function markDefinedKeys() {
     else delete el.dataset.chord;
     const midi = step ? step.midi : noteForKey(el.dataset.key);
     if (midi !== undefined) el.dataset.note = midiName(midi);
-    el.title = step ? step.label : chord ? `chord ${chord}` : (mode ? `mode ${mode}` : '');
+    el.title = step ? step.label : chord ? `chord ${chord}` : (mode === 'chord' ? 'chord all at once' : mode || '');
   }
   spreadChordKeys();
 }

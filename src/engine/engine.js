@@ -538,30 +538,60 @@ export class AudioEngine {
   }
 
   /**
-   * Settings for one play group. A named play (`play sparkle`) takes what
-   * it sets and falls back to the main `play` section for the rest. A held
-   * key or pad's `mode` overrides the main play only: oscillators given
-   * their own play keep it.
+   * How one play group plays a chord (playGroupOf): all at once, strummed
+   * or as an arpeggio. A named section (`arp sparkle`) takes what it sets
+   * and falls back to the main `arp` for the rest. A held key's or pad's
+   * `arp` or `strum` overrides the main one only: oscillators that follow
+   * a named one keep it. `play` sections, the older way to write these,
+   * are read after them.
    */
   _playSettings(keyScope, group = '', info = null) {
-    const scope = group ? `play_${group}` : 'play';
-    // The whole stored attribute (value and modulation) the play uses
+    const triggers = this.store.components.triggers;
+    const named = /^(arp|strum) (.+)$/.exec(group);
+    const own = named && triggers[`${named[1]}_${named[2]}`] ? named : null;
+    const old = group && !named && group !== 'off' ? `play_${group}` : 'play';
+    const isSet = (raw) => raw && raw.value !== undefined && raw.value !== null;
+    const read = (raw) => resolveAttr(this.store, raw, keyScope).value;
+    const isOff = (scope) => read(this._rawAttr(scope, 'off')) === 'on';
+
+    let mode;
+    if (group === 'off') mode = 'chord';
+    else if (own) mode = isOff(`${own[1]}_${own[2]}`) ? 'chord' : own[1];
+    else if (!group && keyScope) mode = this.store.playModeOf(keyScope);
+    // An old named play has a mode of its own, before the document's
+    if (!mode && old !== 'play') mode = read(this._rawAttr(old, 'mode'));
+    if (!mode) mode = ['arp', 'strum'].find(type => triggers[type] && !isOff(type));
+    if (!mode) mode = read(this._rawAttr('play', 'mode')) || 'chord';
+
+    // The whole stored attribute (value and modulation) in use, and the
+    // section type it was written in
+    const section = mode === 'strum' ? 'strum' : 'arp';
     const stored = (attr) => {
-      const own = this._rawAttr(scope, attr);
-      const has = own && own.value !== undefined && own.value !== null;
-      return has ? own : this._rawAttr('play', attr);
+      const name = attr === 'strum' ? 'time' : attr;
+      const places = [
+        ...(own ? [[`${section}_${own[2]}`, section, name]] : []),
+        ...(old !== 'play' ? [[old, 'play', attr]] : []),
+        [section, section, name],
+        ['play', 'play', attr],
+      ];
+      for (const [scope, type, word] of places) {
+        const raw = this._rawAttr(scope, word);
+        if (isSet(raw)) return { raw, type, word };
+      }
+      return { raw: undefined, type: 'play', word: attr };
     };
-    const raw = (attr) => resolveAttr(this.store, stored(attr), keyScope).value;
-    const num = (attr, fallback) => this._noteNumber('play', attr, stored(attr), fallback, keyScope, info);
-    const keyMode = !group && keyScope && this.store.getTriggerAttribute(keyScope, 'mode');
+    const num = (attr, fallback) => {
+      const { raw, type, word } = stored(attr);
+      return this._noteNumber(type, word, raw, fallback, keyScope, info);
+    };
     return {
-      mode: keyMode || raw('mode') || 'chord',
+      mode,
       strum: Math.max(0, num('strum', 30)) / 1000,
-      direction: raw('direction') || 'up',
+      direction: read(stored('direction').raw) || 'up',
       rate: Math.max(1 / 64, num('rate', 0.125)),
       octaves: Math.max(1, Math.min(6, Math.round(num('octaves', 1)))),
       gate: Math.max(0.05, Math.min(1, num('gate', 80) / 100)),
-      sync: raw('sync') !== 'off',
+      sync: read(stored('sync').raw) !== 'off',
     };
   }
 
