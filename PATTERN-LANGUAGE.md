@@ -1,6 +1,6 @@
 # A broader pattern language
 
-A design; the first three steps of its order are built. The aim is broad
+A design; the first four steps of its order are built. The aim is broad
 functionality: patterns made from other patterns, patterns that move settings,
 reusable pieces people can share, and light logic. It stops short of a general
 programming language.
@@ -52,7 +52,7 @@ reverse it all.
 | `chance 80` | Each note plays about 80% of the time |
 | `every 4th time` | The lines under it apply every fourth time round |
 | `sometimes 30%` | The lines under it apply about 30% of the times round |
-| `spread 3 c2 over 8 steps` | 3 notes spread as evenly as possible |
+| `spread c2 3 times over 8 steps` | A note spread as evenly as possible |
 
 Short forms (`speed 2`, `every 4`) are read too, and Format Document writes
 them out in full. `play` can mean this because the old `play` section, for
@@ -68,7 +68,10 @@ Decided while building:
 - A `play` under `every` or `sometimes` adds a pattern on those times only.
 - A slide goes to the next note of its own layer.
 
-All of the table is built except `spread`. Built before it: `swing` on loops, tracks and patterns, `step 1/8 triplet`, and
+- `spread` names the note first. `spread 3 c2` read as step 3, which is what
+  `3 c2` means on any other line.
+
+All of the table is built. Built before it: `swing` on loops, tracks and patterns, `step 1/8 triplet`, and
 `seed 7`, which makes chance fall the same way on every play. Without `seed`
 it differs each time.
 
@@ -87,6 +90,11 @@ pattern groove
   play bassline
   play opening
 ```
+
+Built. A value holds until the next step that sets the same thing. Each note
+takes what is held as it starts; one already sounding doesn't change. The
+values reach every note of the pattern that plays them and go no further.
+Smooth movement between values isn't built: it needs its own words.
 
 ## 3. Pieces you write and share
 
@@ -145,9 +153,9 @@ patterns the same. Say so when a change alters how something plays.
 
 1. `swing`, `step 1/8 triplet`, `seed`. Done.
 2. Patterns as questions, with no visible change. Done (`src/dsl/pattern-turns.js`).
-3. `play`, `then` and the changes in the table, except `spread`. Done. Sliders
+3. `play`, `then` and the changes in the table. Done. Sliders
    in the panel for the numbers on these lines are still to do.
-4. `spread`, then patterns that move settings.
+4. `spread`, then patterns that move settings. Done.
 5. Pattern modules.
 6. Lists, repeats and `if`.
 
@@ -157,5 +165,5 @@ step 6 lands, so a special `kit` block may never be needed.
 ## To test before building
 
 Show the `groove` example to a few people who don't code and ask what it does.
-The line most likely to fail is `spread 3 c2 over 8 steps`; `spread` is also
+The line most likely to fail is `spread c2 3 times over 8 steps`; `spread` is also
 an oscillator's setting for how far apart its unison voices are.

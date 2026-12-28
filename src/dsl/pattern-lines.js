@@ -3,8 +3,9 @@
  * `play kick`, `speed 2x`, `up 1 octave`, `every 4th time`. Short forms are
  * read too (`speed 2`, `every 4`); Format Document writes them in full.
  */
-import { readSwing, SWING_HELP } from './timing.js';
+import { MAX_PATTERN_STEPS, readSwing, SWING_HELP } from './timing.js';
 import { scoreIdentifier } from './loop.js';
+import { readStep } from './pattern.js';
 
 const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 export const MIN_SPEED = 0.125;
@@ -37,6 +38,21 @@ const shifted = (sign) => (text) => {
 const LINES = {
   play: { read: named('play'), under: true, help: 'Name the pattern to play, e.g. "play kick", one on each line.' },
   then: { read: named('then'), under: true, help: 'Name the pattern to play next, e.g. "then fill", one on each line.' },
+  spread: {
+    read: (text) => {
+      const m = /^spread\s+(\S+)\s+(\d+)(?:\s+times?)?\s+over\s+(\d+)(?:\s+steps?)?(?:\s+(.+))?$/.exec(text);
+      if (!m) return null;
+      const [times, over] = [Number(m[2]), Number(m[3])];
+      if (times < 1 || over > MAX_PATTERN_STEPS || times > over) return null;
+      const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      return {
+        times, over, note: `${m[1]} ${m[4] ?? ''}`.trim(),
+        full: `spread ${m[1]} ${plural(times, 'time')} over ${plural(over, 'step')}${m[4] ? ` ${m[4]}` : ''}`,
+      };
+    },
+    under: true,
+    help: `Say which note, how many times and over how many steps, e.g. "spread c2 3 times over 8 steps": no more times than steps, and up to ${MAX_PATTERN_STEPS} steps.`,
+  },
   speed: {
     read: (text) => {
       const m = new RegExp(`^speed\\s+${NUMBER}x?$`).exec(text);
@@ -112,12 +128,20 @@ export function readPatternLine(rows, i, error, within = null) {
       : `"${word}" can't go here. Under "${within}", write a change such as speed 2x, reverse, up 1 octave, late by half a step, chance 80 or every 4th time.`);
   }
   if (word === 'then' && within) return fail('Write "then" at the pattern\'s own level: it makes the pattern longer.');
-  if (word === 'play' && within && within !== 'every' && within !== 'sometimes') {
-    return fail('Write "play" at the pattern\'s own level, or under "every 4th time" or "sometimes 30%".');
+  if ((word === 'play' || word === 'spread') && within && within !== 'every' && within !== 'sometimes') {
+    return fail(`Write "${word}" at the pattern's own level, or under "every 4th time" or "sometimes 30%".`);
   }
   const read = kind.read(row.text);
   if (!read) return fail(kind.help);
   const change = { word, line: row.line, ...read, under: [] };
+  if (word === 'spread') {
+    // Its note takes what a step's does: accent, chance, chord, values
+    const hit = readStep(['1', ...read.note.split(/\s+/)], row.line, error);
+    if (!hit) return { change: null, next };
+    if (hit.midi === null) return fail('Spread a note, e.g. "spread c2 3 times over 8 steps".');
+    // As evenly as whole steps allow, the first on step 1
+    change.hits = Array.from({ length: read.times }, (_, k) => ({ ...hit, index: Math.ceil(k * read.over / read.times) }));
+  }
   if (next > i + 1 && !kind.under) return fail(`Nothing goes under "${word}". Put this line level with it.`, rows[i + 1].line);
   if (next === i + 1 && (word === 'every' || word === 'sometimes')) return fail(kind.help);
   const level = rows[i + 1]?.indent;

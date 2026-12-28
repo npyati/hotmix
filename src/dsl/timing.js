@@ -8,6 +8,9 @@
  * score is unbent first (`unswung`), so the text never holds swung times.
  */
 
+// (here, not in pattern.js: files that load before it use this as they load)
+export const MAX_PATTERN_STEPS = 64;
+
 export const STEP_HELP = '1/1, 1/2, 1/4, 1/8, 1/16 or 1/32, or a triplet from "1/2 triplet" to "1/32 triplet"';
 const STEP = /^1\/(1|2|4|8|16|32)(\s+triplet)?$/;
 

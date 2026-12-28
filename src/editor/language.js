@@ -143,6 +143,11 @@ export const hotmixLanguage = StreamLanguage.define({
         state.role = 'event';
         return 'number';
       }
+      // `spread c2 3 times over 8 steps` in a pattern: a note, as in a step
+      if (stream.indentation() > 0 && matchWord(stream, 'spread')) {
+        state.role = 'event';
+        return 'propertyName';
+      }
       // First word on the line decides its role
       // A device line names a MIDI device (device pads = launchpad)
       if (matchWord(stream, 'variable') || (stream.indentation() === 0 && matchWord(stream, 'device'))) {

@@ -1,7 +1,7 @@
 import { midiToFrequency, midiToNoteName } from './engine.js';
 import { resolveChord, voiceChord } from './voicing.js';
 import { outputOf } from '../dsl/output.js';
-import { eventsAt, roll } from '../dsl/pattern-turns.js';
+import { eventsAt, heldLock, roll } from '../dsl/pattern-turns.js';
 import { swingOf, swung, unswung } from '../dsl/timing.js';
 
 // The score supplies the harmony: a bare pitch is one note, a named chord
@@ -89,7 +89,8 @@ function attacksOf(loop, events, table, shape) {
     // A pattern step (src/dsl/pattern.js): how often it plays, its own
     // values, and a slide into the next step
     if (event.chance != null) attack.chance = event.chance / 100;
-    if (event.hit?.lock) attack.lock = event.hit.lock;
+    const lock = heldLock(event);
+    if (lock) attack.lock = lock;
     if (event.layer) attack.layer = event.layer;
     if (event.swing) attack.swing = event.swing;
     if (event.slide) attack.slide = (event.glide ?? 60) / 1000;

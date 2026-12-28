@@ -7,8 +7,8 @@ import { ExpressionEvaluator } from './expression.js';
 import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
-import { parsePattern, parseScene } from './pattern.js';
-import { assemblePatterns } from './pattern-turns.js';
+import { parsePattern, parseScene, stepsWithValues } from './pattern.js';
+import { assemblePatterns, lockOf } from './pattern-turns.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
 import { expandModules } from './modules.js';
@@ -2102,18 +2102,14 @@ class Parser {
    */
   _checkPatterns(patterns, scenes) {
     for (const pattern of patterns.values()) {
-      for (const hit of pattern.hits) {
-        if (!hit.values.length) continue;
-        const values = hit.values.map(v => this._checkValue(v)).filter(Boolean);
-        if (!values.length) continue;
-        const lock = { variables: {}, settings: [] };
-        for (const v of values) {
-          if (v.kind === 'variable') lock.variables[v.name] = v.value;
-          else lock.settings.push({ component: v.component, attribute: v.attribute, value: v.value });
-        }
-        lock.key = `${pattern.name}:${hit.index + 1}`;
-        hit.lock = lock;
+      // (a spread note's steps share their values: checked once)
+      const known = new Map();
+      for (const hit of stepsWithValues(pattern)) {
+        if (!known.has(hit.values)) known.set(hit.values, lockOf(hit.values.map(v => this._checkValue(v))));
+        hit.lock = known.get(hit.values);
       }
+      // What a pattern moves is worked out note by note (heldLock)
+      for (const { values } of pattern.moves) for (const v of values) v.checked = this._checkValue(v);
     }
     for (const scene of scenes.values()) {
       scene.resolved = scene.values.map(v => this._checkValue(v)).filter(Boolean);

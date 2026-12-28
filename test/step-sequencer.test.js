@@ -61,7 +61,7 @@ describe('A pattern', () => {
   it('gives a step its own values: a variable, or a setting of a component (a parameter lock)', () => {
     const { store } = parse(ACID);
     const acid = store.patterns.get('acid');
-    expect(acid.hits[3].lock).toMatchObject({ variables: { brightness: 6000 }, settings: [], key: 'acid:5' });
+    expect(acid.hits[3].lock).toMatchObject({ variables: { brightness: 6000 }, settings: [] });
     expect(acid.hits[6].lock).toMatchObject({ variables: {}, settings: [{ component: 'tone', attribute: 'resonance', value: 8 }] });
     expect(acid.hits[0].lock).toBeUndefined();
   });
@@ -203,19 +203,19 @@ describe('Playing a pattern', () => {
 
   it('a locked step\'s note reads its own value; the next note the document\'s', () => {
     // (step 4 slides into step 5, so step 5 sounds as step 4's note: lock step 6)
-    const { calls, player: p, result, store, ctx } = player(ACID.replace('  7 g2 chance 50', '  6 g2 brightness 6000') + '\nloop l\n  pattern acid');
+    const { calls, player: p, result, store, ctx } = player(ACID.replace('  7 g2 chance 50', '  6 g2 brightness 5000') + '\nloop l\n  pattern acid');
     p.start(result.loop, 120);
     for (let t = 0.05; t < 2; t += 0.05) {
       ctx.currentTime = t;
       p._fill();
     }
-    const locked = calls.find(c => c.opts.lock?.key === 'acid:6');
-    expect(calls.some(c => c.opts.lock?.key === 'acid:5')).toBe(false);
+    const locked = calls.find(c => c.opts.lock?.variables.brightness === 5000);
+    expect(calls.some(c => c.opts.lock?.variables.brightness === 6000)).toBe(false);
     expect(locked).toBeTruthy();
     const plain = calls.find(c => !c.opts.lock);
     expect(plain).toBeTruthy();
     const read = (lock) => resolveNumeric(lockedStore(store, lock), { type: 'variable_ref', value: 'brightness' }, null, 0);
-    expect(read(locked.opts.lock)).toBe(6000);
+    expect(read(locked.opts.lock)).toBe(5000);
     expect(read(null)).toBe(2000);
   });
 });

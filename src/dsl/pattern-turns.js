@@ -11,8 +11,13 @@
  *   at(n, seed)    the notes of the nth time round, starts within [0, length)
  *   key()          its content as text, to tell whether an edit changed it
  *   varies         whether some times round differ from others
+ *   sounds, moves  whether it has notes, and settings to move
  *   most           no more notes than this in one time round
  *   low, high      its lowest and highest pitch
+ * What it moves is among its events: { sets, start, slot }, a value held
+ * from `start` for `slot` bars. Once the pattern has notes to give them to,
+ * those that start meanwhile carry it (`held`), and it goes no further.
+ *
  *   count          (within `every`) which of the times it applies this is
  */
 import { CHORD_DEFINITIONS, semitoneChord } from './chords.js';
@@ -62,6 +67,12 @@ function between(turn, from, span, seed) {
     if (k < 0 && turn.count === undefined) continue;
     for (const e of turn.at(k, seed)) {
       const start = k * turn.length + e.start - from;
+      if (e.sets) {
+        // (a value held as this begins is held from its beginning)
+        const [on, off] = [Math.max(0, start), Math.min(span, start + e.slot)];
+        if (off - on > EPSILON) events.push({ ...e, start: tidy(on), slot: off - on });
+        continue;
+      }
       if (start > -EPSILON && start < span - EPSILON) events.push({ ...e, start: Math.max(0, tidy(start)) });
     }
   }
@@ -79,6 +90,9 @@ const mapped = (turn, name, change, more = {}) => remember({
   key: () => `${turn.key()}|${name}`,
 });
 
+// A change to the notes, leaving what is moved as it is
+const notes = (turn, name, change, more) => mapped(turn, name, e => (e.sets ? e : change(e)), more);
+
 // ---------------------------------------------------------------------------
 // The lines
 
@@ -95,13 +109,80 @@ function written(pattern) {
   const { step } = pattern;
   const events = () => patternEvents(pattern, 0, step)
     // (a note takes up whole steps, for playing it backwards)
-    .map(e => ({ ...e, slot: Math.max(1, Math.ceil(e.duration / step - 1e-6)) * step }));
+    .map(e => ({ ...e, slot: Math.max(1, Math.ceil(e.duration / step - 1e-6)) * step }))
+    .concat(moved(pattern));
   return {
-    length: pattern.steps * step, step, low, high, varies: false, most: Math.max(1, pattern.hits.length),
+    length: pattern.steps * step, step, low, high, varies: false, most: Math.max(1, pattern.hits.length + pattern.moves.length),
+    sounds: pattern.hits.some(hit => hit.midi !== null), moves: pattern.moves.length > 0,
     at: events,
-    key: () => JSON.stringify([pattern.steps, step, events().map(({ hit, line, pattern: _, ...e }) => [e, hit.lock])]),
+    key: () => JSON.stringify([pattern.steps, step, events().map(({ hit, line, pattern: _, sets, ...e }) => [e, hit?.lock, sets && [sets.name ?? `${sets.component}.${sets.attribute}`, sets.text]])]),
   };
 }
+
+const settingOf = (v) => (v.kind === 'variable' ? v.name : `${v.component}.${v.attribute}`);
+
+/** What a pattern's steps move: each value until the next of the same setting */
+function moved({ moves, steps, step }) {
+  const bySetting = new Map();
+  for (const { index, values } of moves) {
+    for (const sets of values) {
+      const name = settingOf(sets);
+      if (!bySetting.has(name)) bySetting.set(name, []);
+      bySetting.get(name).push({ sets, start: index * step });
+    }
+  }
+  const length = steps * step;
+  return [...bySetting.values()].flatMap(list => {
+    // (the last holds on into the next time round, until the first)
+    const all = list[0].start > 0 ? [{ sets: list.at(-1).sets, start: 0 }, ...list] : list;
+    return all.map((e, i) => ({ ...e, slot: (all[i + 1]?.start ?? length) - e.start }));
+  });
+}
+
+/** Give each note the values held as it starts. Its own pattern's come first. */
+const settled = (turn) => (!turn.sounds || !turn.moves ? turn : remember({
+  ...turn,
+  moves: false,
+  at: (n, seed) => {
+    const events = turn.at(n, seed);
+    const sets = events.filter(e => e.sets);
+    return events.filter(e => !e.sets).map(e => {
+      const held = {};
+      for (const s of sets) {
+        if (e.start > s.start - EPSILON && e.start < s.start + s.slot - EPSILON) held[settingOf(s.sets)] = s.sets;
+      }
+      return Object.keys(held).length ? { ...e, held: { ...held, ...e.held } } : e;
+    });
+  },
+}));
+
+/** Checked values as a note's own (src/engine/locks.js), or null for none */
+export function lockOf(values) {
+  const lock = { variables: {}, settings: [] };
+  for (const v of values) {
+    if (v?.kind === 'variable') lock.variables[v.name] = v.value;
+    else if (v) lock.settings.push({ component: v.component, attribute: v.attribute, value: v.value });
+  }
+  if (!lock.settings.length && !Object.keys(lock.variables).length) return null;
+  // (named by what it sets, so steps that set the same share a sound)
+  lock.key = JSON.stringify([lock.variables, lock.settings]);
+  return lock;
+}
+
+/** The values a note plays with: those held as it starts, and its step's own over them */
+export function heldLock(event) {
+  const own = event.hit?.lock ?? null;
+  if (!event.held) return own;
+  const held = Object.entries(event.held)
+    .filter(([name]) => !event.hit.values.some(v => settingOf(v) === name)).map(([, v]) => v.checked);
+  const lock = lockOf(held);
+  if (!lock || !own) return lock ?? own;
+  const both = { variables: { ...lock.variables, ...own.variables }, settings: [...lock.settings, ...own.settings] };
+  return { ...both, key: JSON.stringify([both.variables, both.settings]) };
+}
+
+// Whether two turns together have notes, and settings to move
+const either = (a, b) => ({ sounds: a.sounds || b.sounds, moves: a.moves || b.moves });
 
 /** The same pattern counted in longer or shorter times round */
 function lasting(turn, length) {
@@ -120,7 +201,7 @@ function lasting(turn, length) {
 function playing(turn, other) {
   const times = turn.length / other.length;
   return remember({
-    ...turn,
+    ...turn, ...either(turn, other),
     step: Math.min(turn.step, other.step),
     at: (n, seed) => [...turn.at(n, seed), ...between(other, (turn.count ?? n) * turn.length, turn.length, seed)],
     key: () => `${turn.key()}|play(${other.key()})`,
@@ -132,7 +213,7 @@ function playing(turn, other) {
 
 /** `then`: the other one after it */
 const followedBy = (turn, other) => remember({
-  ...turn,
+  ...turn, ...either(turn, other),
   length: turn.length + other.length,
   step: Math.min(turn.step, other.step),
   at: (n, seed) => [...turn.at(n, seed), ...other.at(n, seed).map(e => ({ ...e, start: tidy(e.start + turn.length) }))],
@@ -162,7 +243,7 @@ const later = (turn, bars) => remember({
   varies: true,
 });
 
-const swinging = (turn, swing, unit, over) => mapped(turn, `swing ${swing} ${unit} ${over}`,
+const swinging = (turn, swing, unit, over) => notes(turn, `swing ${swing} ${unit} ${over}`,
   e => (e.swing && !over ? e : { ...e, swing: { swing, unit, from: 0 } }));
 
 /** The lines under `every` and `sometimes`, on the times round they apply to */
@@ -170,7 +251,7 @@ function when(turn, name, applies, change) {
   // (made once here so that its limits are known)
   const changed = change({ ...turn, count: 0 });
   return remember({
-    ...turn,
+    ...turn, ...either(turn, changed),
     at: (n, seed) => {
       const count = applies(turn.count ?? n, seed);
       if (count === null) return turn.at(n, seed);
@@ -189,7 +270,7 @@ function when(turn, name, applies, change) {
 const NO_SWING = 'Triplets have no second step to delay: swing goes with a plain step.';
 
 // What a line does, as text, whatever line of the document it is on
-const saying = ({ line, name, full, part, under, ...change }) =>
+const saying = ({ line, name, full, part, under, hits, ...change }) =>
   JSON.stringify([change, part?.key(), under.map(saying)]);
 
 // One line's change to the turn above it. Throws { line, message }.
@@ -197,7 +278,7 @@ function apply(turn, change, context) {
   const { line, word } = change;
   const fail = (message) => { throw { line, message }; };
   let next;
-  if (word === 'play') next = playing(turn, partOf(change, context));
+  if (word === 'play' || word === 'spread') next = playing(turn, partOf(change, context));
   else if (word === 'speed') next = faster(turn, change.times);
   else if (word === 'late') {
     if (Math.abs(change.steps) * turn.step >= turn.length) fail('Move it by less than the length of the pattern.');
@@ -207,15 +288,25 @@ function apply(turn, change, context) {
   } else if (word === 'start') {
     const by = (change.step - 1) * turn.step;
     if (by >= turn.length - EPSILON) fail(`There are ${Math.round(turn.length / turn.step)} steps to start from here.`);
-    next = mapped(turn, `start ${by}`, e => ({ ...e, start: wrapped(e.start - by, turn.length) }));
+    const from = turn;
+    next = remember({
+      ...from,
+      at: (n, seed) => from.at(n, seed).flatMap(e => {
+        const start = wrapped(e.start - by, from.length);
+        const over = e.sets ? start + e.slot - from.length : 0;
+        // (a value held across the new beginning is held in two parts)
+        return over > EPSILON ? [{ ...e, start, slot: e.slot - over }, { ...e, start: 0, slot: over }] : [{ ...e, start }];
+      }),
+      key: () => `${from.key()}|start ${by}`,
+    });
   } else if (word === 'up') {
     const by = change.semitones;
     if (turn.low + by < 0 || turn.high + by > 127) fail('That moves a note out of range (c-1 to g9). Move it less.');
-    next = mapped(turn, `up ${by}`, e => ({ ...e, midi: e.midi + by, pitch: pitchName(e.midi + by) }),
+    next = notes(turn, `up ${by}`, e => ({ ...e, midi: e.midi + by, pitch: pitchName(e.midi + by) }),
       { low: turn.low + by, high: turn.high + by });
   } else if (word === 'chance') {
     next = change.chance === 100 ? turn
-      : mapped(turn, `chance ${change.chance}`, e => ({ ...e, chance: (e.chance ?? 100) * change.chance / 100 }));
+      : notes(turn, `chance ${change.chance}`, e => ({ ...e, chance: (e.chance ?? 100) * change.chance / 100 }));
   } else if (word === 'swing') {
     const unit = change.swingStep ?? turn.step;
     if (isTriplet(unit)) fail(NO_SWING);
@@ -236,14 +327,15 @@ function apply(turn, change, context) {
   return next;
 }
 
-// The pattern a `play` or `then` line names, with the lines under it
+// The pattern a `play` or `then` line names, or the one a `spread` line is,
+// with the lines under it
 function partOf(change, context) {
   if (change.part) return change.part;
-  const { turn } = context.find(change).whole;
+  const turn = change.word === 'spread' ? context.spread(change) : context.find(change).whole.turn;
   // Each line that plays a pattern is a layer: a slide goes to the next
   // note of its own layer, whatever plays between
   const id = context.nextId();
-  const layered = mapped(turn, `layer ${id}`, e => ({ ...e, layer: `${id} ${e.layer ?? ''}` }));
+  const layered = notes(turn, `layer ${id}`, e => ({ ...e, layer: `${id} ${e.layer ?? ''}` }));
   return change.part = change.under.reduce((above, c) => apply(above, c, context), layered);
 }
 
@@ -284,11 +376,15 @@ export function assemblePatterns(patterns, named, error) {
 
   function assemble(pattern) {
     const own = written(pattern);
-    if (!pattern.changes.length) return plainly(pattern, own);
+    if (!pattern.changes.length && !pattern.moves.length) return plainly(pattern, own);
     let ids = 0;
     const steps = [];
     const context = {
       nextId: () => nameSeed(`${pattern.name} ${ids++}`),
+      spread: ({ hits, over }) => {
+        steps.push(pattern.step);
+        return written({ ...pattern, hits, moves: [], steps: over });
+      },
       find: ({ name, line }) => {
         const found = named.get(name);
         if (!found) throw { line, message: `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}".` };
@@ -300,7 +396,7 @@ export function assemblePatterns(patterns, named, error) {
     // It is as long as its own steps, if it has any or says how many, or
     // else as the longest pattern it plays, whatever speed that plays at
     const fixed = !!pattern.stepsLine;
-    let turn = fixed || pattern.hits.length ? own : null;
+    let turn = fixed || pattern.hits.length || pattern.moves.length ? own : null;
     if (turn) steps.push(pattern.step);
     let swung = null;
     for (const change of pattern.changes) {
@@ -308,7 +404,7 @@ export function assemblePatterns(patterns, named, error) {
       if (word === 'then') {
         if (!turn) throw { line, message: `Nothing comes before this. Start with "play ${change.name}".` };
         turn = followedBy(turn, partOf(change, context));
-      } else if (word === 'play') {
+      } else if (word === 'play' || word === 'spread') {
         const other = partOf(change, context);
         if (!turn) turn = other;
         else {
@@ -318,7 +414,7 @@ export function assemblePatterns(patterns, named, error) {
         if (turn.most > MAX_TURN_NOTES) throw { line, message: `That could play more than ${MAX_TURN_NOTES} notes in one time round.` };
         if (pattern.stepLine) turn = { ...turn, step: pattern.step };
       } else if (!turn) {
-        throw { line, message: 'There is nothing above this to change. Write steps, or "play" and a pattern, first.' };
+        throw { line, message: 'There is nothing above this to change. Write steps, "play" and a pattern, or "spread" and a note, first.' };
       } else turn = apply(turn, change, context);
       if (turn.length > MAX_TURN_BARS + EPSILON) throw { line, message: `Keep a pattern to ${MAX_TURN_BARS} bars.` };
     }
@@ -332,7 +428,7 @@ export function assemblePatterns(patterns, named, error) {
       if (isTriplet(swung)) throw { line: pattern.swingLine, message: NO_SWING };
       turn = swinging(turn, pattern.swing, swung, false);
     }
-    return { turn, step, steps: tidy(turn.length * stepsPerBar(step)), made: true };
+    return { turn: settled(turn), step, steps: tidy(turn.length * stepsPerBar(step)), made: true };
   }
 
   for (const pattern of patterns.values()) finish(pattern, pattern.line);

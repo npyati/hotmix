@@ -1,13 +1,13 @@
 /** Patterns made from patterns: play, then, and the lines that change them */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as schemas from '../src/dsl/schemas.js';
 import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
 import { LoopPlayer } from '../src/engine/loop-player.js';
-import { eventsAt } from '../src/dsl/pattern-turns.js';
+import { eventsAt, heldLock } from '../src/dsl/pattern-turns.js';
 import { fullPatternLine } from '../src/dsl/pattern-lines.js';
 import { formatDocument } from '../src/editor/format.js';
-import { playedRows } from '../src/ui/step-row.js';
+import { newStepLine, playedRows, stepCells } from '../src/ui/step-row.js';
 
 schemas.initializeChordValues();
 const parse = (text) => new Parser(schemas, new InstanceStore()).parse(text);
@@ -51,7 +51,7 @@ function heard(text, seconds) {
     transport: { lookahead: 0.05, cancel() { due = null; }, schedule: (at, run) => (due = { at, run }) },
     instrumentFor: () => null, _resumeIfNeeded() {},
   });
-  player._sound = (ids, root, midi, when, end, v, p, o, { glides }) => notes.push({ midi, when, end, glides: glides ?? [] });
+  player._sound = (ids, root, midi, when, end, v, p, o, { glides, lock }) => notes.push({ midi, when, end, lock, glides: glides ?? [] });
   player.start(result.loop, 120, 0);
   while (due && clock.currentTime < seconds) { const { at, run } = due; clock.currentTime = at; run(); }
   return { notes: notes.filter(n => n.when < seconds - 1e-9), player, clock };
@@ -259,5 +259,130 @@ describe('slides in a row', () => {
   it('a slide carries on through a step whose own chance is low', () => {
     const notes = slid(['1 c2 slide', '2 d2 slide chance 1', '3 e2'], 5, { steps: 4 }).map(path);
     expect(notes).toEqual(Array.from({ length: 10 }, () => [36, 38, 40]));
+  });
+});
+
+describe('spread', () => {
+  const steps = (line) => turn([line]).split(', ').map(e => Number(e.split(' ')[0]));
+  it('puts notes as evenly as the steps allow, the first on step 1', () => {
+    expect(steps('spread c2 3 times over 8 steps')).toEqual([1, 4, 7]);
+    expect(steps('spread c2 4 times over 16 steps')).toEqual([1, 5, 9, 13]);
+    expect(steps('spread c2 8 times over 8 steps')).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    for (let over = 1; over <= 24; over++) {
+      for (let times = 1; times <= over; times++) {
+        const at = steps(`spread c2 ${times} times over ${over} steps`);
+        const gaps = at.map((s, i) => (at[i + 1] ?? at[0] + over) - s);
+        expect(at).toHaveLength(times);
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+  it('plays along with others, takes lines under it and a step\'s own words', () => {
+    expect(turn(['spread c2 2 times over 4 steps', 'spread c5 1 time over 4 steps', '  start from step 3'])).toBe('1 c2, 3 c2, 3 c5');
+    const { loop } = parse(groove(['spread c2 2 times over 4 steps accent chance 50 chord minor']));
+    expect(loop.events[1]).toMatchObject({ velocity: 127, chance: 50, chord: 'minor', start: 2 });
+    expect(turn(['play kick', 'every 2nd time', '  spread c5 2 times over 4 steps'], 1)).toBe('1 c2, 1 c5, 3 c2, 3 c5');
+  });
+});
+
+describe('patterns that move settings', () => {
+  const DOC = `variable cutoff = 1000 [200, 8000]
+oscillator a
+  wave sine
+  filter tone
+lowpass tone
+  frequency cutoff
+pattern bass
+  steps 8
+  1 c2
+  3 c2
+  5 c2 cutoff 5000
+  7 c2
+pattern opening
+  steps 6
+  1 cutoff 400
+  4 cutoff 3000
+`;
+  const played = (text) => { const r = parse(DOC + text); expect(r.errors).toEqual([]); return r.loop; };
+  const cutoffs = (loop, n = 0) => eventsAt(loop, n, 1).map(e => heldLock(e)?.variables.cutoff ?? null);
+  const both = (lines) => played(`pattern g\n${lines.map(l => `  ${l}`).join('\n')}\nloop x\n  pattern g`);
+
+  it('hold each value until the next, at their own length against the notes', () => {
+    const loop = both(['play bass', 'play opening']);
+    expect(loop.length).toBe(8);
+    // Steps 1 3 5 7, then 9 11 13 15 of a pattern that comes round every 6
+    expect(cutoffs(loop, 0)).toEqual([400, 400, 5000, 400]);
+    expect(cutoffs(loop, 1)).toEqual([400, 3000, 5000, 400]);
+    expect(cutoffs(both(['play opening', 'play bass']), 1)).toEqual(cutoffs(loop, 1));
+  });
+  it('take the same changes as notes do', () => {
+    const at = (line) => cutoffs(both(['spread c2 6 times over 6 steps', 'play opening', `  ${line}`]));
+    expect(at('chance 50')).toEqual([400, 400, 400, 3000, 3000, 3000]);
+    expect(at('reverse')).toEqual([3000, 3000, 3000, 400, 400, 400]);
+    expect(at('speed 3x')).toEqual([400, 3000, 400, 3000, 400, 3000]);
+    expect(at('start from step 3')).toEqual([400, 3000, 3000, 3000, 400, 400]);
+    expect(at('up 1 octave')).toEqual([400, 400, 400, 3000, 3000, 3000]);
+    expect(at('late by 1 step')).toEqual([null, 400, 400, 400, 3000, 3000]);
+  });
+  it('can sit among a pattern\'s own notes, and stay there', () => {
+    const loop = played(`pattern own
+  steps 4
+  1 c3
+  2 cutoff 700
+  2 e3
+  3 tone.resonance 9 cutoff 800
+  4 g3
+pattern g
+  play own
+  play bass
+loop x
+  pattern g`);
+    const locks = eventsAt(loop, 0, 1).map(e => [e.pitch, heldLock(e)?.variables.cutoff, heldLock(e)?.settings.length]);
+    // Step 1 still has what the last time round left
+    expect(locks.filter(l => l[0] !== 'c2').slice(0, 3)).toEqual([['c3', 800, 1], ['e3', 700, 1], ['g3', 800, 1]]);
+    expect(locks.filter(l => l[0] === 'c2').map(l => l[1])).toEqual([undefined, undefined, 5000, undefined]);
+  });
+  it('reach the notes as they are booked', () => {
+    const { notes } = heard(`${DOC}pattern g\n  play bass\n  play opening\nloop x\n  pattern g`, 1);
+    expect(notes).toHaveLength(4);
+    expect(notes.map(n => n.lock.variables.cutoff)).toEqual([400, 400, 5000, 400]);
+  });
+  it('name their mistakes', () => {
+    const wrong = (text) => errors(DOC + text);
+    const first = DOC.split('\n').length;
+    expect(wrong('loop x\n  pattern opening')).toEqual([[first + 1, expect.stringMatching(/has no notes/)]]);
+    expect(wrong('pattern b\n  1 cutof 400')).toEqual([[first + 1, expect.stringMatching(/No variable named "cutof"/)]]);
+    expect(wrong('pattern b\n  steps 4\n  5 cutoff 400')).toEqual([[first + 2, expect.stringMatching(/has 4 steps/)]]);
+    expect(wrong('pattern b\n  1 cutoff 400\n  1 cutoff 500')).toEqual([[first + 2, expect.stringMatching(/already written/)]]);
+    expect(wrong('pattern b\n  1 h3 accent')).toEqual([[first + 1, expect.stringMatching(/Invalid pitch/)]]);
+    expect(wrong('pattern b\n  spread 3 c2 over 8 steps')).toEqual([[first + 1, expect.stringMatching(/spread c2 3 times over 8 steps/)]]);
+    expect(wrong('pattern b\n  spread c2 9 times over 8 steps')).toEqual([[first + 1, expect.stringMatching(/no more times than steps/)]]);
+  });
+  it('show in the panel, where an empty step repeats the setting', () => {
+    const store = new InstanceStore();
+    new Parser(schemas, store).parse(DOC);
+    const opening = store.patterns.get('opening');
+    expect(stepCells(opening).map(c => c.moves)).toEqual(['cutoff 400', null, null, 'cutoff 3000', null, null]);
+    expect(newStepLine(opening, 4, () => '  4 cutoff 3000').text).toBe('  5 cutoff 3000');
+  });
+  it('an edit to a value is a change to what plays', () => {
+    const text = (v) => `${DOC.replace('cutoff 3000', `cutoff ${v}`)}pattern g\n  play bass\n  play opening\nloop x\n  pattern g`;
+    const { player } = heard(text(3000), 0.1);
+    player.queue(parse(text(3000)).loop, 120);
+    expect(player.pending).toBe(false);
+    player.queue(parse(text(3100)).loop, 120);
+    expect(player.pending).toBe(true);
+  });
+  it('Format Document writes spread in full', () => {
+    expect(fullPatternLine('spread c2 3 over 8')).toBe('spread c2 3 times over 8 steps');
+    expect(fullPatternLine('spread c2 1 over 4 accent')).toBe('spread c2 1 time over 4 steps accent');
+  });
+});
+
+describe('loading', () => {
+  // These files import each other: any of them may be the first one loaded
+  it.each(['pattern-lines', 'pattern-turns', 'pattern', 'loop', 'timing'])('%s can load first', async (name) => {
+    vi.resetModules();
+    await expect(import(`../src/dsl/${name}.js`)).resolves.toBeTruthy();
   });
 });

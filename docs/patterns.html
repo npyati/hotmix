@@ -101,6 +101,7 @@ loop tune
   <ul>
     <li><code>play low</code> adds a pattern, at the same time as the others. A shorter one repeats at its own length.</li>
     <li><code>then fill</code> adds one after everything above it.</li>
+    <li><code>spread c2 3 times over 8 steps</code> adds a note, spread as evenly as the steps allow. Anything a step can take can follow: <code>accent</code>, <code>chance 50</code>, a setting and its value. <code>start from step 3</code> under it turns it round.</li>
     <li><code>speed 2x</code> is twice as fast, <code>speed 0.5x</code> half.</li>
     <li><code>reverse</code> plays it backwards.</li>
     <li><code>up 7 semitones</code> or <code>down 1 octave</code> moves the pitch.</li>
@@ -111,6 +112,47 @@ loop tune
     <li><code>every 4th time</code> applies the lines under it every fourth time round. <code>sometimes 30%</code> applies them about 30% of the times. A <code>play</code> under either adds a pattern on those times only.</li>
   </ul>
   <p>The pattern lasts as long as the longest one it plays, whatever speed that plays at. <code>steps 32</code> sets the length instead. It can have steps of its own too, above these lines. The panel shows what it all comes to: click a note to go to the line that made it. A <code>sometimes</code> isn't shown there, as it is decided when it plays.</p>
+
+  <h2 id="moves">Patterns that move settings</h2>
+  <p>A step can name a setting and a value, with no note. The value holds until the next step that sets the same thing, then round again. A pattern of these can have a length of its own, so it falls differently against the notes each time.</p>
+
+  <pre class="hotmix">
+variable cutoff = 1200 [200, 8000]
+
+oscillator bass
+  wave sawtooth
+  volume 35
+  filter tone
+
+lowpass tone
+  frequency cutoff
+  resonance 6
+
+pattern line
+  steps 8
+  spread c2 5 times over 8 steps
+
+pattern opening
+  steps 6
+  1 cutoff 400
+  3 cutoff 1500
+  5 cutoff 4000
+
+pattern groove
+  play line
+  play opening
+
+loop tune
+  track bass
+    pattern groove
+</pre>
+
+  <ul>
+    <li>Each note takes the values held as it starts, and keeps them. A note already sounding doesn't change.</li>
+    <li>They apply to every note of the pattern that plays them, and go no further. A step's own values, and a played pattern's own, come first.</li>
+    <li>They can also sit among a pattern's notes: <code>3 cutoff 800</code> beside <code>3 c2</code>.</li>
+    <li><code>speed</code>, <code>reverse</code>, <code>late</code> and the others change these patterns too.</li>
+  </ul>
 
   <h2 id="chains">Patterns in a row</h2>
   <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>

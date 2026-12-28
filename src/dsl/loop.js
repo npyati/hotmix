@@ -394,6 +394,10 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
           error(line, `No pattern named "${name}". Write it at the left margin, e.g. "pattern ${name}", or name a variable whose value is a pattern.`);
           continue;
         }
+        if (pattern.whole.turn.moves && !pattern.whole.turn.sounds) {
+          error(line, `Pattern "${name}" moves settings and has no notes. Play it in a pattern that has some, e.g. "play ${name}".`);
+          continue;
+        }
         // A part with no step of its own and nothing in it yet takes the
         // pattern's; otherwise the pattern's steps are laid on the part's
         if (kind !== 'phrase' && part.stepLine === null && !part.events.length && cursor === 0) part.step = pattern.whole.step;
