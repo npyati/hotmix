@@ -26,6 +26,7 @@
 import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { scoreIdentifier } from './loop.js';
+import { readStepSize, readSwing, isTriplet, STEP_HELP, SWING_HELP } from './timing.js';
 
 export const DEFAULT_PATTERN_STEPS = 16;
 export const MAX_PATTERN_STEPS = 64;
@@ -108,8 +109,11 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       setting(row, 'steps', v => /^\d+$/.test(v) && +v >= 1 && +v <= MAX_PATTERN_STEPS,
         `Give the number of steps, from 1 to ${MAX_PATTERN_STEPS}, e.g. "steps 16".`, v => { pattern.steps = Number(v); });
     } else if (first === 'step') {
-      setting(row, 'step', v => /^1\/(1|2|4|8|16|32)$/.test(v),
-        'Use a step of 1/1, 1/2, 1/4, 1/8, 1/16 or 1/32.', v => { pattern.step = 1 / Number(v.slice(2)); });
+      setting(row, 'step', v => readStepSize(v) !== null,
+        `Use a step of ${STEP_HELP}.`, v => { pattern.step = readStepSize(v); });
+    } else if (first === 'swing') {
+      setting(row, 'swing', v => readSwing(`swing ${v}`) !== null,
+        `Set ${SWING_HELP}.`, v => Object.assign(pattern, readSwing(`swing ${v}`)));
     } else if (first === 'gate') {
       setting(row, 'gate', v => /^\d+$/.test(v) && +v >= 1 && +v <= 100,
         'Set gate, how much of each step a note lasts, from 1 to 100.', v => { pattern.gate = Number(v); });
@@ -126,8 +130,12 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       seen.set(hit.index, row.line);
       pattern.hits.push(hit);
     } else {
-      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", or set steps, step, gate or glide.');
+      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", or set steps, step, swing, gate or glide.');
     }
+  }
+  if (pattern.swingLine && isTriplet(pattern.swingStep ?? pattern.step)) {
+    error(pattern.swingLine, 'Triplets have no second step to delay: swing goes with a plain step.');
+    pattern.swing = null;
   }
   for (const hit of pattern.hits) {
     if (hit.index >= pattern.steps) {
@@ -258,6 +266,10 @@ export function patternEvents(pattern, cursor, scale) {
       velocity: hit.velocity ?? (hit.accent ? ACCENT_VELOCITY : STEP_VELOCITY),
     };
     if (hit.accent) event.accent = true;
+    // (its own swing, from where the pattern starts; else its track's)
+    if (pattern.swing) {
+      event.swing = { swing: pattern.swing, unit: (pattern.swingStep ?? pattern.step) / pattern.step * scale, from: cursor };
+    }
     if (hit.slide) {
       event.slide = true;
       event.glide = pattern.glide;

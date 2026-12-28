@@ -512,14 +512,15 @@ class Parser {
     for (const [line, node] of mapped) this.context.sourceMap.set(line, node);
     this.context.autoNames = (this.context.autoNames || []).filter((a) => toDoc(a.line) != null)
       .map((a) => ({ ...a, line: toDoc(a.line) }));
-    const lineKeys = new Set(['line', 'endLine', 'groupLine', 'stepLine', 'lineNumber']);
+    // line, endLine, lineNumber, and every setting's (stepLine, swingLine...)
+    const isLineKey = (key) => key === 'line' || key === 'lineNumber' || key.endsWith('Line');
     const seen = new Set();
     const walk = (v) => {
       if (!v || typeof v !== 'object' || seen.has(v)) return;
       seen.add(v);
       if (v instanceof Map) { for (const x of v.values()) walk(x); return; }
       for (const key of Object.keys(v)) {
-        if (lineKeys.has(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toBlame(v[key]);
+        if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toBlame(v[key]);
         else walk(v[key]);
       }
     };

@@ -1,8 +1,9 @@
 # A broader pattern language
 
-A design, not built. The aim is broad functionality: patterns made from other
-patterns, patterns that move settings, reusable pieces people can share, and
-light logic. It stops short of a general programming language.
+A design; only the first step of its order is built. The aim is broad
+functionality: patterns made from other patterns, patterns that move settings,
+reusable pieces people can share, and light logic. It stops short of a general
+programming language.
 
 Decided: **words on lines**. HOT MIX is for a broad audience, so a stranger
 should be able to read an instrument and say roughly what it does.
@@ -57,9 +58,9 @@ Short forms (`speed 2`, `every 4`) are read too, and Format Document writes
 them out in full. `play` can mean this because the old `play` section, for
 strums and arpeggios, is now `arp` and `strum`.
 
-Two smaller changes go with these: `step 1/8 triplet`, and `seed 7`, which
-makes chance fall the same way on every play. Without `seed` it differs each
-time, as now.
+Built already: `swing` on loops, tracks and patterns, `step 1/8 triplet`, and
+`seed 7`, which makes chance fall the same way on every play. Without `seed`
+it differs each time.
 
 ## 2. Patterns that move settings
 
@@ -131,7 +132,7 @@ Existing patterns must play exactly as they do now.
 
 ## Order
 
-1. `swing`, `step 1/8 triplet`, `seed`. Small, and useful by themselves.
+1. `swing`, `step 1/8 triplet`, `seed`. Done.
 2. Patterns as questions, with no visible change. Tests compare every starter
    before and after.
 3. `play`, `then` and the changes in the table.

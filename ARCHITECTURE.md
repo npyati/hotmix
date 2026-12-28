@@ -97,6 +97,7 @@ Elements inherit unless set expressly.
 | `tempo-sync.js` | Delay times and lfo rates written in bars or beats (`1/8 bar`), which follow master tempo. |
 | `name-pool.js` | Words for naming what the palette inserts. |
 | `loop.js`, `song.js` | The `loop` block (tracks, phrases, steps) and the `song` block that arranges it, parsed apart from the store. |
+| `timing.js` | What a step can be (plain or triplet) and how it is written; where a swung step falls, and back. Scores hold plain-grid positions only: swing is applied as notes are booked. |
 | `output.js` | `output midi fm channel 2` on a track or instrument: where its notes go (the synth, MIDI or both). |
 
 A `device pads = launchpad` line names a MIDI device by a piece of its

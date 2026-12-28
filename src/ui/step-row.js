@@ -6,6 +6,7 @@
  * one there, as the text is the instrument.
  */
 import { DEFAULT_PATTERN_STEPS } from '../dsl/pattern.js';
+import { stepName } from '../dsl/timing.js';
 
 /** What each cell shows, from the parsed pattern */
 export function stepCells(pattern) {
@@ -38,7 +39,7 @@ export function newStepLine(pattern, index, lineText) {
   const before = pattern.hits.filter(h => h.index < index).at(-1);
   const near = before ?? pattern.hits.find(h => h.index > index);
   const pitch = near?.pitch ?? 'c3';
-  const settings = ['stepsLine', 'stepLine', 'gateLine', 'glideLine'].map(k => pattern[k]).filter(Boolean);
+  const settings = ['stepsLine', 'stepLine', 'swingLine', 'gateLine', 'glideLine'].map(k => pattern[k]).filter(Boolean);
   const after = before?.line ?? Math.max(pattern.line, ...settings.filter(l => !pattern.hits.some(h => h.line < l)));
   const sample = pattern.hits[0]?.line ?? settings[0];
   const indent = sample ? (/^\s*/.exec(lineText(sample))?.[0] || '  ') : '  ';
@@ -59,7 +60,7 @@ export function renderStepRow(pattern, { onStep = () => {}, playing = () => new 
   header.append(name);
   const meta = document.createElement('span');
   meta.className = 'pattern-meta';
-  meta.textContent = `${pattern.steps} steps of 1/${Math.round(1 / pattern.step)}`;
+  meta.textContent = `${pattern.steps} steps of ${stepName(pattern.step)}${pattern.swing ? `, swing ${pattern.swing}` : ''}`;
   header.append(meta);
   card.append(header);
 

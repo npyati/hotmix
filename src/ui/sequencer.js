@@ -1,3 +1,4 @@
+import { commonStep, readStepSize, stepName, stepsPerBar, swingOf } from '../dsl/timing.js';
 import { isolateHistory, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { markLoopLine } from '../editor/editor.js';
@@ -108,7 +109,7 @@ function drawTrack(loop) {
   });
   section.style.setProperty('--step-width', minStep + 'px');
   section.style.setProperty('--compact-step', compact + 'px');
-  const perBar = 1 / loop.step;
+  const perBar = stepsPerBar(loop.step);
   for (let i = 0; i < count; i++) {
     const bar = i % perBar === 0;
     const beat = (i * 4) % perBar === 0;
@@ -244,7 +245,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     el('shorter').disabled = !note || note.duration <= 1;
     el('clear').disabled = !note?.pitch || note.groupLine != null;
     el('unit').disabled = bpm.disabled = el('volume').disabled = el('quantize').disabled = !valid;
-    el('unit').value = '1/' + Math.round(1 / (noteLength ?? loop.step));
+    el('unit').value = stepName(noteLength ?? loop.step);
     if (document.activeElement !== el('quantize')) el('quantize').value = loop.quantize ?? 0;
     el('snap').hidden = !shown.events.some(e => e.late || !Number.isInteger(e.duration));
     el('snap').disabled = !valid;
@@ -278,7 +279,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const readOnly = !valid || dirty || !changeTempo(doc(), sourceMap, tempo);
     bpm.readOnly = readOnly;
     bpm.title = readOnly ? 'Change tempo in the editor' : 'Set tempo in the score';
-    const bars = shown.length * shown.step;
+    const bars = shown.length / stepsPerBar(shown.step);
     const n = shown.length;
     el('count').textContent = bars && Number.isInteger(bars)
       ? bars + (bars === 1 ? ' bar' : ' bars')
@@ -475,7 +476,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const context = engine.audioContext;
     const beat = 60 / tempo;
     const begin = context.currentTime + 0.1;
-    take = createTake({ origin: begin + 4 * beat, seconds: 240 / tempo * loop.step, length: loop.length });
+    take = createTake({ origin: begin + 4 * beat, seconds: 240 / tempo * loop.step, length: loop.length, swing: swingOf(loop) });
     take.track = loop.name;
     take.counting = true;
     player.start(playbackScore(), tempo, take.origin);
@@ -779,15 +780,16 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     q.value = loop.quantize ?? 0;
   };
   el('example').onclick = () => { append(DUSK_PHRASE); mode(false); };
-  // The length of the next note written. Finer than the grid makes the grid
-  // finer first, so every note already there keeps its sound.
+  // The length of the next note written. One that isn't a whole number of
+  // steps (finer, or a triplet on a plain grid) makes the grid finer first, so every note already there keeps its sound.
   el('unit').onchange = () => {
     flush();
-    const length = 1 / Number(el('unit').value.split('/')[1]);
+    const length = readStepSize(el('unit').value);
     noteLength = length;
-    if (valid && length < loop.step - 1e-9) {
+    const grid = commonStep(loop.step, length);
+    if (valid && grid && grid < loop.step - 1e-9) {
       const target = score.tracks ? tracks().find(t => t.name === loop.name) : score;
-      edit(refineGrid(doc(), target, length));
+      edit(refineGrid(doc(), target, grid));
     }
     refresh();
     if (writing) keyboard.focus({ preventScroll: true });

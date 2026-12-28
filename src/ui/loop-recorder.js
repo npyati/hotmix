@@ -1,17 +1,20 @@
 import { CHORD_DEFINITIONS } from '../dsl/chords.js';
 import { playedNote } from '../editor/loop-edits.js';
+import { unswung } from '../dsl/timing.js';
 
 // Recording in time. Notes are timed on the audio clock against the loop's
 // first downbeat; each pass round the loop is written as one edit.
 
 // Where a note played at `on` and let go at `off` falls in the loop: the
-// nearest step, how far off it (-0.5 to 0.5 of a step), and its length.
-export function placeNote(on, off, { origin, seconds, length }) {
-  const within = (((on - origin) / seconds) % length + length) % length;
+// nearest step, how far off it (-0.5 to 0.5 of a step), and its length. All
+// on the plain grid: a swung part swings it again as it plays.
+export function placeNote(on, off, { origin, seconds, length, swing = null }) {
+  const [from, to] = [on, off].map(time => unswung((time - origin) / seconds, swing));
+  const within = (from % length + length) % length;
   let step = Math.round(within);
   const late = within - step;
   if (step >= length) step -= length;
-  return { step, late, duration: (off - on) / seconds };
+  return { step, late, duration: to - from };
 }
 
 const named = CHORD_DEFINITIONS.map(c => ({ name: c.name, key: c.semitones.join(' ') }));
@@ -54,7 +57,7 @@ export function linesFor(notes, timing, window = 0.035) {
 
 // Holds the notes of a take until they're written. A note still held when a
 // pass is written waits and goes with the next pass.
-export function createTake({ origin, seconds, length }) {
+export function createTake({ origin, seconds, length, swing = null }) {
   const held = new Map();
   let done = [];
   return {
@@ -72,7 +75,7 @@ export function createTake({ origin, seconds, length }) {
     // Everything finished so far, as lines; with `all`, held notes end now.
     take(time, all = false) {
       if (all) for (const id of [...held.keys()]) this.release(id, time);
-      const lines = linesFor(done, { origin, seconds, length });
+      const lines = linesFor(done, { origin, seconds, length, swing });
       done = [];
       return lines;
     },

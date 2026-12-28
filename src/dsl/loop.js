@@ -2,6 +2,7 @@ import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { patternEvents } from './pattern.js';
 import { parseOutput } from './output.js';
+import { readStepSize, readSwing, isTriplet, STEP_HELP, SWING_HELP } from './timing.js';
 
 export const MAX_LOOP_STEPS = 1024;
 export const MAX_LOOP_TRACKS = 8;
@@ -42,6 +43,7 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns
 
   if (!rows.some(row => row.attribute === 'track')) {
     readEvents(loop, rows, error, 'loop', patterns);
+    checkSwing(loop, error);
     return loop;
   }
 
@@ -56,6 +58,11 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns
     if (row.attribute === 'step') {
       if (loop.tracks.length) error(row.line, 'Set the shared step before the first track, or indent it inside a track.');
       else readStep(loop, row, error, 'loop');
+      continue;
+    }
+    if (row.attribute === 'swing' || row.attribute === 'seed') {
+      if (loop.tracks.length) error(row.line, `Set the shared ${row.attribute} before the first track, or indent it inside a track.`);
+      else readFeel(loop, row, error, 'loop');
       continue;
     }
     if (row.attribute !== 'track') {
@@ -85,13 +92,51 @@ export function parseLoop(lines, index, getIndent, { errors, sourceMap, patterns
       track.endLine = child.line;
     }
     readTrack(track, body, error, sourceMap, patterns);
+    checkSwing(track, error);
     loop.tracks.push(track);
   }
+  shareFeel(loop, error);
   return loop;
 }
 
+// Swing and seed: `swing 60 on 1/8`, `seed 7`
+function readFeel(part, { line, text, attribute }, error, kind) {
+  if (part[`${attribute}Line`]) return error(line, `Set ${attribute} only once per ${kind}.`);
+  part[`${attribute}Line`] = line;
+  if (attribute === 'swing') {
+    const read = readSwing(text);
+    if (read) Object.assign(part, read);
+    else error(line, `Set ${SWING_HELP}.`);
+  } else {
+    const match = /^seed\s+(\d{1,9})$/.exec(text);
+    if (match) part.seed = Number(match[1]);
+    else error(line, 'Set seed to a whole number, e.g. "seed 7". Another number is another roll of the dice.');
+  }
+}
+
+function checkSwing(part, error) {
+  if (!part.swing || !isTriplet(part.swingStep ?? part.step)) return;
+  error(part.swingLine, 'Triplets have no second step to delay: swing goes with a plain step.');
+  part.swing = null;
+}
+
+// The loop's swing and seed reach every track without its own. The swung
+// steps are the loop's, if it says how long they are, or else those of its
+// finest track, so slower tracks stay on the beat. Triplets don't swing.
+function shareFeel(loop, error) {
+  checkSwing(loop, error);
+  const plain = loop.tracks.map(t => t.step).filter(step => !isTriplet(step));
+  const swingStep = loop.swingStep ?? (loop.stepLine ? loop.step : Math.min(...plain, 1));
+  for (const track of loop.tracks) {
+    if (loop.swing && !track.swingLine && !isTriplet(track.step)) {
+      Object.assign(track, { swing: loop.swing, swingStep, swingLine: loop.swingLine });
+    }
+    if (loop.seed != null && !track.seedLine) track.seed = loop.seed;
+  }
+}
+
 // A track's own settings, read before its phrases
-const TRACK_SETTINGS = ['step', 'volume', 'instrument', 'output', 'quantize', 'send', 'into'];
+const TRACK_SETTINGS = ['step', 'swing', 'seed', 'volume', 'instrument', 'output', 'quantize', 'send', 'into'];
 
 function readTrack(track, rows, error, sourceMap, patterns) {
   if (!rows.some(row => row.attribute === 'phrase')) return readEvents(track, rows, error, 'track', patterns);
@@ -148,10 +193,10 @@ function readTrack(track, rows, error, sourceMap, patterns) {
 }
 
 function readStep(part, { line, text }, error, kind) {
-  const match = /^step\s+1\/(1|2|4|8|16|32)$/.exec(text);
+  const step = readStepSize(text.slice(4));
   if (part.stepLine !== null) error(line, `Set the step size only once per ${kind}.`);
-  else if (!match) error(line, 'Use a step of 1/1, 1/2, 1/4, 1/8, 1/16 or 1/32.');
-  else part.step = 1 / Number(match[1]);
+  else if (!step) error(line, `Use a step of ${STEP_HELP}.`);
+  else part.step = step;
   part.stepLine ??= line;
 }
 
@@ -242,7 +287,7 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       error(line, 'Indent each phrase directly under a track, e.g. "track keys" then "phrase verse".');
       continue;
     }
-    if (kind === 'phrase' && ['step', 'instrument', 'output', 'volume', 'quantize', 'send', 'into'].includes(attribute)) {
+    if (kind === 'phrase' && ['step', 'swing', 'seed', 'instrument', 'output', 'volume', 'quantize', 'send', 'into'].includes(attribute)) {
       error(line, `Set "${attribute}" on the track, aligned with its phrase names.`);
       continue;
     }
@@ -260,6 +305,8 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
       error(line, 'Align settings, notes and rests at the same indentation.');
     } else if (attribute === 'step') {
       readStep(part, row, error, kind);
+    } else if (attribute === 'swing' || attribute === 'seed') {
+      readFeel(part, row, error, kind);
     } else if (attribute === 'instrument') {
       const name = text.slice(attribute.length).trim();
       if (kind !== 'track') error(line, 'Choose an instrument inside a track, or define one at the left margin.');
@@ -385,8 +432,8 @@ function readEvents(part, rows, error, kind, patterns = new Map()) {
     } else if (kind === 'phrase') {
       error(line, 'Write a note or rest inside a phrase. Indent chord changes under a note.');
     } else {
-      error(line, kind === 'track' ? 'Expected instrument, output, step, volume, quantize, length, send, into, note, rest or pattern. Indent chord changes under a note.'
-        : 'Expected step, quantize, length, track, note, rest or pattern. Indent chord changes under a note.');
+      error(line, kind === 'track' ? 'Expected instrument, output, step, swing, seed, volume, quantize, length, send, into, note, rest or pattern. Indent chord changes under a note.'
+        : 'Expected step, swing, seed, quantize, length, track, note, rest or pattern. Indent chord changes under a note.');
     }
   }
   // A "length" in bars is counted once the step is known; notes past the

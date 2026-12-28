@@ -42,7 +42,7 @@ oscillator felt
 
   <h2 id="steps">Steps</h2>
   <ul>
-    <li><code>step</code> sets the length of a step as a fraction of a 4/4 bar, from <code>1/1</code> to <code>1/32</code> in powers of two. The default is <code>1/8</code>.</li>
+    <li><code>step</code> sets the length of a step as a fraction of a 4/4 bar, from <code>1/1</code> to <code>1/32</code> in powers of two. The default is <code>1/8</code>. <code>step 1/8 triplet</code> fits three steps in the time of two.</li>
     <li><code>note c4</code> plays middle C for one step. <code>for 4</code> makes it four steps long.</li>
     <li><code>chord minor7</code> after a note plays that chord on it.</li>
     <li><code>rest</code> is a silent step. <code>rest for 2</code> is two.</li>
@@ -75,6 +75,35 @@ oscillator felt
 
   <h3 id="held-chords">Chord changes over a held note</h3>
   <p>Stack chord lines under a bare note. The shared notes ring on across the change. The chord lengths add up to the note's length. Repeat the note on a new line to strike it again.</p>
+
+  <h2 id="swing">Swing</h2>
+  <p><code>swing 60</code> on a loop or track delays every second step, for a looser feel. The number is how much of each pair of steps the first one takes, in percent: <code>50</code> is straight, <code>67</code> is a triplet shuffle, and <code>75</code> is the most.</p>
+
+  <pre class="hotmix">
+loop shuffle
+  step 1/8
+  swing 64
+  note c3
+  note g3
+  note a#3
+  note g3
+  note c4
+  note g3
+  note a#3
+  note g3
+
+oscillator felt
+  wave triangle
+  volume 25
+</pre>
+
+  <ul>
+    <li>Set before the first track, it reaches every track. The steps that swing are the loop's <code>step</code>, or, if it has none, those of the track with the shortest steps. A track with longer steps stays on the beat with the rest.</li>
+    <li><code>swing 60 on 1/8</code> says which steps swing, whatever the track's own are.</li>
+    <li>A track or a <a href="./patterns.html">pattern</a> can set its own; <code>swing 50</code> keeps one straight. Triplet steps don't swing.</li>
+    <li>The text and the strip keep the plain grid. What you record into a swung loop is written on it too.</li>
+    <li>Arpeggios and the bass line you play live don't swing.</li>
+  </ul>
 
   <h2 id="writing">Writing from the keyboard</h2>
   <ul>

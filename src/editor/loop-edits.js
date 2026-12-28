@@ -1,4 +1,5 @@
 import { MAX_LOOP_TRACKS } from '../dsl/loop.js';
+import { stepName } from '../dsl/timing.js';
 
 // Write through the editor. These helpers only touch the relevant tokens so
 // comments, accidentals, indentation and the rest of the patch survive.
@@ -52,19 +53,19 @@ export function addTrack(doc, score) {
     return { from: to, insert: '\n' + pad + 'track part' + n };
   }
 
-  // Promote the flat phrase in one undoable change. The step still belongs
-  // to the whole loop, even if the author set it after the first note.
+  // Promote the flat phrase in one undoable change. The step, swing and
+  // seed still belong to the whole loop, even if the author set it after the first note.
   if (!events.length) return null;
   const first = events[0].groupLine ?? events[0].line;
   const keepThrough = stepLine && stepLine < first ? stepLine : line;
-  const rows = [pad + 'track main'];
+  const rows = [pad + 'track main'], shared = [];
   for (let i = keepThrough + 1; i <= endLine; i++) {
     const text = doc.line(i).text;
-    if (i === stepLine) rows.unshift(text);
+    if (i === stepLine || i === score.swingLine || i === score.seedLine) shared.push(text);
     else rows.push(text.trim() ? pad + text : text);
   }
   rows.push(pad + 'track part2');
-  return { from: doc.line(keepThrough).to, to, insert: '\n' + rows.join('\n') };
+  return { from: doc.line(keepThrough).to, to, insert: '\n' + [...shared, ...rows].join('\n') };
 }
 
 function nextPhraseName(phrases) {
@@ -111,7 +112,8 @@ export function addPhrase(doc, track, song) {
 
   // Keep settings at track depth. Move comments and blank lines with
   // the following line, including when settings occur between notes.
-  const settingLines = new Set([track.instrumentLine, track.stepLine, track.volumeLine]);
+  const settingLines = new Set([track.instrumentLine, track.stepLine, track.volumeLine,
+    track.swingLine, track.seedLine, track.quantizeLine, track.outputLine, track.intoLine, ...(track.sends ?? []).map(s => s.line)]);
   const settings = [], events = [];
   let group = [];
   for (let i = track.line + 1; i <= track.endLine; i++) {
@@ -161,7 +163,7 @@ export function changeStep(doc, loop, value) {
     return { from, insert: '\n' + indent(doc, loop) + 'step ' + value };
   }
   const line = doc.line(loop.stepLine);
-  const match = /1\/\d+/.exec(line.text);
+  const match = /1\/\d+(?:\s+triplet)?/.exec(line.text);
   const from = line.from + match.index;
   return { from, to: from + match[0].length, insert: value };
 }
@@ -296,7 +298,8 @@ export function refineGrid(doc, part, step) {
   const factor = Math.round(part.step / step);
   if (factor <= 1 || Math.abs(factor - part.step / step) > 1e-9) return null;
   const changes = [];
-  const events = part.phrases ? part.phrases.flatMap(p => p.events) : part.events;
+  // (a pattern keeps its own steps, whatever grid it is laid on)
+  const events = (part.phrases ? part.phrases.flatMap(p => p.events) : part.events).filter(e => !e.pattern);
   for (const event of events) {
     const line = doc.line(event.line);
     const code = line.text.replace(/\s+#.*/, '').trimEnd();
@@ -316,7 +319,14 @@ export function refineGrid(doc, part, step) {
       changes.push({ from, to: from + match[0].length, insert: String(Number(match[0]) * factor) });
     }
   }
-  changes.push(changeStep(doc, part, '1/' + Math.round(1 / step)));
+  changes.push(changeStep(doc, part, stepName(step)));
+  // The same steps keep swinging: `swing 60` becomes `swing 60 on 1/8`
+  if (part.swing) {
+    const line = doc.line(part.swingLine);
+    const match = /swing\s+[\d.]+%?(\s+on\s)?/.exec(line.text);
+    const at = line.from + match.index + match[0].length;
+    if (!match[1]) changes.push({ from: at, to: at, insert: ` on ${stepName(part.swingStep ?? part.step)}` });
+  }
   return mergeLineChanges(changes);
 }
 
