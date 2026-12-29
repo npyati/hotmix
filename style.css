@@ -701,6 +701,7 @@ input[type="range"]::-moz-range-thumb:hover {
 #cheatsheet,
 #help,
 #preferences,
+#samples,
 #modules {
   position: fixed;
   top: 50%;

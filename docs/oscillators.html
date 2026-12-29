@@ -214,7 +214,29 @@ sample bell
   release 800
 </pre>
 
-  <p>The recording is kept in this browser, for good; nothing is uploaded. The text names it, so a share link or a <code>.hot</code> file carries the name but not the sound. Whoever opens it is told the sound isn't included, and hears it as soon as they drop the same file on the page.</p>
+  <p>The recording is kept in this browser, for good; nothing is uploaded. The text names it, so a share link or a <code>.hot</code> file carries the name but not the sound. Whoever opens it is told the sound isn't included, and hears it as soon as they drop the same file, or the pack it came from, on the page.</p>
+
+  <h2 id="packs">Sample packs and kits</h2>
+  <p>Drop a zip or a folder of sounds on the page and it is kept in this browser as a pack. (Or run <strong>Load Sample Pack…</strong> or <strong>Load Sample Folder…</strong> from the <a href="./commands.html">commands</a>.) Several sound files dropped together become a pack too. Loading one changes nothing in your document.</p>
+  <p>The <strong>Samples</strong> command lists your packs and finds sounds by name:</p>
+  <ul>
+    <li><strong>play</strong>: hear a sound.</li>
+    <li><strong>add</strong>: write it as a <code>sample</code>, as dropping the file does.</li>
+    <li>Tick up to 16 sounds and <strong>add as kit</strong> puts one on each note from <code>c2</code> up, in the order you ticked them. Those are pads 1 to 16 on most controllers. Notes your document already has sections for are left alone.</li>
+  </ul>
+
+  <pre class="hotmix">
+note c2
+  sample kick
+    file kick.wav #3f9a2c1e
+    root c2
+    volume 70
+    attack 0
+    release 410
+</pre>
+
+  <p>A kit sound's <code>root</code> is its own note, so it plays as recorded. <code>release</code> is the sound's length, so a short tap lets it ring. If your document has oscillators, each kit sound is written as an <code>instrument</code> that its note plays, so the oscillators don't sound along with it.</p>
+  <p>Removing a pack leaves the documents that use its sounds playing. A zip with a password has to be unzipped first; load the folder instead.</p>
 
   <h2 id="more">More on oscillators</h2>
   <ul>

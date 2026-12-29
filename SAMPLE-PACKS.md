@@ -1,10 +1,10 @@
 # Sample packs
 
-Planned, not built. Loading packs comes first, sending an instrument with
-its sounds comes soon after, and publishing packs on hotmix.studio is out
-of scope for now.
+Stage 1, loading packs, is built. Sending an instrument with its sounds
+(stage 2) is next, and publishing packs on hotmix.studio is out of scope for
+now.
 
-## Today
+## Before stage 1
 
 Drop one sound file on the page and it becomes a `sample`
 (`src/engine/samples.js`). The text holds its name and a fingerprint
@@ -12,7 +12,20 @@ Drop one sound file on the page and it becomes a `sample`
 first file of a drop is read, and there is no way to browse what is kept.
 Links and `.hot` files carry the text only.
 
-## Stage 1: load a pack
+## Stage 1: load a pack (built)
+
+Built as below, with these differences:
+
+- A kit sound also says `attack 0` and `release <its length>`. Without them a
+  drum fades in over master's 100 ms attack and a tap cuts it short.
+- In a document with oscillators, a sound inside a `note` plays on top of
+  them. There each kit sound is an `instrument` that its `note` names.
+- Loops now play a note with the instrument its section names, as the
+  keyboard did.
+- A kit skips notes the document already has sections for.
+- Opening a document takes any sound it's missing from the packs here.
+- Several sounds dropped together are kept as a pack.
+
 
 **What you do.** Drop a zip or a folder on the page, or choose one from the
 command palette. It's kept as a pack, named after the zip or folder. A

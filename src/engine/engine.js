@@ -617,6 +617,12 @@ export class AudioEngine {
     return typeof name === 'string' && this.store.components.triggers[`instrument_${name}`] ? name : null;
   }
 
+  /** The instrument a note's own section names (note c4, then note c), or null */
+  noteInstrument(noteName) {
+    return this._definedInstrument(this.store.getTriggerAttribute(`note_${noteName}`, 'instrument'))
+      || this._definedInstrument(this.store.getTriggerAttribute(`note_${noteName.replace(/-?\d+$/, '')}`, 'instrument'));
+  }
+
   /**
    * The instrument a played note sounds (CL-60): a held key or pad that
    * names one (the last pressed first), then the note's own section (note
@@ -628,10 +634,8 @@ export class AudioEngine {
     const chosen = (scope) => scope && this._definedInstrument(this.store.getTriggerAttribute(scope, 'instrument'));
     const held = [keyScope, ...[...(chordScopes ?? [])].reverse()].filter(Boolean);
     for (const scope of held) if (chosen(scope)) return chosen(scope);
-    const noteName = midiToNoteName(midiNote);
-    for (const scope of [`note_${noteName}`, `note_${noteName.replace(/-?\d+$/, '')}`]) {
-      if (chosen(scope)) return chosen(scope);
-    }
+    const own = this.noteInstrument(midiToNoteName(midiNote));
+    if (own) return own;
     const instruments = this.store.getTriggersByType('instrument');
     if (channel) {
       for (const key of instruments) {

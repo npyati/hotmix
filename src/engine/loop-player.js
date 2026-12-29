@@ -450,7 +450,7 @@ export class LoopPlayer {
     const output = outputOf(loop, this.engine.store);
     const notes = pitches(event, this.engine.chordTable, shapeOf(this.engine));
     for (const midi of notes) {
-      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch, output, { chordSize: notes.length });
+      this._sound(this._preview, event.midi, midi, when, when + duration, noteVelocity(event, loop), patch, output, { chordSize: notes.length, named: !!loop.instrument });
     }
   }
 
@@ -473,12 +473,18 @@ export class LoopPlayer {
     }
   }
 
-  _sound(ids, root, midi, when, end, velocity, patch, output = null, { lock = null, glides = null, chordSize = 1 } = {}) {
+  _sound(ids, root, midi, when, end, velocity, patch, output = null, { lock = null, glides = null, chordSize = 1, named = false } = {}) {
     if (!velocity) return;
     // `output midi`: the note goes to the device; without synth, only there
     if (output?.midi) this.engine.midiOut?.note(ids, output, midi, velocity, when, end);
     if (output && !output.synth) return;
     const name = midiToNoteName(root);
+    // A track that names no instrument plays a note as the keyboard does:
+    // with the instrument that note's own section names, if it does
+    if (!named) {
+      const own = this.engine.noteInstrument(name);
+      if (own) patch = { ...this.engine.instrumentFor(own), routing: patch?.routing ?? null };
+    }
     for (const playGroup of this.engine._playGroups(name, null, patch)) {
       const id = this.engine.voiceOn(name, midiToFrequency(midi), {
         when, velocity, patch, playGroup, chordSize, isSynthetic: (midi - root) % 12 !== 0, lock,
@@ -576,6 +582,7 @@ export class LoopPlayer {
             this._sound(this._voices, attack.root, midi, restore ? Math.max(when, from) : when, release, attack.velocity, patch, output, {
               lock: attack.lock ?? null,
               chordSize: attack.chordSize,
+              named: !!plan.loop.instrument,
               glides: glides?.map(g => ({ ...g, when: time(cycle, g.at, attack.swing) })).filter(g => g.when < release),
             });
           }

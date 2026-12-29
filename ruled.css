@@ -1175,6 +1175,37 @@
    the chosen one underlined in ink */
 #preferences { width: min(560px, calc(100vw - 40px)); }
 /* Modules (src/ui/modules-dialog.js): the same rows, with a search line */
+.samples-load.prefs-controls { margin: 10px 16px 0; justify-content: flex-start; font-size: 13px; }
+.samples-open {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.samples-open::before { content: '+'; display: inline-block; width: 1.2em; color: var(--text-off); }
+.samples-open[aria-expanded="true"]::before { content: '−'; }
+.samples-open:hover { color: var(--ink); }
+.samples-pack .samples-open { font-weight: 600; }
+.samples-pack .samples-open .modules-note { font-weight: 400; }
+.samples-folder { padding-left: 1.2em; }
+.samples-row { padding-left: 2.4em; }
+.samples-sound { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.samples-sound input { margin: 0; accent-color: var(--ink); }
+.samples-name { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; padding: 0 0 2px; }
+.samples-foot {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+.samples-foot .prefs-controls { flex: none; }
 .modules-search {
   margin: 12px 16px 0;
   padding: 6px 0;

@@ -72,6 +72,11 @@ import { portableFor, portableScope, portableSource, portableName } from './midi
 import { newStepLine } from './ui/step-row.js';
 import { getPref, setPref, updatePref } from './prefs.js';
 import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
+import { setupSamplesDialog, toggleSamplesDialog, openSamplesDialog, refreshSamplesDialog, sayInSamples } from './ui/samples-dialog.js';
+import {
+  filesInFolder, filesInZip, hearSound, isZipFile, keepPack, listPacks, removePack, renamePack, supplyFromPacks, useSound, PackError,
+} from './engine/packs.js';
+import { kitLines, kitNotes } from './kit.js';
 import { setupModulesDialog, toggleModulesDialog, useInsertion } from './ui/modules-dialog.js';
 import { setupSpread, toggleSpread } from './ui/spread.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
@@ -1882,11 +1887,13 @@ function switchTo(view, name, text, { opened = null } = {}) {
 // the text only): say so, and how to hear them
 function sayMissingSamples(text) {
   if (!usesSamples(text)) return;
-  restoreSamples().then(() => {
+  restoreSamples().then(() => supplyFromPacks(text)).then(() => {
     const missing = missingSamples(text);
     if (!missing.length) return;
-    const names = missing.map(m => `"${m.replace(/\s*#[0-9a-f]+$/i, '')}"`).join(', ');
-    flashStatus(`the sound ${names} isn't included: drop the same file on the page to hear it`, 8000);
+    const names = missing.map(m => `"${m.replace(/\s*#[0-9a-f]+$/i, '')}"`);
+    flashStatus(names.length === 1
+      ? `the sound ${names[0]} isn't included: drop the same file, or the pack it came from, on the page to hear it`
+      : `${names.length} sounds aren't included (${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''}): drop the same files, or the pack they came from, on the page to hear them`, 8000);
   });
 }
 
@@ -1909,11 +1916,163 @@ async function addSampleFile(file) {
     flashStatus(`"${added.name}" is in this browser now`, 4000);
     return;
   }
-  const taken = (n) => instanceStore.nameRegistry?.has?.(n) || new RegExp(`^\\S+[ \\t]+${n}[ \\t]*$`, 'm').test(text);
-  const name = sampleNameFor(added.name, taken);
-  const place = insertBlockAt(text, Infinity, sampleBlock(name, added.name, added.id));
+  writeSample(added);
+}
+
+const nameTaken = (text) => (n) => instanceStore.nameRegistry?.has?.(n) || new RegExp(`^\\s*\\S+[ \\t]+${n}[ \\t]*$`, 'm').test(text);
+
+function writeAtEnd(block) {
+  const place = insertBlockAt(editorView.state.doc.toString(), Infinity, block);
   editorView.dispatch({ changes: { from: place.from, insert: place.insert }, selection: { anchor: place.caret }, scrollIntoView: true });
+}
+
+function writeSample(added) {
+  const name = sampleNameFor(added.name, nameTaken(editorView.state.doc.toString()));
+  writeAtEnd(sampleBlock(name, added.name, added.id));
   flashStatus(`added "${added.name}" as sample ${name}: c4 plays it as recorded`, 5000);
+}
+
+// ============================================================================
+// SAMPLE PACKS (a zip or folder of sounds, kept to pick from; src/engine/packs.js)
+// ============================================================================
+
+// A pack to keep: its name, and a way to read its files
+async function loadPack(name, readFiles) {
+  const say = (text, ms) => { flashStatus(text, ms); sayInSamples(text); };
+  say(`loading ${name}…`, 60000);
+  try {
+    const missing = missingSamples(getDocumentText()).length;
+    let last = 0;
+    const kept = await keepPack(name, await readFiles(), {
+      progress: (n, of) => {
+        if (Date.now() - last < 200) return;
+        last = Date.now();
+        say(`loading ${name}: ${n} of ${of}`, 60000);
+      },
+    });
+    // Ask the browser not to clear them when space runs low
+    navigator.storage?.persist?.().catch(() => {});
+    await restoreSamples();
+    const supplied = missing ? await supplyFromPacks(getDocumentText()) : 0;
+    const { pack, skipped, unreadable, already } = kept;
+    const parts = [already ? `${pack.name} is already here` : `${pack.name}: ${pack.sounds.length} sound${pack.sounds.length === 1 ? '' : 's'}`];
+    if (skipped) parts.push(`${skipped} other file${skipped === 1 ? '' : 's'} left out`);
+    if (unreadable) parts.push(`${unreadable} couldn't be read`);
+    if (supplied) parts.push(`${supplied} this document was missing can be heard now`);
+    openSamplesDialog();
+    refreshSamplesDialog(pack.id);
+    say(parts.join(', '), 6000);
+  } catch (e) {
+    if (!(e instanceof PackError)) console.warn('Pack unreadable:', e);
+    say(e instanceof PackError ? e.message : `"${name}" couldn't be read`, 8000);
+  }
+}
+
+const loadZip = (file) => loadPack(file.name.replace(/\.zip$/i, ''), () => filesInZip(file));
+
+function choosePack({ folder = false } = {}) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  if (folder) input.webkitdirectory = true;
+  else input.accept = '.zip';
+  input.addEventListener('change', () => {
+    const files = [...(input.files || [])];
+    if (!files.length) return;
+    if (!folder) { loadZip(files[0]); return; }
+    const top = files[0].webkitRelativePath.split('/')[0] || 'folder';
+    loadPack(top, () => filesInFolder(files.map(file => ({ path: file.webkitRelativePath || file.name, file }))));
+  });
+  input.click();
+}
+
+// Every file under a dropped folder
+async function filesUnder(entry, path = entry.name) {
+  if (entry.isFile) return [{ path, file: await new Promise((resolve, reject) => entry.file(resolve, reject)) }];
+  const reader = entry.createReader();
+  const inside = [];
+  // (a folder is read some at a time, until there are none left)
+  for (;;) {
+    const some = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+    if (!some.length) break;
+    inside.push(...some);
+  }
+  const lists = [];
+  for (const e of inside) lists.push(await filesUnder(e, `${path}/${e.name}`));
+  return lists.flat();
+}
+
+// What was dropped: a folder or zips to keep as packs, several sounds as
+// one pack, one sound as a sample, or an instrument to open
+async function takeDropped(files, entries) {
+  const folders = entries.filter(e => e?.isDirectory);
+  const zips = files.filter(isZipFile);
+  if (folders.length || zips.length) {
+    for (const folder of folders) await loadPack(folder.name, async () => filesInFolder(await filesUnder(folder)));
+    for (const zip of zips) await loadZip(zip);
+    return;
+  }
+  const sounds = files.filter(isAudioFile);
+  if (sounds.length > 1) await loadPack('dropped sounds', () => filesInFolder(sounds.map(file => ({ path: file.name, file }))));
+  else if (sounds.length) addSampleFile(sounds[0]);
+  else openFile(files[0]);
+}
+
+// Hear a pack sound without changing the document
+let hearing = null;
+let hearingTurn = 0;
+function quietSound() {
+  hearingTurn++;
+  try { hearing?.stop(); } catch (e) { /* it had ended */ }
+  hearing = null;
+}
+
+async function playSound(sound) {
+  quietSound();
+  const turn = hearingTurn;
+  if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  let entry;
+  try {
+    entry = await hearSound(sound);
+  } catch (e) {
+    throw e instanceof PackError ? e : new Error("this browser can't play that sound");
+  }
+  if (turn !== hearingTurn || !entry.data.length) return;
+  const buffer = audioContext.createBuffer(1, entry.data.length, entry.rate);
+  buffer.getChannelData(0).set(entry.data);
+  const source = audioContext.createBufferSource();
+  const level = audioContext.createGain();
+  level.gain.value = 0.7;
+  source.buffer = buffer;
+  source.connect(level).connect(audioContext.destination);
+  source.start();
+  hearing = source;
+}
+
+// (a sound the browser can't decode can't be added either)
+async function soundToUse(sound) {
+  try {
+    return await useSound(sound);
+  } catch (e) {
+    throw e instanceof PackError ? e : new Error(`this browser can't play ${sound.path}, so nothing was added`);
+  }
+}
+
+const noteTaken = (note) => instanceStore.getTriggersByType('note').includes(`note_${note}`);
+
+async function addKit(sounds) {
+  const ready = [];
+  for (const sound of sounds) ready.push(await soundToUse(sound));
+  const text = getDocumentText();
+  const triggers = instanceStore.components.triggers;
+  const { lines, notes } = kitLines(ready, {
+    takenName: nameTaken(text),
+    takenNote: noteTaken,
+    alone: !Object.keys(instanceStore.components.global.oscillators || {}).length && !instanceStore.getTriggerAttribute('master', 'instrument'),
+    chords: ![undefined, null, 'none'].includes(instanceStore.getTriggerAttribute('master', 'chord')),
+    arps: !!triggers.arp || !!triggers.play,
+  });
+  writeAtEnd(lines);
+  flashStatus(`added ${notes.length} sound${notes.length === 1 ? '' : 's'} as a kit: ${notes[0]}${notes.length > 1 ? ` to ${notes.at(-1)}` : ''}`, 6000);
 }
 
 // One click back to the work a switch replaced. The document it replaced
@@ -2122,6 +2281,7 @@ function saveToFile(view) {
 
 async function openFile(file) {
   if (!editorView || !file) return;
+  if (isZipFile(file)) { loadZip(file); return; }
   const first = new Uint8Array(await file.slice(0, 1).arrayBuffer())[0];
   if (isSysexFile(file.name, first)) {
     openDx7File(file);
@@ -2167,7 +2327,7 @@ function goToDocumentLine(index) {
   editorView.focus();
 }
 
-function chooseFile(accept = `${FILE_ACCEPT},.syx`) {
+function chooseFile(accept = `${FILE_ACCEPT},.syx,.zip`) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = accept;
@@ -2229,9 +2389,13 @@ function wireFileDrop() {
     e.stopPropagation();
     depth = 0;
     root.classList.remove('file-over');
-    const file = e.dataTransfer.files?.[0];
-    if (isAudioFile(file)) addSampleFile(file);
-    else openFile(file);
+    // (both are gone once this event is over, so they're read now)
+    const files = [...(e.dataTransfer.files || [])];
+    const entries = [...(e.dataTransfer.items || [])].map(item => item.webkitGetAsEntry?.()).filter(Boolean);
+    takeDropped(files, entries).catch(err => {
+      console.warn('Drop unreadable:', err);
+      flashStatus("that couldn't be read", 4000);
+    });
   }, true);
 }
 
@@ -2540,6 +2704,21 @@ function createAppEditor(initialDoc) {
       run: () => toggleModulesDialog(),
     },
     {
+      name: 'Samples',
+      description: 'The sample packs kept in this browser: hear a sound, add it, or tick up to 16 and add them as a kit',
+      run: () => toggleSamplesDialog(),
+    },
+    {
+      name: 'Load Sample Pack…',
+      description: 'Keep a zip of sounds in this browser to pick from (or drop one on the page)',
+      run: () => choosePack(),
+    },
+    {
+      name: 'Load Sample Folder…',
+      description: 'Keep a folder of sounds in this browser to pick from (or drop one on the page)',
+      run: () => choosePack({ folder: true }),
+    },
+    {
       name: 'Preferences',
       description: 'Your own settings, kept in this browser: night, engine, keyboard octave, MIDI inputs, autosave, text size',
       run: () => togglePreferences(),
@@ -2727,6 +2906,18 @@ document.addEventListener('DOMContentLoaded', () => {
       setInputOn: setMIDIInputOn,
     });
     setupPreferences({ choose: choosePreference, devices: () => connectedMIDI });
+    setupSamplesDialog({
+      packs: listPacks,
+      play: playSound,
+      quiet: quietSound,
+      add: async (sound) => writeSample(await soundToUse(sound)),
+      addKit,
+      kitNotes: (count) => kitNotes(count, noteTaken),
+      rename: renamePack,
+      remove: removePack,
+      loadZip: () => choosePack(),
+      loadFolder: () => choosePack({ folder: true }),
+    });
     setupModulesDialog({
       library: () => library,
       search: (q) => moduleStore.search(q),
