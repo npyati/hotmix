@@ -171,7 +171,7 @@ export function readModules(text) {
       i = end - 1;
       continue;
     }
-    if (COMPONENT_SCHEMAS[name] || isPatternWord(name)) {
+    if (COMPONENT_SCHEMAS[name]) {
       errors.push({ line: i + 1, message: `"${name}" is already a built-in; give the module another name.` });
       i = end - 1;
       continue;
@@ -207,6 +207,13 @@ export function readModules(text) {
         continue;
       }
       mod.body.push({ text: lines[j].replace(/^\s*/, ''), rel: indent - base, line: j + 1 });
+    }
+    // (a sound's module can share a word with a pattern's lines: they are
+    // never used in the same place)
+    if (isPatternWord(name) && moduleKind(mod, modules) === 'pattern') {
+      errors.push({ line: mod.line, message: `"${name}" is already a built-in in patterns; give the module another name.` });
+      i = end - 1;
+      continue;
     }
     modules.set(name, mod);
     i = end - 1;
@@ -488,7 +495,9 @@ export function expandModules(text, source = null) {
       if (within && content) above = above.filter(l => l.indent < indent);
       const under = above.at(-1)?.word ?? within;
       const word = firstWord(content);
-      if (isRepeat(content)) {
+      // (in a pattern, its own words come before a module's name)
+      const names = known.has(word) && !(within && isPatternWord(word));
+      if (isRepeat(content) && !(content === 'for' && names)) {
         const j = endOfBlock(items, i);
         const rows = items.slice(i + 1, j).filter(item => !isBlank(item.text));
         for (let q = i; q < j; q++) out.push({ text: '', origin: items[q].origin ?? null, blame: items[q].blame });
@@ -496,13 +505,13 @@ export function expandModules(text, source = null) {
         i = j - 1;
         continue;
       }
-      if (within && word !== content && known.has(word) && indent > 0) {
+      if (within && word !== content && names && indent > 0) {
         errors.push({ line: blame, message: `Write "${word}" on a line by itself, with its settings indented under it.` });
         out.push({ text: '', origin: items[i].origin ?? null, blame });
         continue;
       }
       if (within && indent > 0 && content) above.push({ indent, word });
-      if (indent > 0 && known.has(content)) {
+      if (indent > 0 && names && word === content) {
         const settings = [];
         const j = endOfBlock(items, i);
         for (const item of items.slice(i + 1, j)) {

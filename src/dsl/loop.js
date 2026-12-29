@@ -6,6 +6,12 @@ import { parseOutput } from './output.js';
 import { readStepSize, readSwing, isTriplet, STEP_HELP, SWING_HELP } from './timing.js';
 
 export const MAX_LOOP_STEPS = 1024;
+
+/**
+ * Whether two events are chords under one held note. Copies a repeat wrote
+ * share a groupLine, and `group` (set in Parser._mapModuleLines) tells them apart.
+ */
+export const sameGroup = (a, b) => a?.groupLine != null && a.groupLine === b?.groupLine && a.group === b.group;
 export const MAX_LOOP_TRACKS = 8;
 const chords = new Map(CHORD_DEFINITIONS.map(c => [c.name, c.semitones]));
 export const scoreIdentifier = /^[a-zA-Z_][\w-]*$/;

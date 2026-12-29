@@ -5,7 +5,7 @@ import { markLoopLine } from '../editor/editor.js';
 import { addLoop, addPhrase, addSong, addTake, addTrack, appendSteps, changeQuantize, changeTempo, changeTrackInstrument, changeTrackVolume, noteToRest, refineGrid, resizeNote, restToNote, setLength, snapNotes } from '../editor/loop-edits.js';
 import { timing } from '../engine/loop-player.js';
 import { createTake } from './loop-recorder.js';
-import { MAX_LOOP_STEPS, MAX_LOOP_TRACKS } from '../dsl/loop.js';
+import { MAX_LOOP_STEPS, MAX_LOOP_TRACKS, sameGroup } from '../dsl/loop.js';
 import { TrackPlayer } from '../engine/track-player.js';
 import { createTrackList } from './track-list.js';
 import { createSongMap } from './song-map.js';
@@ -64,10 +64,10 @@ function drawTrack(loop) {
   // horizontally without distorting durations or breaking a held root.
   let minStep = 17, compact = 15;
   loop.events.forEach((event, index) => {
-    const { pitch, chord, groupLine } = event;
+    const { pitch, chord } = event;
     const { start, duration, lane } = placed[index];
-    const tied = groupLine != null && loop.events[index - 1]?.groupLine === groupLine;
-    const continues = groupLine != null && loop.events[index + 1]?.groupLine === groupLine;
+    const tied = sameGroup(event, loop.events[index - 1]);
+    const continues = sameGroup(event, loop.events[index + 1]);
     const root = pitch || 'rest';
     const text = [root, chord].filter(Boolean).join(' ');
     const button = make('button', 'loop-event');

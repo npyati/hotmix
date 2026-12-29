@@ -545,6 +545,8 @@ class Parser {
       for (const key of Object.keys(v)) {
         // (`made`: written out by a module or a repeat, so not the text's own)
         if (key === 'line' && Number.isInteger(v.line) && toDoc(v.line) == null) v.made = true;
+        // (which copy of a held note its chords are under: loop.js, sameGroup)
+        if (key === 'groupLine' && Number.isInteger(v.groupLine) && toDoc(v.groupLine) == null) v.group = v.groupLine;
         if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toOwn(v[key]);
         else walk(v[key]);
       }

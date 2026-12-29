@@ -1,6 +1,7 @@
 import { midiToFrequency, midiToNoteName } from './engine.js';
 import { resolveChord, voiceChord } from './voicing.js';
 import { outputOf } from '../dsl/output.js';
+import { sameGroup } from '../dsl/loop.js';
 import { eventsAt, heldLock, roll } from '../dsl/pattern-turns.js';
 import { swingOf, swung, unswung } from '../dsl/timing.js';
 
@@ -72,7 +73,7 @@ function attacksOf(loop, events, table, shape) {
   let held = new Map();
   const chords = voiced(events, table, shape);
   for (const [index, event] of events.entries()) {
-    const tied = event.groupLine != null && event.groupLine === previous?.groupLine;
+    const tied = sameGroup(event, previous);
     const current = new Map();
     const notes = [];
     const { start, duration } = timing(event, loop.quantize, loop.length);
@@ -117,7 +118,9 @@ function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'clo
   const seed = loop.seed == null ? Math.floor(Math.random() * 4294967296)
     : seedFor(loop.seed, `${loop.name}.${loop.phraseName ?? ''}`);
   const repeat = loop.turns?.length ? repeats(loop, seed, table, shape) : null;
-  return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key, seed, swing, repeat };
+  // Whether a step can sound after its repeat has ended
+  const over = !!swing || !!repeat || attacks.some(a => a.swing);
+  return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key, seed, swing, repeat, over };
 }
 
 /** A written seed, made different for each track so they don't roll alike */
@@ -565,7 +568,7 @@ export class LoopPlayer {
     // the same origin so neither stalls nor rounding can shift the grid.
     // A swung last step can sound just after its cycle's end: look back one.
     const first = Math.max(0, cycleAt(plan, from));
-    for (let cycle = plan.swing ? Math.max(0, first - 1) : first; ; cycle++) {
+    for (let cycle = plan.over ? Math.max(0, first - 1) : first; ; cycle++) {
       const at = origin + cycle * period;
       if (at >= until - EPSILON) return;
       const attacks = attacksIn(plan, cycle);
