@@ -202,13 +202,16 @@ function moveGroup(lines, names, owner, line) {
   for (let k = target + 1; k <= subtreeEnd(lines, target, owner.end); k++) {
     if (firstWord(lines[k]) === 'modulation') present.add(lines[k].trim().split(/\s+/)[1]);
   }
+  // The document's own, then a new one, then how it's played
+  const sources = sourcesFor(names, owner, attr).filter(s => !present.has(s));
+  const moved = s => ({ label: s, detail: `move ${word} with ${s}`, act: { type: 'modulate', source: s, line: target } });
   const items = [
-    ...sourcesFor(names, owner, attr).filter(s => !present.has(s))
-      .map(s => ({ label: s, detail: `move ${word} with ${s}`, act: { type: 'modulate', source: s, line: target } })),
+    ...sources.filter(s => !BUILT_IN_SOURCES[s]).map(moved),
     ...newSources(attr).map(({ label, type }) => ({
       label, detail: `${COMPONENT_SCHEMAS[type].description}, moving ${word}`,
       act: { type: 'modulate-new', kind: type, name: freshName(names.words), line: target },
     })),
+    ...sources.filter(s => BUILT_IN_SOURCES[s]).map(moved),
   ];
   return items.length ? { name: `move ${word}`, items } : null;
 }
