@@ -17,7 +17,7 @@ export const APP_COMMANDS = [
     ['Save Instrument As…', 'Keep a copy under a new name.'],
     ['Rename Instrument…', 'Rewrite the name line at the top; a saved instrument moves to the new name.'],
     ['Save to File', 'Download this instrument as a .hot file (plain text), named after its name line. Cmd/Ctrl + S, or save in the top bar.'],
-    ['Save with Sounds', 'Download this instrument and the sound files it uses as one .hotz file. Whoever opens it hears it at once. It is an ordinary zip: a .hot file and a folder of sounds.'],
+    ['Save with Sounds', 'Download a .hotz file: this instrument and the sound files it uses, together, so whoever opens it hears it at once. A .hot file is the text alone.'],
     ['Open File…', 'Open a .hot (or older .mix), .hotz, .txt or DX7 .syx file, or a .zip of sounds. Cmd/Ctrl + O, or open in the top bar. You can also drop one on the page.'],
     ['Rewind…', 'Go back to an earlier state of your instrument, from this session or an earlier one.'],
     ['Open DX7 Patch…', 'Open a DX7 voice or bank (.syx, from Dexed or the M-VAVE FM-1) as oscillators driving each other. You can also drop one on the page. See <a href="./oscillators.html#dx7">opening a DX7 patch</a>.'],

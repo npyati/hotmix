@@ -38,10 +38,22 @@
   </ul>
 
   <h2 id="files">Files</h2>
-  <p><strong>save</strong> in the top bar, <kbd>Cmd/Ctrl + S</kbd> or <strong>Save to File</strong> downloads the instrument as a <code>.hot</code> file named after its <code>name</code> line. It is the document as plain text, so any text editor opens it. <strong>open</strong>, <kbd>Cmd/Ctrl + O</kbd> or <strong>Open File…</strong> opens a <code>.hot</code> or <code>.txt</code> file (or a <code>.mix</code> file from before Dec 24), or drop one anywhere on the page. A file without a <code>name</code> line is named after the file. As with a share link, what you had open is kept in the library.</p>
+  <p><strong>save</strong> in the top bar, <kbd>Cmd/Ctrl + S</kbd> or <strong>Save to File</strong> downloads the instrument as a <code>.hot</code> file named after its <code>name</code> line. It is the document as plain text, so any text editor opens it. If it plays your own recordings, save a <a href="#with-sounds"><code>.hotz</code></a> instead, which has the sounds in it too. <strong>open</strong>, <kbd>Cmd/Ctrl + O</kbd> or <strong>Open File…</strong> opens a <code>.hot</code> or <code>.txt</code> file (or a <code>.mix</code> file from before Dec 24), or drop one anywhere on the page. A file without a <code>name</code> line is named after the file. As with a share link, what you had open is kept in the library.</p>
 
-  <h3 id="with-sounds">An instrument with its sounds</h3>
-  <p><strong>Save with Sounds</strong> downloads the instrument and the sound files its <a href="./oscillators.html#samples">samples</a> use as one <code>.hotz</code> file. Open it in any browser, or drop it on the page, and it plays with nothing else to find. It holds only the sounds the instrument uses, not the packs they came from. It is an ordinary zip: rename it to <code>.zip</code> to unpack it, and the folder opens here too. Sounds from a pack you bought may have terms on passing them on.</p>
+  <h3 id="with-sounds">.hotz: an instrument with its sounds</h3>
+  <p>HOT MIX has two kinds of file:</p>
+  <ul>
+    <li><strong><code>.hot</code></strong> is the text of an instrument, and nothing else. It is all you need unless the instrument plays your own recordings.</li>
+    <li><strong><code>.hotz</code></strong> is the same text plus the sound files its <a href="./oscillators.html#samples">samples</a> play, in one file. Use it to send someone an instrument made with your own sounds, to move it to another computer, or to keep a complete copy.</li>
+  </ul>
+  <p>To make one, run <strong>Save with Sounds</strong> from the command palette (<kbd>Cmd/Ctrl + P</kbd>). To open one, drop it on the page or use <strong>open</strong>, as with any other file. The instrument opens, its sounds are kept in that browser, and it plays at once.</p>
+  <p>If you send only the <code>.hot</code>, the other person gets the instrument but its samples are silent until they add the same sound files themselves.</p>
+  <ul>
+    <li>Only the sounds the instrument uses go in, not the whole packs they came from. If one of them isn't in your browser, you are told it was left out.</li>
+    <li>The file is made on your computer. Nothing is uploaded to HOT MIX, and publishing still shares the text only.</li>
+    <li>Sounds from a pack you bought may have terms about passing them on.</li>
+    <li>The z is for zip: a <code>.hotz</code> is an ordinary zip with the <code>.hot</code> file and a <code>samples</code> folder inside. Rename it to <code>.zip</code> to unpack it. It has its own name because Safari unpacks a <code>.zip</code> as it downloads.</li>
+  </ul>
 
   <h2 id="remix">Taking pieces</h2>
   <p>You can take a section from another instrument without opening it in place of yours. <strong>Take Pieces From a File…</strong>, <strong>From a Link…</strong> or <strong>From a Saved Instrument…</strong> in the palette opens it beside your document, and its sections are listed at the top of the component palette. Click one to add it after the block the cursor is in, or drag it into place.</p>
