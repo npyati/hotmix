@@ -51,12 +51,20 @@ them.
   and voice leading.
 - Loops, tracks, phrases and songs, written in the document; `pattern` step
   sequences and `scene`s.
+- Keys and scales: `key d minor` with `chords on` turns every note into the
+  chord built on it, and a pad can play a step of the key (`chord IV`).
+- Samples and kits, from your own sounds.
+- Modules, lists and repeating lines, so a part can be written once and
+  used again, or brought in from someone else's instrument with `use`.
 - Variables with ranges or choices, and math between them.
+
+An instrument saves as a `.hot` file, which is its text. *Save with Sounds*
+makes a `.hotz`: the same text with the sound files it uses.
 
 ## Controllers
 
 `knob 1`, `slider 1` and `wheel` name a controller's parts by their place,
-so a shared instrument works on any controller. Thirty controllers are drawn
+so a shared instrument works on any controller. Nearly fifty controllers are drawn
 in `src/controllers/`, so the app knows which cc each knob sends; one that
 isn't drawn learns them once (Controller, learn knobs). `pad 3` and
 `key c1` make chord keys and buttons. `device fm = fm-1` names a device, so
