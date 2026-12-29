@@ -19,7 +19,7 @@
   <p><strong>share</strong> in the top bar, or <strong>Copy Share Link</strong> in the palette, copies a link that opens this exact instrument. The whole document travels inside the link, compressed. Nothing is stored on a server, so the link works for as long as HOT MIX does.</p>
   <p>Opening a link never loses your work. What you had open is kept in the library as "untitled" with the date, and a notice under the editor offers to go back. If what you had open isn't saved, the notice asks first: <strong>replace yours</strong>, or <strong>take pieces</strong> from the link instead.</p>
   <p>The <strong>open in HOT MIX</strong> links on these pages are share links.</p>
-  <p>A link carries text only. A <a href="./oscillators.html#samples">sample</a>'s sound file stays in your browser; whoever opens the link is told it isn't included and can drop the same file on the page to hear it.</p>
+  <p>A link carries text only. A <a href="./oscillators.html#samples">sample</a>'s sound file stays in your browser; whoever opens the link is told it isn't included and can drop the same file on the page to hear it. To send the sounds too, <a href="#with-sounds">save with sounds</a>.</p>
 
   <h2 id="publish">Publishing</h2>
   <p><strong>publish</strong> in the top bar, or <strong>Publish</strong> in the palette, opens <a href="https://hotmix.studio/i/">hotmix.studio/i</a> in a new tab with your instrument ready to publish. You sign in with a passkey (a handle and your device; no password, no email) and publish; the name comes from its <code>name</code> line, or the name you give is written in as one. It gets its own address, which can't change; publishing again makes a new version.</p>
@@ -39,6 +39,9 @@
 
   <h2 id="files">Files</h2>
   <p><strong>save</strong> in the top bar, <kbd>Cmd/Ctrl + S</kbd> or <strong>Save to File</strong> downloads the instrument as a <code>.hot</code> file named after its <code>name</code> line. It is the document as plain text, so any text editor opens it. <strong>open</strong>, <kbd>Cmd/Ctrl + O</kbd> or <strong>Open File…</strong> opens a <code>.hot</code> or <code>.txt</code> file (or a <code>.mix</code> file from before Dec 24), or drop one anywhere on the page. A file without a <code>name</code> line is named after the file. As with a share link, what you had open is kept in the library.</p>
+
+  <h3 id="with-sounds">An instrument with its sounds</h3>
+  <p><strong>Save with Sounds</strong> downloads the instrument and the sound files its <a href="./oscillators.html#samples">samples</a> use as one <code>.hotz</code> file. Open it in any browser, or drop it on the page, and it plays with nothing else to find. It holds only the sounds the instrument uses, not the packs they came from. It is an ordinary zip: rename it to <code>.zip</code> to unpack it, and the folder opens here too. Sounds from a pack you bought may have terms on passing them on.</p>
 
   <h2 id="remix">Taking pieces</h2>
   <p>You can take a section from another instrument without opening it in place of yours. <strong>Take Pieces From a File…</strong>, <strong>From a Link…</strong> or <strong>From a Saved Instrument…</strong> in the palette opens it beside your document, and its sections are listed at the top of the component palette. Click one to add it after the block the cursor is in, or drag it into place.</p>
