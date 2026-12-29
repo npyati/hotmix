@@ -113,6 +113,7 @@ describe('Hints', () => {
     new Parser({ AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils }, instanceStore).parse(DOC);
     const wrong = new Map(), waiting = new Map();
     let taken = 0;
+    const parsed = new Map(); // many hints write the same thing from different lines
     let at = 0;
     for (const line of DOC.split('\n')) {
       for (const head of new Set([at + (line.length - line.trimStart().length), at + line.length])) {
@@ -121,7 +122,8 @@ describe('Hints', () => {
           const out = take(DOC, head, item, h.typed);
           taken++;
           expect(out.caret).toBeLessThanOrEqual(out.text.length);
-          const errors = errorsIn(out.text);
+          if (!parsed.has(out.text)) parsed.set(out.text, errorsIn(out.text));
+          const errors = parsed.get(out.text);
           // (a setting with no usual value waits for one: hinted next, below)
           if (errors.length === 1 && /requires a value|not a value/.test(errors[0]) && / $/.test(out.text.slice(0, out.caret))) {
             waiting.set(`${item.label}`, out);
@@ -139,7 +141,7 @@ describe('Hints', () => {
       expect([label, next.kind, next.groups.length > 0]).toEqual([label, 'value', true]);
     }
     expect([...wrong].map(([k, v]) => `${k} => ${v}`)).toEqual([]);
-  });
+  }, 30000); // thousands of documents: a slow machine needs longer than the usual 5 s
 
   it('an lfo on pitch: offered with the cursor after the number, and both ends written', () => {
     const { text, head } = cursor('oscillator lead\n  wave sawtooth\n  pitch 0|\n');
