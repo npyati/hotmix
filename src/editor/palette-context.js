@@ -15,6 +15,7 @@ import {
   COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, AttributeType, MODULATOR_TYPES, BUILT_IN_SOURCES,
 } from '../dsl/schemas.js';
 import { topBlocks } from './component-drop.js';
+import { isPatternWord } from '../dsl/pattern-lines.js';
 import { variable_names } from '../dsl/name-pool.js';
 
 const isBlank = (line) => line.trim() === '';
@@ -29,12 +30,35 @@ export function documentNames(lines) {
   const masterUses = new Set(); // names written in master's settings
   const instruments = [];
   const tracks = [];
+  const patterns = [];
+  const scenes = [];
+  const devices = [];
+  const lists = [];
+  const parts = []; // a song's named rows
+  const plays = new Map(); // pattern -> the patterns it plays
+  const modules = []; // { name, pattern }: pattern if it holds a pattern's lines
   const words = new Set(); // every word written, to pick fresh names
   for (const l of lines) for (const w of l.replace(/(^|\s)#.*$/, '').trim().split(/\s+/)) if (w) words.add(w);
   for (const b of topBlocks(lines)) {
     const text = lines[b.header].trim();
     const [type, name] = text.split(/\s+/);
     if (type === 'instrument' && name) instruments.push(name);
+    if (type === 'pattern' && name) {
+      patterns.push(name);
+      plays.set(name, lines.slice(b.header + 1, b.end + 1).map(l => /^\s*(?:play|then)\s+(\S+)/.exec(l)?.[1]).filter(Boolean));
+    }
+    if (type === 'song') {
+      for (const l of lines.slice(b.header + 1, b.end + 1)) {
+        const m = /^\s+\S+\s+bars?\s+([\w-]+):/.exec(l);
+        if (m) parts.push(m[1]);
+      }
+    }
+    if (type === 'scene' && name) scenes.push(name);
+    if (type === 'device' && name) devices.push(name);
+    if (type === 'list' && name) lists.push(name);
+    if (type === 'module' && name) {
+      modules.push({ name, pattern: lines.slice(b.header + 1, b.end + 1).some(l => isPatternWord(firstWord(l))) });
+    }
     if (type === 'loop') {
       for (let i = b.header + 1; i <= b.end; i++) {
         const m = /^\s+track\s+([A-Za-z_][\w-]*)/.exec(lines[i]);
@@ -53,7 +77,7 @@ export function documentNames(lines) {
       components.push({ type, name });
     }
   }
-  return { components, variables, masterUses, instruments, tracks, words };
+  return { components, variables, masterUses, instruments, tracks, patterns, scenes, devices, lists, modules, parts, plays, words };
 }
 
 const schemaOf = (type) => COMPONENT_SCHEMAS[type] || TRIGGER_SCHEMAS[type] || null;
@@ -68,6 +92,12 @@ function subtreeEnd(lines, line, limit) {
     end = i;
   }
   return end;
+}
+
+// A header's name: its second word, unless that's the short form's value
+function nameOn(line) {
+  const word = line.trim().split(/\s+/)[1];
+  return word && /^[A-Za-z_]/.test(word) ? word : null;
 }
 
 /**
@@ -87,16 +117,21 @@ export function ownerAt(lines, i) {
   const header = lines[block.header].trim().split(/\s+/);
   let owner = { line: block.header, indent: 0, type: header[0], name: header[1] || null };
 
-  // In an instrument, the oscillator (or any component) the line is under
-  if (owner.type === 'instrument' && i > block.header) {
-    for (let k = Math.min(i, block.end); k > block.header; k--) {
-      if (isBlank(lines[k])) continue;
-      const word = firstWord(lines[k]);
-      const kIndent = indentOf(lines[k]);
-      if (COMPONENT_SCHEMAS[word] && kIndent > 0 && (k === i || isBlank(lines[i]) || indentOf(lines[i]) > kIndent)) {
-        owner = { line: k, indent: kIndent, type: word, name: lines[k].trim().split(/\s+/)[1] || null };
-        break;
-      }
+  // A component written inside another block (an instrument's oscillator, a
+  // lowpass under an oscillator or master) is its own owner: the nearest one
+  // the line is, or is nested under
+  const outer = schemaOf(owner.type);
+  let level = isBlank(lines[i]) && !lines[i].length ? Infinity : indentOf(lines[i]) + 1;
+  for (let k = Math.min(i, block.end); k > block.header; k--) {
+    if (isBlank(lines[k]) || isComment(lines[k])) continue;
+    const kIndent = indentOf(lines[k]);
+    if (kIndent >= level) continue;
+    if (k !== i) level = kIndent;
+    const word = firstWord(lines[k]);
+    // (an envelope's delay and master's compressor are settings)
+    if (COMPONENT_SCHEMAS[word] && kIndent > 0 && !outer?.attributes?.[word]) {
+      owner = { line: k, indent: kIndent, type: word, name: nameOn(lines[k]) };
+      break;
     }
   }
   const schema = schemaOf(owner.type);
@@ -128,6 +163,8 @@ function attributeOf(owner, word) {
   return word === 'modulation' ? null : owner.schema.attributes?.[word] || null;
 }
 
+const HOLDERS = new Set(['instrument', 'note', 'key', 'pad']);
+
 const isNumeric = (attr) => !!attr?.acceptsModulation;
 
 // velocity and key describe a note. Master, and what master uses, work on
@@ -143,13 +180,114 @@ function sourcesFor(names, owner, attr) {
   const accepts = new Set(attr?.acceptsModulation || [...MODULATOR_TYPES, ...Object.keys(BUILT_IN_SOURCES)]);
   const skip = noteless(names, owner, attr) ? NOTE_SOURCES : [];
   return [
-    ...names.components.filter(c => accepts.has(c.type)).map(c => c.name),
+    ...names.components.filter(c => accepts.has(c.type) && c.name !== owner.name).map(c => c.name),
     ...Object.keys(BUILT_IN_SOURCES).filter(s => accepts.has(s) && !skip.includes(s)),
   ];
 }
 
+// A new source for a number: a modulator that doesn't exist yet, written
+// with the line that uses it
+function newSources(attr) {
+  const accepts = new Set(attr?.acceptsModulation || MODULATOR_TYPES);
+  return MODULATOR_TYPES.filter(t => accepts.has(t)).map(type => ({ label: `new ${type}`, type }));
+}
+
+// "move pitch": what could move the number on (or above) the line
+function moveGroup(lines, names, owner, line) {
+  const target = numberLine(lines, owner, line);
+  if (target === null) return null;
+  const word = firstWord(lines[target]);
+  const attr = attributeOf(owner, word);
+  const present = new Set();
+  for (let k = target + 1; k <= subtreeEnd(lines, target, owner.end); k++) {
+    if (firstWord(lines[k]) === 'modulation') present.add(lines[k].trim().split(/\s+/)[1]);
+  }
+  const items = [
+    ...sourcesFor(names, owner, attr).filter(s => !present.has(s))
+      .map(s => ({ label: s, detail: `move ${word} with ${s}`, act: { type: 'modulate', source: s, line: target } })),
+    ...newSources(attr).map(({ label, type }) => ({
+      label, detail: `${COMPONENT_SCHEMAS[type].description}, moving ${word}`,
+      act: { type: 'modulate-new', kind: type, name: freshName(names.words), line: target },
+    })),
+  ];
+  return items.length ? { name: `move ${word}`, items } : null;
+}
+
+/** A component's short form: its kind, with its main setting's default */
+export function shortForm(kind) {
+  const schema = COMPONENT_SCHEMAS[kind];
+  const value = schema.main ? schema.attributes[schema.main]?.default : undefined;
+  return value === undefined || value === null ? kind : `${kind} ${value}`;
+}
+
+const FILTERS = new Set(['lowpass', 'highpass', 'bandpass', 'notch']);
+
+// Filters and effects to write under what takes them, in the short form
+function addGroups(owner, names, lineAct) {
+  const takes = new Set(['filter', 'effect'].flatMap(a => owner.schema.attributes?.[a]?.acceptsComponents || []));
+  if (!takes.size) return [];
+  const items = (kinds) => kinds.map(kind => ({ label: kind, detail: COMPONENT_SCHEMAS[kind].description, act: lineAct(shortForm(kind)) }));
+  const kinds = Object.keys(COMPONENT_SCHEMAS).filter(k => takes.has(k));
+  return [
+    { name: 'add a filter', items: items(kinds.filter(k => FILTERS.has(k))) },
+    { name: 'add an effect', items: items(kinds.filter(k => !FILTERS.has(k))) },
+    { name: 'modules', items: names.modules.filter(m => !m.pattern).map(m => ({ label: m.name, detail: 'your module', act: lineAct(m.name) })) },
+  ];
+}
+
+// A filter or effect on its own is heard only where something names it:
+// what could, that doesn't yet
+function useGroup(lines, owner) {
+  if (!owner.name || owner.indent > 0) return null;
+  const items = [];
+  for (const b of topBlocks(lines)) {
+    const [type, name] = lines[b.header].trim().split(/\s+/);
+    const attributes = schemaOf(type)?.attributes;
+    if (b.header === owner.line || !attributes) continue;
+    const setting = ['filter', 'compressor', 'effect'].find(a => attributes[a]?.acceptsComponents?.includes(owner.type));
+    if (!setting) continue;
+    const body = lines.slice(b.header + 1, b.end + 1).filter(l => !isBlank(l) && !isComment(l));
+    if (body.some(l => l.trim().split(/[\s,]+/).includes(owner.name))) continue;
+    // (one filter is all a filter line holds; another would replace it)
+    if (!attributes[setting].list && body.some(l => firstWord(l) === setting)) continue;
+    const indent = body.length ? indentOf(body[0]) : 2;
+    items.push({
+      label: `on ${type === 'master' ? 'master' : name || type}`,
+      detail: `hear it: writes ${setting} ${owner.name} there`,
+      act: { type: 'line', content: `${setting} ${owner.name}`, indent, after: b.header },
+    });
+  }
+  return items.length ? { name: 'use it', items } : null;
+}
+
+const TURNED = new Set(Object.keys(COMPONENT_SCHEMAS).filter(k => COMPONENT_SCHEMAS[k].role === 'processor'));
+
+// A setting with no usual value and nothing written yet: a few to start from
+function startingNumbers(attr) {
+  if (typeof attr.min !== 'number' || typeof attr.max !== 'number' || attr.type === AttributeType.ENUM) return [];
+  const mid = (attr.min + attr.max) / 2;
+  const step = attr.type === AttributeType.INTEGER || attr.max - attr.min > 10 ? 1 : 0.1;
+  const round = v => Number((Math.round(v / step) * step).toFixed(2));
+  return [...new Set([attr.min, round((attr.min + mid) / 2), round(mid), attr.max])].map(String);
+}
+
+/** Whether anything can follow a setting's name; one with nothing isn't offered */
+const hasValues = (names, owner, word, attr) => valueOptions(names, owner, word, attr, true).length > 0;
+
+// Settings whose values are names the document gives something
+const NAMED_VALUES = {
+  turns: n => n.components.filter(c => TURNED.has(c.type)).flatMap(c => [`${c.name} off`, `${c.name} on`]),
+  goes: n => n.parts.map(p => `to ${p}`),
+  range: () => ['c1 b2', 'c3 b5'],
+  scene: n => n.scenes,
+  starts: n => n.tracks,
+  stops: n => n.tracks,
+  instrument: n => n.instruments,
+  from: n => n.devices,
+};
+
 /** What can be written as this setting's value: { group, values }[] */
-function valueOptions(names, owner, word, attr) {
+function valueOptions(names, owner, word, attr, blank = false) {
   if (word === 'modulation') {
     return [{ group: 'sources', values: sourcesFor(names, owner, null) }];
   }
@@ -157,10 +295,12 @@ function valueOptions(names, owner, word, attr) {
   const out = [];
   if (attr.type === AttributeType.COMPONENT_REF) {
     const accepts = new Set(attr.acceptsComponents || []);
-    out.push({ group: 'components', values: names.components.filter(c => accepts.has(c.type) && c.name !== owner.name).map(c => c.name) });
+    out.push({ group: 'components', values: names.components.filter(c => accepts.has(c.type) && c.name !== owner.name).map(c => (word === 'send' ? `${c.name} 30` : c.name)) });
   }
+  if (blank) out.push({ group: 'numbers', values: startingNumbers(attr) });
   if (attr.type === AttributeType.ENUM) {
-    out.push({ group: 'choices', values: (attr.values || []).map(String) });
+    const named = NAMED_VALUES[word]?.(names) || [];
+    out.push({ group: 'choices', values: [...new Set([...named, ...(attr.values || []).map(String)])] });
   }
   if (attr.canReference?.includes(AttributeType.VARIABLE_REF)) {
     out.push({ group: 'variables', values: names.variables });
@@ -183,7 +323,7 @@ export function paletteContext(text, head) {
   const lines = text.split('\n');
   const line = text.slice(0, head).split('\n').length - 1;
   const col = head - (text.lastIndexOf('\n', head - 1) + 1);
-  const score = scoreContext(lines, line, col);
+  const score = scoreContext(lines, line, col) || otherContext(lines, line);
   if (score) return score;
   const owner = ownerAt(lines, line);
   if (!owner) return { kind: 'top' };
@@ -195,7 +335,7 @@ export function paletteContext(text, head) {
     const m = VALUE_AT.exec(lineText);
     if (m && col >= m[0].length) {
       const word = m[2];
-      const options = valueOptions(names, owner, word, attributeOf(owner, word));
+      const options = valueOptions(names, owner, word, attributeOf(owner, word), !valueSpan(lineText) || valueSpan(lineText).from === valueSpan(lineText).to);
       if (options.length) {
         return {
           kind: 'value',
@@ -203,7 +343,11 @@ export function paletteContext(text, head) {
           setting: word,
           owner,
           line,
-          groups: options.map(o => ({ name: o.group, items: o.values.map(v => ({ label: v, act: { type: 'replace', line, value: v } })) })),
+          groups: [
+            ...options.map(o => ({ name: o.group, items: o.values.map(v => ({ label: v, act: { type: 'replace', line, value: v } })) })),
+            // and, after a number, what could move it
+            moveGroup(lines, names, owner, line),
+          ].filter(Boolean),
         };
       }
     }
@@ -231,41 +375,40 @@ export function paletteContext(text, head) {
         // and a name already in it is still offered: the sound can pass
         // through the same effect twice
         const existing = attr.list ? undefined : written.get(attrName)?.[0];
+        const named = attrName === 'send' ? `${c.name} 30` : c.name; // a send says how much
         links.push({
           label: `${attrName} ${c.name}`,
           act: existing !== undefined
-            ? { type: 'replace', line: existing, value: c.name }
-            : lineAct(`${attrName} ${c.name}`),
+            ? { type: 'replace', line: existing, value: named }
+            : lineAct(`${attrName} ${named}`),
         });
       }
     }
     if (written.has(attrName) && !attr.list) continue;
     const value = attr.default === undefined || attr.default === null ? '' : String(attr.default);
-    settings.push({ label: attrName, act: lineAct(value === '' ? `${attrName} ` : `${attrName} ${value}`) });
+    if (value === '' && !attr.flag && !hasValues(names, owner, attrName, attr)) continue;
+    settings.push({ label: attrName, detail: attr.description, act: lineAct(value === '' ? `${attrName} ` : `${attrName} ${value}`) });
   }
 
-  const groups = [{ name: 'settings', items: settings }, { name: 'link', items: links }];
+  // On a number (or a line nested under one): what could move it, first
+  const groups = [
+    moveGroup(lines, names, owner, line),
+    useGroup(lines, owner),
+    { name: 'settings', items: settings },
+    { name: 'link', items: links },
+    ...addGroups(owner, names, lineAct),
+  ].filter(Boolean);
 
-  // An instrument holds its own components: offer each kind, nested
-  if (owner.type === 'instrument' && owner.indent === 0) {
-    const items = Object.keys(COMPONENT_SCHEMAS).map(kind => ({
+  // An instrument, a note, a key or a pad holds its own components: each
+  // kind, nested (a delay or reverb is shared, so an instrument has none;
+  // a mix is the document's or an instrument's)
+  if (HOLDERS.has(owner.type) && owner.indent === 0) {
+    const items = Object.keys(COMPONENT_SCHEMAS).filter(k => (owner.type === 'instrument' ? !['delay', 'reverb'].includes(k) : k !== 'mix')).map(kind => ({
       label: kind,
+      detail: COMPONENT_SCHEMAS[kind].description,
       act: lineAct(nestedComponent(kind, freshName(names.words))),
     }));
     groups.push({ name: 'components', items });
-  }
-
-  // On a number (or a line nested under one): what could move it
-  const target = numberLine(lines, owner, line);
-  if (target !== null) {
-    const attr = attributeOf(owner, firstWord(lines[target]));
-    const present = new Set();
-    for (let k = target + 1; k <= subtreeEnd(lines, target, owner.end); k++) {
-      if (firstWord(lines[k]) === 'modulation') present.add(lines[k].trim().split(/\s+/)[1]);
-    }
-    const items = sourcesFor(names, owner, attr).filter(s => !present.has(s))
-      .map(s => ({ label: s, act: { type: 'modulate', source: s, line: target } }));
-    groups.push({ name: `move ${firstWord(lines[target])}`, items });
   }
 
   return {
@@ -406,18 +549,20 @@ function scoreContext(lines, line, col) {
       label: `instrument ${v}`,
       act: written.has('instrument') ? { type: 'replace', line: written.get('instrument'), value: v } : lineAct(`instrument ${v}`),
     }));
+    const patterns = names.patterns.map(p => ({ label: `pattern ${p}`, act: lineAct(`pattern ${p}`) }));
     const notes = [
       { label: 'note c4', act: lineAct('note c4') },
       { label: 'note c4 for 2', act: lineAct('note c4 for 2') },
       { label: 'rest', act: lineAct('rest') },
-      { label: 'phrase', act: lineAct(`phrase ${freshName(names.words)}\n  note c4`) },
+      // (a track holds phrases or loose notes, not both)
+      ...(['note', 'rest', 'pattern'].some(w => written.has(w)) ? [] : [{ label: 'phrase', act: lineAct(`phrase ${freshName(names.words)}\n  note c4`) }]),
     ];
     return {
       kind: 'block',
       heading: `${owner.name || 'track'} · track`,
       owner,
       line,
-      groups: [{ name: 'instruments', items: instruments }, { name: 'settings', items: settings }, { name: 'notes', items: notes }].filter(g => g.items.length),
+      groups: [{ name: 'instruments', items: instruments }, { name: 'patterns', items: patterns }, { name: 'settings', items: settings }, { name: 'notes', items: notes }].filter(g => g.items.length),
     };
   }
 
@@ -441,6 +586,125 @@ function scoreContext(lines, line, col) {
     line,
     groups: [{ name: 'add', items }, { name: 'notes', items: notes }].filter(g => g.items.length),
   };
+}
+
+// What changes a pattern, one line each (src/dsl/pattern-lines.js)
+const PATTERN_CHANGES = [
+  ['speed 2x', 'twice as fast'],
+  ['reverse', 'backwards'],
+  ['up 1 octave', 'or some semitones: up 7 semitones'],
+  ['down 1 octave', 'or some semitones: down 7 semitones'],
+  ['late by half a step', 'a little after the beat'],
+  ['early by half a step', 'a little before it'],
+  ['start from step 2', 'turned round to begin there'],
+  ['chance 50', 'how often each note plays, in percent'],
+  ['every 4th time', 'a change now and then: what it does goes under it'],
+];
+const STEP_OPTIONS = [
+  ['accent', 'played harder'], ['slide', 'glides into the next step'], ['chance 50', 'how often it plays, in percent'],
+  ['length 2', 'how long, in steps'], ['velocity 90', 'how hard, 1 to 127'], ['chord minor', 'a chord on this step'],
+];
+
+/** Blocks the schemas don't describe: a variable, a pattern, a scene, a device, a module */
+function otherContext(lines, line) {
+  const blocks = topBlocks(lines);
+  let block = blocks.find(b => line >= b.header && line <= b.end);
+  if (!block && isBlank(lines[line]) && /^[ \t]+$/.test(lines[line])) {
+    block = [...blocks].reverse().find(b => b.end < line);
+    if (block && blocks.some(b => b.start > block.end && b.start <= line)) block = null;
+  }
+  if (!block) return null;
+  const [type, name] = lines[block.header].trim().split(/\s+/);
+  if (!['variable', 'pattern', 'scene', 'device', 'module'].includes(type)) return null;
+  const names = documentNames(lines);
+  const owner = scorePart(lines, block.header, Math.max(block.end, line), type, name || null);
+  const lineAct = (content) => ({ type: 'line', content, indent: owner.bodyIndent, ...blockPlace(lines, owner, line) });
+  const add = ([content, detail]) => ({ label: content.split('\n')[0], detail, act: lineAct(content) });
+  const body = lines.slice(owner.line + 1, owner.end + 1).filter(l => !isBlank(l) && !isComment(l));
+  const written = new Set(body.filter(l => indentOf(l) === owner.bodyIndent).map(firstWord));
+  const here = firstWord(lines[line]);
+  let groups = [];
+
+  if (type === 'variable') {
+    const header = lines[owner.line].replace(/\s+#.*$/, '');
+    const value = /=\s*(-?\d*\.?\d+)\s*$/.exec(header);
+    if (value) {
+      const top = Math.max(1, Math.abs(Number(value[1])) * 2);
+      groups.push({ name: 'range', items: [{ label: `[0, ${top}]`, detail: 'how far its slider goes', act: { type: 'append', line: owner.line, content: `[0, ${top}]` } }] });
+    }
+    if (/=\s*-?\d/.test(header)) {
+      const present = new Set(body.filter(l => firstWord(l) === 'modulation').map(l => l.trim().split(/\s+/)[1]));
+      groups.push({ name: `move ${name}`, items: [
+        ...sourcesFor(names, owner, null).filter(s => !present.has(s)).map(s => ({ label: s, detail: `move ${name} with ${s}`, act: { type: 'modulate', source: s, line: owner.line } })),
+        ...newSources(null).map(n => ({ label: n.label, detail: COMPONENT_SCHEMAS[n.type].description, act: { type: 'modulate-new', kind: n.type, name: freshName(names.words), line: owner.line } })),
+      ] });
+    }
+  } else if (type === 'pattern') {
+    // (one that plays this one, itself or through others, can't be played by it)
+    const reaches = (p, seen = new Set()) => p === name || (!seen.has(p) && !!seen.add(p) && (names.plays.get(p) || []).some(q => reaches(q, seen)));
+    const others = names.patterns.filter(p => !reaches(p));
+    const changed = body.some(l => isPatternWord(firstWord(l)));
+    if (/^\d+$/.test(here) && !/\brest\b/.test(lines[line])) {
+      const has = new Set(lines[line].trim().split(/\s+/));
+      groups.push({ name: 'this step', items: STEP_OPTIONS.filter(([o]) => !has.has(o.split(' ')[0]))
+        .map(([content, detail]) => ({ label: content, detail, act: { type: 'append', line, content } })) });
+    }
+    if (!changed) {
+      const steps = Number(body.map(l => /^\s*steps\s+(\d+)/.exec(l)?.[1]).find(Boolean) || 16);
+      const taken = new Set(body.map(l => Number(firstWord(l))).filter(Number.isFinite));
+      const from = /^\d+$/.test(here) ? Number(here) : 0;
+      let next = from + 1;
+      while (taken.has(next)) next++;
+      if (next <= steps) groups.push({ name: 'steps', items: [add([`${next} c3`, 'the step, and the note it plays'])] });
+    }
+    const settings = [['steps 16', 'how many steps'], ['step 1/16', 'how long each step is'], ['swing 60', 'every other step late'], ['gate 80', 'how much of its step a note lasts, in percent'], ['glide 60', 'how long a slide takes, in ms']];
+    groups.push({ name: 'settings', items: settings.filter(([c]) => !written.has(c.split(' ')[0]))
+      .map(([content, detail]) => ({ label: content, detail, act: { type: 'line', content, indent: owner.bodyIndent, after: owner.line } })) });
+    groups.push({ name: 'patterns', items: others.flatMap(p => [
+      { ...add([`play ${p}`, 'play it, along with any others']), act: endAct(lines, owner, `play ${p}`) },
+      { ...add([`then ${p}`, 'play it next']), act: endAct(lines, owner, `then ${p}`) },
+    ]) });
+    if (body.length) {
+      groups.push({ name: 'change it', items: [
+        ...PATTERN_CHANGES.map(([c, detail]) => ({ label: c, detail, act: endAct(lines, owner, c === 'every 4th time' ? `${c}\n  reverse` : c) })),
+        ...names.modules.filter(m => m.pattern).map(m => ({ label: m.name, detail: 'your module', act: endAct(lines, owner, m.name) })),
+      ] });
+    }
+  } else if (type === 'scene') {
+    const items = [];
+    for (const b of topBlocks(lines)) {
+      const header = lines[b.header].replace(/\s+#.*$/, '').trim();
+      const v = /^variable\s+([A-Za-z_]\w*)\s*=\s*([^\s[]+)/.exec(header);
+      if (v && !written.has(v[1])) items.push(add([`${v[1]} ${v[2]}`, 'the variable, while the scene is on']));
+      const [kind, part] = header.split(/\s+/);
+      if (!COMPONENT_SCHEMAS[kind] || !nameOn(header)) continue;
+      for (const l of lines.slice(b.header + 1, b.end + 1)) {
+        const m = /^\s+([A-Za-z_]\w*)\s+(-?\d*\.?\d+)\s*(?:#.*)?$/.exec(l);
+        if (m && COMPONENT_SCHEMAS[kind].attributes[m[1]] && !written.has(`${part}.${m[1]}`)) items.push(add([`${part}.${m[1]} ${m[2]}`, 'its setting, while the scene is on']));
+      }
+    }
+    groups.push({ name: 'set', items });
+  } else if (type === 'device') {
+    groups.push({ name: 'settings', items: [
+      ...(written.has('clock') ? [] : [['clock in', 'follow its tempo, start and stop'], ['clock out', 'send it the tempo, start and stop']]),
+      ['sends cc 74 64', 'send it a controller value, or a variable'],
+    ].map(add) });
+  } else {
+    groups.push({ name: 'settings', items: [
+      ...(written.has('input') ? [] : [['input', 'the sound that comes in from where it\'s used']]),
+      [`setting ${freshName(names.words)} = 50 [0, 100]`, 'a number whoever uses it can set'],
+    ].map(add) });
+    groups.push({ name: 'components', items: Object.keys(COMPONENT_SCHEMAS).map(kind => add([shortForm(kind), COMPONENT_SCHEMAS[kind].description])) });
+  }
+  groups = groups.filter(g => g.items.length);
+  return { kind: 'block', heading: name ? `${name} · ${type}` : type, owner, line, groups };
+}
+
+// At the end of a block, whatever line the cursor is on
+function endAct(lines, owner, content) {
+  let after = owner.end;
+  while (after > owner.line && isBlank(lines[after])) after--;
+  return { type: 'line', content, indent: owner.bodyIndent, after };
 }
 
 /**
@@ -499,6 +763,26 @@ export function actChange(text, act, override = {}) {
       caret: from + span.from + act.value.length,
     };
   }
+  if (act.type === 'append') {
+    // More words on a line, before any comment
+    const { from } = lineRange(lines, act.line);
+    const code = lines[act.line].replace(/\s+#(\s.*)?$/, '').replace(/\s+$/, '');
+    const insert = ` ${act.content}`;
+    return { changes: { from: from + code.length, insert }, caret: from + code.length + insert.length };
+  }
+  if (act.type === 'modulate-new') {
+    // The line that uses it, and the modulator itself after the block
+    const line = override.line ?? act.line;
+    const use = actChange(text, { type: 'modulate', source: act.name }, { line });
+    const blocks = topBlocks(lines);
+    const block = blocks.find(b => line >= b.header && line <= b.end);
+    const { to } = lineRange(lines, block.end);
+    const made = `\n\n${nestedComponent(act.kind, act.name)}`;
+    return {
+      changes: [use.changes, { from: to, insert: made }],
+      caret: use.caret,
+    };
+  }
   if (act.type === 'modulate') {
     const line = override.line ?? act.line;
     const end = subtreeEnd(lines, line, lines.length - 1);
@@ -521,7 +805,7 @@ export function acceptsOn(text, act, line) {
   }
   const owner = ownerAt(lines, line);
   if (!owner || line === owner.line) return false;
-  if (act.type === 'modulate') {
+  if (act.type === 'modulate' || act.type === 'modulate-new') {
     return indentOf(lines[line]) === owner.bodyIndent && isNumeric(attributeOf(owner, firstWord(lines[line])));
   }
   if (act.type === 'replace') {

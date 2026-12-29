@@ -7,15 +7,15 @@
  *
  * - the keys a phone keyboard hides: indent, outdent, =, [ ], #
  * - then what can be written at the cursor, read the same way as the
- *   desktop palette (src/editor/palette-context.js): outside a block, each
+ *   desktop palette (src/editor/hints.js): outside a block, each
  *   kind of section and component; in a block, the settings it hasn't
  *   written; after a setting's name, the values that fit.
  *
  * A tap writes it at the cursor. Buttons don't take focus, so the
  * keyboard stays up.
  */
-import { paletteContext } from '../editor/palette-context.js';
-import { kindGroups, writeItem } from './tray.js';
+import { hints } from '../editor/hints.js';
+import { writeItem } from './tray.js';
 
 const INDENT = '  ';
 
@@ -50,15 +50,8 @@ function indent(view, dir) {
 
 /** What the bar offers at the cursor: [{ label, item }] (item for writeItem) */
 export function barItems(text, head) {
-  const ctx = paletteContext(text, head);
-  const groups = ctx.kind === 'top' ? kindGroups() : (ctx.groups || []);
-  const out = [];
-  for (const g of groups) {
-    for (const item of g.items) {
-      if (['take', 'close-source'].includes(item.act.type)) continue;
-      out.push({ label: item.label, item });
-    }
-  }
+  const { groups, typed } = hints(text, head);
+  const out = groups.flatMap(g => g.items.map(item => ({ label: item.label, item, typed })));
   return out;
 }
 
@@ -98,7 +91,8 @@ export function initWriteBar(host, getView) {
     const view = getView();
     if (!view) return;
     offered = barItems(view.state.doc.toString(), view.state.selection.main.head);
-    const key = offered.map(o => o.label).join('\n');
+    // (the word's place matters too: the same hints can finish another word)
+    const key = JSON.stringify(offered.map(o => o.label));
     if (key === shown) return;
     shown = key;
     items.replaceChildren(...offered.map(({ label }, i) => {
@@ -114,7 +108,7 @@ export function initWriteBar(host, getView) {
     const b = e.target.closest('button');
     const view = getView();
     const entry = b && offered[Number(b.dataset.i)];
-    if (entry && view) writeItem(view, entry.item);
+    if (entry && view) writeItem(view, entry.item, entry.typed);
   });
 
   let timer = null;

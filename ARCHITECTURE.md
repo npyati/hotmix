@@ -184,6 +184,7 @@ heard; the native engine will run the same synth with no nodes at all.
 | `language.js` | Highlighting and `#` comment toggling. |
 | `diagnostics.js` | Parse errors and warnings as underlines and gutter marks. |
 | `palette.js` | The `/` and Cmd/Ctrl+P command palette. *New* commands come from the schemas; the app passes in the rest. |
+| `hints.js`, `palette-context.js` | What can be written at the cursor, read from the text and the schemas, and the change each hint makes. The desktop palette, the phone's write bar and the iPhone app all offer these. `test/hints.test.js` takes every one and parses the result. |
 | `format.js` | *Format Document*: rebuilds indentation from the nesting and tidies spacing and blank lines without changing meaning. |
 | `increment.js` | Cmd/Ctrl+Up/Down nudges the number under the cursor. |
 | `doc-merge.js` | Applies outside edits (Claude, Format) as small diffs, so the caret and undo behave. |
