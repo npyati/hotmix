@@ -103,15 +103,21 @@ export function createModuleStore({ library = null, storage = browserStorage(), 
     return { pending: true };
   }
 
-  /** Modules published on hotmix.studio: [{ handle, name, version, uses, description }] */
+  /**
+   * What's published on hotmix.studio, newest first:
+   * [{ kind: 'module', handle, name, version, uses, description }] and
+   * [{ kind: 'instrument', handle, name, version, made, description }].
+   * Throws when it can't be asked.
+   */
   async function search(query = '') {
     if (!fetchFn) return [];
-    const res = await fetchFn(`${base}/api/modules?q=${encodeURIComponent(query)}`, { credentials: 'omit' });
-    const body = await res.json().catch(() => ({}));
-    return Array.isArray(body.modules) ? body.modules : [];
+    const res = await fetchFn(`${base}/api/search?q=${encodeURIComponent(query)}`, { credentials: 'omit' });
+    if (!res.ok) throw new Error(`hotmix.studio answered ${res.status}`);
+    const body = await res.json();
+    return Array.isArray(body.results) ? body.results : [];
   }
 
-  /** A published module's text, for a copy */
+  /** A published text, to open or copy from */
   async function textOf(use) {
     const got = source(use);
     if (typeof got === 'string') return got;

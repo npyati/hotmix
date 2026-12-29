@@ -79,7 +79,7 @@ import {
 } from './engine/packs.js';
 import { kitLines, kitNotes } from './kit.js';
 import { ZIP_EXTENSION, instrumentAmong, openInstrument, zipInstrument } from './instrument-zip.js';
-import { setupModulesDialog, toggleModulesDialog, useInsertion } from './ui/modules-dialog.js';
+import { setupSearchDialog, toggleSearchDialog, useInsertion } from './ui/search-dialog.js';
 import { setupSpread, toggleSpread } from './ui/spread.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
 import { lineChanges } from './editor/doc-merge.js';
@@ -103,7 +103,7 @@ let sequencer = null;   // the loop sequencer under the panes (src/ui/sequencer.
 
 let moduleStore = null;
 
-// The Modules dialog's "use": a line at the top, under the name
+// Search's "use": a line at the top, under the name
 function insertUseLine(useLine) {
   const view = editorView;
   if (!view) return;
@@ -122,6 +122,14 @@ function insertModuleCopy(block) {
   const doc = view.state.doc;
   const sep = doc.length === 0 ? '' : doc.toString().endsWith('\n\n') ? '' : doc.toString().endsWith('\n') ? '\n' : '\n\n';
   view.dispatch({ changes: { from: doc.length, insert: `${sep}${block}\n` }, userEvent: 'input.module', scrollIntoView: true });
+}
+
+// Its "copy" of a saved instrument: the same text under a name of its own,
+// not saved until you save it
+function openCopy(name) {
+  let copy = `${name} copy`;
+  for (let n = 2; library.has(copy); n++) copy = `${name} copy ${n}`;
+  switchTo(editorView, null, writeName(library.get(name), copy), { opened: `a copy of "${name}"` });
 }
 
 // "use nick/tape-echo" becomes "use nick/tape-echo 3f9a1c0b2e" once the
@@ -2764,9 +2772,9 @@ function createAppEditor(initialDoc) {
       run: () => toggleSpread(),
     },
     {
-      name: 'Modules',
-      description: 'Find a module saved here or on hotmix.studio, and use it (one line at the top) or copy it in',
-      run: () => toggleModulesDialog(),
+      name: 'Search',
+      description: 'Find an instrument or a module, saved here or on hotmix.studio: open it, use it, or take a copy',
+      run: () => toggleSearchDialog(),
     },
     {
       name: 'Samples',
@@ -2983,10 +2991,16 @@ document.addEventListener('DOMContentLoaded', () => {
       loadZip: () => choosePack(),
       loadFolder: () => choosePack({ folder: true }),
     });
-    setupModulesDialog({
+    setupSearchDialog({
       library: () => library,
+      starters: () => PRESETS.map(({ name, description }) => ({ name, description })),
       search: (q) => moduleStore.search(q),
-      moduleText: (use) => moduleStore.textOf(use),
+      textOf: (use) => moduleStore.textOf(use),
+      say: (text) => flashStatus(text, 4000),
+      openSaved: (name) => switchTo(editorView, name, library.get(name), { opened: `"${name}"` }),
+      copySaved: (name) => openCopy(name),
+      openStarter: (name) => switchTo(editorView, null, PRESETS.find(p => p.name === name).doc, { opened: `the starter "${name}"` }),
+      openPublished: (entry, text) => openPinned(editorView, text, { what: `"${entry.name}" by ${entry.handle}` }),
       insertUse: (line) => insertUseLine(line),
       insertCopy: (block) => insertModuleCopy(block),
     });

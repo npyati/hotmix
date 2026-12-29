@@ -65,3 +65,30 @@ export function moduleIndex(rows) {
   }
   return [...latest.values()];
 }
+
+/**
+ * One search over what's published (CL-125), newest first: every instrument
+ * and every module, as
+ *   { kind: 'instrument', name, handle, version, description, created, made }
+ *   { kind: 'module', name, handle, version, description, created, uses }
+ * An instrument also has its `row`. `counts` says how many were made from
+ * each version. Every word of the query has to be somewhere in the name,
+ * handle, description, controllers or kind.
+ */
+export function searchPublished(rows, query = '', counts = new Map()) {
+  const all = [
+    ...rows.map((row) => ({ kind: 'instrument', name: row.name, handle: row.handle, version: row.id, description: row.description || '', created: row.created, made: counts.get(row.id) || 0, row })),
+    ...moduleIndex(rows).map((m) => ({ kind: 'module', ...m })),
+  ].sort((a, b) => b.created - a.created);
+  return all.filter((entry) => matchesQuery(query, `${entry.handle}/${entry.name} ${entry.description} ${entry.kind} ${entry.row ? controllersOf(entry.row.text || '').join(' ') : ''}`));
+}
+
+/** Whether every word of a query is in the text */
+export function matchesQuery(query, text) {
+  const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const within = text.toLowerCase();
+  return words.every((w) => within.includes(w));
+}
+
+/** What a text's `device <name> = <match>` lines name */
+export const controllersOf = (text) => [...String(text).matchAll(/^device\s+[^\s=]+\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);

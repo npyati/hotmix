@@ -256,7 +256,7 @@ describe('pages', () => {
   const starter = { slug: 'drift', no: '2.10', name: 'Drift', description: 'Long swells.', controllers: [], doc: 'oscillator a' };
 
   it('lists what was published first, then the starters, smaller', () => {
-    const page = listPage({ starters: [starter], published: [{ id: 'abcdef0123', name: 'Drift <b>', description: '', handle: 'nick', text: '' }] });
+    const page = listPage({ starters: [starter], published: [{ kind: 'instrument', version: 'abcdef0123', name: 'Drift <b>', description: '', handle: 'nick', text: '' }] });
     expect(page).toContain('href="/i/drift/"');
     expect(page).toContain('href="/i/abcdef0123"');
     expect(page).toContain('Drift &lt;b&gt;');
@@ -285,7 +285,7 @@ describe('pages', () => {
     expect(counts.get('a000000001')).toBe(3);
     expect(counts.get('a000000002')).toBe(1);
     expect(counts.get('a000000003')).toBeUndefined();
-    const page = listPage({ starters: [starter], published: [{ id: 'a000000001', name: 'One', description: '', handle: 'nick', text: '' }], counts });
+    const page = listPage({ starters: [starter], published: [{ kind: 'instrument', version: 'a000000001', name: 'One', description: '', handle: 'nick', made: counts.get('a000000001') }], counts });
     expect(page).toContain('by nick · 3 made from it');
     expect(page).toContain('Long swells. · 4 made from it');
   });

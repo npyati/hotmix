@@ -2,7 +2,8 @@
 // helpers
 import { describe, it, expect, vi } from 'vitest';
 import { createModuleStore, pinnedUseLine } from '../src/module-store.js';
-import { localModules, useInsertion, useLineFor } from '../src/ui/modules-dialog.js';
+import { withFrom } from '../home/worker/ids.js';
+import { copyOfPublished, localModules, localEntries, useInsertion, useLineFor } from '../src/ui/search-dialog.js';
 import { readUse } from '../src/dsl/modules.js';
 
 const ECHO = 'module tape-echo\n  delay\n';
@@ -49,6 +50,8 @@ describe('the Modules dialog', () => {
   it('finds modules in the saved instruments', () => {
     const library = { names: () => ['echoes', 'plain'], get: (n) => (n === 'echoes' ? ECHO + 'module dub\n  reverb' : 'oscillator') };
     expect(localModules(library).map((m) => [m.name, m.ref])).toEqual([['tape-echo', 'echoes.hot'], ['dub', 'echoes.hot']]);
+    const found = localEntries(library).map((x) => `${x.kind} ${x.name}`);
+    expect(found.slice(found.indexOf('instrument echoes'), found.indexOf('instrument echoes') + 3)).toEqual(['instrument echoes', 'module tape-echo', 'module dub']);
   });
 
   it('writes the use line under the name and other use lines, once', () => {
@@ -56,5 +59,17 @@ describe('the Modules dialog', () => {
     expect(useInsertion('name bells\nuse a.hot\n\noscillator', 'use b.hot')).toEqual({ line: 3, text: 'use b.hot' });
     expect(useInsertion('oscillator', 'use b.hot')).toEqual({ line: 1, text: 'use b.hot' });
     expect(useInsertion('use b.hot\noscillator', 'use b.hot')).toBe(null);
+  });
+});
+
+describe('a copy of a published instrument', () => {
+  it("says where it came from, as the site's own copy does", () => {
+    const id = '3f9a1c0b2e';
+    for (const text of [
+      'name bells\noscillator a\n',
+      '# HOT MIX release 2\nname bells\noscillator a\n',
+      '# from hotmix.studio/i/dusk\n# mine\nname bells\noscillator a\n',
+      '# from hotmix.studio/i/aaaaaaaaaa\n# from nick/tape-echo aaaaaaaaaa\nname bells\n',
+    ]) expect(copyOfPublished(text, id)).toBe(withFrom(text, id));
   });
 });

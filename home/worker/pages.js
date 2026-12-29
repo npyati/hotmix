@@ -6,6 +6,7 @@
  */
 
 import { escapeHtml as e, head, running, foot, LICENCE } from './html.js';
+import { controllersOf, matchesQuery } from './modules.js';
 
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
@@ -58,8 +59,7 @@ export function foldableText(text) {
   }).join('');
 }
 
-/** What a text's `device <name> = <match>` lines name */
-export const controllersOf = (text) => [...String(text).matchAll(/^device\s+[^\s=]+\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);
+export { controllersOf };
 
 /**
  * How many published instruments come from each one, children and their
@@ -102,31 +102,32 @@ const starterEntry = (counts) => (s) => entry({
   device: s.controllers.join(', '),
 });
 
-const publishedEntry = (counts) => (v) => entry({
-  href: `/i/${v.id}`,
-  no: v.id,
-  name: v.name,
-  desc: [v.description, `by ${v.handle}`, madeFrom(counts.get(v.id))].filter(Boolean).join(' · '),
-  device: controllersOf(v.text || '').join(', '),
-});
+// One of what's published (searchPublished in home/worker/modules.js): an
+// instrument, or a module with its use line and how many use it
+const publishedEntry = (p) => (p.kind === 'module' ? entry({
+  href: `/i/${p.version}`,
+  no: p.version,
+  name: `${p.handle}/${p.name}`,
+  desc: [p.description, `use ${p.handle}/${p.name} ${p.version}`, p.uses === 1 ? 'used in 1 instrument' : `used in ${p.uses} instruments`].filter(Boolean).join(' · '),
+  device: 'module',
+}) : entry({
+  href: `/i/${p.version}`,
+  no: p.version,
+  name: p.name,
+  desc: [p.description, `by ${p.handle}`, madeFrom(p.made)].filter(Boolean).join(' · '),
+  device: ['instrument', ...controllersOf(p.row?.text || '')].join(', '),
+}));
 
 /**
- * /i/: what people published, newest first, then the starters, smaller.
- * counts: descendantCounts() of everything published. Without published
- * (the static fallback) it is the starters alone.
+ * /i/: a search, then what people published, instruments and modules in one
+ * list, newest first, then the starters, smaller. `published` is what
+ * searchPublished() found for `query`; counts: descendantCounts() of
+ * everything published. Without published (the static fallback) it is the
+ * starters alone.
  */
-// A module (home/worker/modules.js): its name to write in a use line, and
-// how many published instruments use it
-const moduleEntry = (m) => entry({
-  href: `/i/${m.version}`,
-  no: m.version,
-  name: `${m.handle}/${m.name}`,
-  desc: [m.description, `use ${m.handle}/${m.name} ${m.version}`, m.uses === 1 ? 'used in 1 instrument' : `used in ${m.uses} instruments`].filter(Boolean).join(' · '),
-  device: '',
-});
-
-export function listPage({ starters, published = null, counts = new Map(), modules = [] }) {
-  const starterList = `<ol class="catalogue rule">${starters.map(starterEntry(counts)).join('')}
+export function listPage({ starters, published = null, counts = new Map(), query = '' }) {
+  const shown = starters.filter((s) => matchesQuery(query, `${s.name} ${s.description} ${s.controllers.join(' ')} starter instrument`));
+  const starterList = `<ol class="catalogue rule">${shown.map(starterEntry(counts)).join('')}
     </ol>`;
   const top = head('HOT MIX: instruments', 'Instruments written in HOT MIX, to play, copy and change.', 'https://hotmix.studio/i/')
     + running('2.0');
@@ -145,31 +146,26 @@ export function listPage({ starters, published = null, counts = new Map(), modul
 
     <section class="cat-head">
       <h1 class="cat-title">Published</h1>
-      <p class="cat-note">Instruments people wrote, newest first. <a class="under" href="/publish">Publish yours</a> from the instrument: press publish beside save.</p>
+      <p class="cat-note">Instruments and modules people wrote, newest first. <a class="under" href="/publish">Publish yours</a> from the instrument: press publish beside save. A module is a block to use in any instrument: write its use line at the top, then its name under an oscillator or master.</p>
+      <form class="cat-search" action="/i/" method="get" role="search">
+        <input type="search" name="q" value="${e(query)}" maxlength="100" placeholder="Find an instrument or a module" aria-label="Find an instrument or a module">
+        <button class="copy" type="submit">Search</button>${query ? `
+        <a class="copy" href="/i/">Show all</a>` : ''}
+      </form>
     </section>
 
     ${published.length
-      ? `<ol class="catalogue rule">${published.map(publishedEntry(counts)).join('')}
+      ? `<ol class="catalogue rule">${published.map(publishedEntry).join('')}
     </ol>`
-      : `<p class="empty rule">Nothing published yet.</p>`}
-
-    <section class="cat-head">
-      <h2 class="cat-title">Modules</h2>
-      <p class="cat-note">Blocks to use in any instrument: write the use line at the top, then the module's name under an oscillator or master. Publish one by publishing a text with a <span class="mono">module</span> block in it.</p>
-    </section>
-
-    ${modules.length
-      ? `<ol class="catalogue rule">${modules.map(moduleEntry).join('')}
-    </ol>`
-      : `<p class="empty rule">No modules published yet.</p>`}
-
+      : `<p class="empty rule">${query ? `Nothing published matches “${e(query)}”.` : 'Nothing published yet.'}</p>`}
+${shown.length ? `
     <section class="cat-head minor">
       <h2 class="cat-title">Starters</h2>
       <p class="cat-note">The instruments HOT MIX opens with. Every published instrument grows from one of these.</p>
     </section>
 
     <div class="minor-list">${starterList}</div>
-` + foot;
+` : ''}` + foot;
 }
 
 function familyItem(node, current) {
