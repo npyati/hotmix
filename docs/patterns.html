@@ -154,6 +154,49 @@ loop tune
     <li><code>speed</code>, <code>reverse</code>, <code>late</code> and the others change these patterns too.</li>
   </ul>
 
+  <h2 id="modules">Your own changes, as modules</h2>
+  <p>A <code>module</code> can hold a pattern's lines. Use its name in a pattern as you would <code>reverse</code>: under a <code>play</code> it changes that pattern, and at the pattern's own level it changes everything above it.</p>
+
+  <pre class="hotmix">
+module stutter
+  input
+  setting amount = 4 [2, 8]
+  every 4th time
+    speed amount
+
+module four-floor
+  setting note = c2
+  spread note 4 times over 16 steps accent
+
+oscillator pluck
+  wave triangle
+  volume 35
+
+pattern high
+  steps 8
+  1 c4
+  3 d#4
+  6 g4
+
+pattern groove
+  four-floor
+  play high
+    stutter
+      amount 8
+
+loop tune
+  track pluck
+    pattern groove
+</pre>
+
+  <ul>
+    <li><code>setting amount = 4 [2, 8]</code> is a number to set where the module is used, from 2 to 8, and 4 if it isn't set. A setting can also be a note, or the name of a pattern for the module to <code>play</code>.</li>
+    <li>Don't name a setting after a word these lines use, such as <code>step</code>, <code>time</code> or <code>chance</code>.</li>
+    <li>A module that plays notes of its own, as <code>four-floor</code> does, goes at the pattern's own level.</li>
+    <li>A module can use another.</li>
+    <li>Publish a text with a module in it and anyone can use it, with one line at the top: <code>use nick/stutter</code>. The <em>Modules</em> command finds them, and those in the instruments you've saved.</li>
+  </ul>
+
   <h2 id="chains">Patterns in a row</h2>
   <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>
 

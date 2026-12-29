@@ -82,7 +82,7 @@ const LINES = {
   },
   every: {
     read: (text) => {
-      const m = /^every\s+(?:(\d+)(?:st|nd|rd|th)?|other)(?:\s+time)?$/.exec(text);
+      const m = /^every\s+(?:(\d+)(?:st|nd|rd|th)?|other)(?:\s+times?)?$/.exec(text);
       const times = m && (m[1] ? Number(m[1]) : 2);
       return times >= 2 && times <= 64 ? { times, full: m[1] ? `every ${ordinal(times)} time` : 'every other time' } : null;
     },
@@ -104,6 +104,22 @@ const SWING = { read: (text) => { const s = readSwing(text); return s && { ...s 
 
 export const isPatternLine = (word) => Object.hasOwn(LINES, word);
 export const holdsLines = (word) => !!LINES[word]?.under;
+
+// A pattern's settings, which its lines start with too
+const SETTINGS = ['steps', 'step', 'swing', 'gate', 'glide'];
+/** Whether a line of a pattern can start with this word */
+export const isPatternWord = (word) => isPatternLine(word) || SETTINGS.includes(word) || /^\d+$/.test(word);
+/** Whether a line can go only at a pattern's own level, or also under `word` */
+export function fitsUnder(first, word) {
+  if (word !== 'play' && word !== 'then' && word !== 'spread' && word !== 'every' && word !== 'sometimes') return true;
+  if (first === 'then' || (isPatternWord(first) && !isPatternLine(first) && first !== 'swing')) return false;
+  return word === 'every' || word === 'sometimes' || (first !== 'play' && first !== 'spread');
+}
+/** Whether a line can only be a pattern's, going by how it reads */
+export function readsAsPatternLine(text) {
+  const word = text.split(/\s+/, 1)[0];
+  return /^\d+$/.test(word) || (isPatternLine(word) && !!LINES[word].read(text));
+}
 
 /** A pattern line with its short form written out; any other text as it is */
 export function fullPatternLine(text) {

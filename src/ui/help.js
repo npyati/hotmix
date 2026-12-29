@@ -54,6 +54,7 @@ export function content() {
     <p>A <code>module</code> is a named block of components with settings, written once and used like a built-in:
     its name under an oscillator or master, its settings on the lines below. A <code>use</code> line at the top brings one in without pasting it,
     from hotmix.studio (<code>use nick/tape-echo</code>, pinned to the version it found) or from an instrument saved here (<code>use tape-echo.hot</code>).
+    A module can also hold a pattern's lines, such as <code>every 4th time</code>, and is then used inside a pattern.
     The <em>Modules</em> command finds them; publish one by publishing a text with a module in it.
     Write <code>locked</code> under any section to keep its lines from being edited by accident.</p>
 

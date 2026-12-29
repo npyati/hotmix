@@ -14,6 +14,21 @@
  *     tape-echo
  *       time 500
  *
+ * One that holds a pattern's lines is used in a pattern instead, and changes
+ * what is above it, as `reverse` does. Its settings are written into its
+ * lines as they stand: a number, a note or a pattern's name.
+ *
+ *   module stutter
+ *     input
+ *     setting amount = 4 [2, 8]
+ *     every 4th time
+ *       speed amount
+ *
+ *   pattern groove
+ *     play drums
+ *       stutter
+ *         amount 8
+ *
  * A module can live in the document, or come from elsewhere by a `use`
  * line at the margin, which keeps the text short:
  *
@@ -33,7 +48,8 @@
  * reaches the panel or the source map (see Parser.parse).
  */
 
-import { COMPONENT_SCHEMAS } from './schemas.js';
+import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS } from './schemas.js';
+import { fitsUnder, isPatternWord, readsAsPatternLine } from './pattern-lines.js';
 
 /** A line without its comment (as the parser reads it); a # line is empty */
 function stripLineComment(line) {
@@ -53,6 +69,11 @@ const SETTING = /^setting\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*(?:\[\s*(-?[\
 // Generated variables start with this, and the panel leaves them out
 export const MODULE_VARIABLE_PREFIX = '_m_';
 const MAX_DEPTH = 8;
+// However modules use each other, they can't write more lines than this
+const MAX_LINES = 20000;
+// Words of a pattern's lines, which a setting's name would be mistaken for
+const PATTERN_WORDS = new Set(('a accent by chance chord from half length octave octaves other over semitone semitones '
+  + 'slide step steps time times triplet velocity').split(' '));
 
 const indentOf = (line) => (/^(\s*)/.exec(line)[1].replace(/\t/g, '  ').length);
 const isBlank = (line) => stripLineComment(line).trim() === '';
@@ -126,7 +147,7 @@ export function readModules(text) {
       i = end - 1;
       continue;
     }
-    if (COMPONENT_SCHEMAS[name]) {
+    if (COMPONENT_SCHEMAS[name] || isPatternWord(name)) {
       errors.push({ line: i + 1, message: `"${name}" is already a built-in; give the module another name.` });
       i = end - 1;
       continue;
@@ -169,6 +190,34 @@ export function readModules(text) {
   return { modules, covered, uses, errors };
 }
 
+const firstWord = (text) => stripLineComment(text).trim().split(/\s+/, 1)[0];
+
+let attributes = null;
+/** Whether a word is a setting of some part of an instrument */
+function isAttribute(word) {
+  attributes ??= new Set([COMPONENT_SCHEMAS, TRIGGER_SCHEMAS].flatMap(Object.values).flatMap(s => Object.keys(s.attributes ?? {})));
+  return attributes.has(word);
+}
+
+/**
+ * What a module is for: 'pattern' when it has a line only a pattern takes,
+ * 'sound' when it has a component, or null when its lines could be either
+ */
+export function moduleKind(mod, known = new Map(), open = []) {
+  if (open.includes(mod)) return null;
+  const plain = new Map([...mod.settings.values()].map(s => [s.name, s.value]));
+  for (const { text, rel } of mod.body) {
+    if (rel !== 0) continue;
+    const word = firstWord(text);
+    // (`steps` is both a pattern's setting and a component)
+    if (COMPONENT_SCHEMAS[word] && !isPatternWord(word)) return 'sound';
+    const kind = known.has(word) ? moduleKind(known.get(word), known, [...open, mod]) : null;
+    if (kind) return kind;
+    if (!isAttribute(word) && readsAsPatternLine(substitute(stripLineComment(text).trim(), plain))) return 'pattern';
+  }
+  return null;
+}
+
 /** Names the body's components are given (delay echo -> echo) */
 function declaredNames(body) {
   const names = new Set();
@@ -185,11 +234,8 @@ function substitute(text, map) {
   if (!map.size) return text;
   const m = /^(\s*\S+)(.*)$/.exec(text);
   if (!m) return text;
-  let rest = m[2];
-  for (const [from, to] of map) {
-    rest = rest.replace(new RegExp(`(?<![\\w.-])${from.replace(/[-]/g, '\\-')}(?![\\w-])`, 'g'), to);
-  }
-  return m[1] + rest;
+  // (all at once: one's value may be another's name)
+  return m[1] + m[2].replace(/(?<![\w.-])[A-Za-z_]\w*(?![\w-])/g, (word) => map.get(word) ?? word);
 }
 
 /**
@@ -202,7 +248,8 @@ function substitute(text, map) {
  * Returns { text, changed, origin, errors, warnings, uses, modules }:
  * `origin[i]` is the document line (1-based) the expanded line i+1 came
  * from, or null for a generated line; `blame[i]` is the line an error on
- * expanded line i+1 belongs to. Without modules, `changed` is false and
+ * expanded line i+1 belongs to, and `usedAt[i]` the line that used the
+ * module it is in (or gave the setting it has). Without modules, `changed` is false and
  * text is the document.
  */
 export function expandModules(text, source = null) {
@@ -264,7 +311,44 @@ export function expandModules(text, source = null) {
   const tail = []; // generated variables, written after everything
   const count = new Map(); // module name -> uses so far
 
-  const emitUsage = (mod, indent, settingsLines, usageLine, depth) => {
+  // The line a setting's value is wrong on, and why; null when it's fine
+  const wrongValue = (s, value) => {
+    if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(s.value)) return null;
+    const number = /^-?(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : NaN;
+    if (number >= (s.min ?? -Infinity) && number <= (s.max ?? Infinity)) return null;
+    return `Set ${s.name} to a number${s.min !== null ? ` from ${s.min} to ${s.max}` : ''}, e.g. "${s.name} ${s.value}".`;
+  };
+
+  // A module in a pattern: its lines, with its settings written in
+  const emitPattern = (mod, indent, given, usageLine, depth, usedAt, within) => {
+    const fail = (message, line = usageLine) => { errors.push({ line, message }); };
+    if (moduleKind(mod, known) === 'sound') return fail(`${mod.name} changes a sound, not a pattern. Use it under an oscillator or master.`);
+    const own = mod.body.filter(b => b.rel === 0);
+    if (own.some(b => !fitsUnder(firstWord(b.text), within))) {
+      return fail(`${mod.name} has notes or settings of its own, so it can't go under "${within}". Write it at the pattern's own level.`);
+    }
+    const map = new Map();
+    for (const s of mod.settings.values()) {
+      if (PATTERN_WORDS.has(s.name)) {
+        return fail(`Give the setting "${s.name}" another name, e.g. "amount": "${s.name}" is a word in a pattern's lines.`, mod.foreign ? usageLine : s.line);
+      }
+      const v = given.get(s.name);
+      const wrong = v && wrongValue(s, v.value);
+      if (wrong) fail(wrong, v.line);
+      map.set(s.name, v && !wrong ? v.value : s.value);
+    }
+    expandLines(mod.body.map((b) => {
+      const said = new Set(stripLineComment(b.text).trim().split(/[^\w-]+/).slice(1));
+      const setBy = [...given].find(([name]) => said.has(name))?.[1].line;
+      return {
+        text: ' '.repeat(indent + b.rel) + substitute(b.text, map),
+        blame: setBy ?? (mod.foreign ? usageLine : b.line),
+        usedAt: setBy ?? usedAt,
+      };
+    }), depth + 1, usageLine, within ?? 'pattern');
+  };
+
+  const emitUsage = (mod, indent, settingsLines, usageLine, depth, usedAt, within) => {
     const k = (count.get(mod.name) || 0) + 1;
     count.set(mod.name, k);
     const id = `${MODULE_VARIABLE_PREFIX}${mod.name.replace(/-/g, '_')}_${k}`;
@@ -280,6 +364,11 @@ export function expandModules(text, source = null) {
         continue;
       }
       given.set(m[1], { value: m[2].trim(), line: s.line });
+    }
+    if (within) return emitPattern(mod, indent, given, usageLine, depth, usedAt, within);
+    if (moduleKind(mod, known) === 'pattern') {
+      errors.push({ line: usageLine, message: `${mod.name} changes a pattern. Use it in one, e.g. under "play kick".` });
+      return;
     }
     for (const s of mod.settings.values()) {
       const name = `${id}_${s.name}`;
@@ -302,16 +391,41 @@ export function expandModules(text, source = null) {
     })), depth + 1, usageLine);
   };
 
-  const expandLines = (items, depth, rootLine) => {
+  // `within`: in a pattern, the word of the line these are under, or
+  // 'pattern' at its own level
+  let stopped = false;
+  const expandLines = (items, depth, rootLine, within = null) => {
+    if (stopped) return;
     if (depth > MAX_DEPTH) {
+      stopped = true;
       errors.push({ line: rootLine, message: 'Modules use each other too deeply here (a module that uses itself?).' });
       return;
     }
-    for (let i = 0; i < items.length; i++) {
+    let above = []; // in a pattern, the open lines: { indent, word }
+    for (let i = 0; i < items.length && !stopped; i++) {
+      if (depth && out.length > MAX_LINES) {
+        stopped = true;
+        errors.push({ line: rootLine, message: `The modules used here come to more than ${MAX_LINES} lines.` });
+        return;
+      }
       const { text: lineText, blame } = items[i];
       const content = stripLineComment(lineText).trim();
       const indent = indentOf(lineText);
       if (content === 'locked') { out.push({ text: '', origin: items[i].origin ?? null, blame }); continue; }
+      const usedAt = items[i].usedAt ?? blame;
+      if (!depth && content && indent === 0) {
+        within = /^pattern(?:\s|$)/.test(content) ? 'pattern' : null;
+        above = [];
+      }
+      if (within && content) above = above.filter(l => l.indent < indent);
+      const under = above.at(-1)?.word ?? within;
+      const word = firstWord(content);
+      if (within && word !== content && known.has(word) && indent > 0) {
+        errors.push({ line: blame, message: `Write "${word}" on a line by itself, with its settings indented under it.` });
+        out.push({ text: '', origin: items[i].origin ?? null, blame });
+        continue;
+      }
+      if (within && indent > 0 && content) above.push({ indent, word });
       if (indent > 0 && known.has(content)) {
         const settings = [];
         let j = i + 1;
@@ -321,12 +435,12 @@ export function expandModules(text, source = null) {
         }
         // The usage line and its settings stay in place, blank
         for (let q = i; q < j; q++) out.push({ text: '', origin: items[q].origin ?? null, blame: items[q].blame });
-        emitUsage(known.get(content), indent, settings, blame, depth);
+        emitUsage(known.get(content), indent, settings, blame, depth, usedAt, under);
         if (known.get(content).foreign || fromUse.has(content)) usedLines.add(fromUse.get(content));
         i = j - 1;
         continue;
       }
-      out.push({ text: lineText, origin: items[i].origin ?? null, blame, hint: items[i].hint });
+      out.push({ text: lineText, origin: items[i].origin ?? null, blame, usedAt, hint: items[i].hint });
     }
   };
 
@@ -338,7 +452,7 @@ export function expandModules(text, source = null) {
   // published for others); one from a use line that nothing uses is a hint
   for (const use of resolved) {
     if (use.state === 'ok' && !usedLines.has(use.line) && anyUsage === false) {
-      warnings.push({ line: use.line, message: `Nothing uses ${use.modules.join(', ')} yet: write ${use.modules[0]} under an oscillator or master.` });
+      warnings.push({ line: use.line, message: `Nothing uses ${use.modules.join(', ')} yet: write ${use.modules[0]} ${moduleKind(known.get(use.modules[0]), known) === 'pattern' ? 'in a pattern' : 'under an oscillator or master'}.` });
     }
   }
 
@@ -348,6 +462,7 @@ export function expandModules(text, source = null) {
     changed: true,
     origin: all.map((o) => o.origin),
     blame: all.map((o) => o.blame),
+    usedAt: all.map((o) => o.usedAt ?? o.blame),
     hints: all.map((o) => o.hint ?? null),
     errors,
     warnings,

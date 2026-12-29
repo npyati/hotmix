@@ -346,7 +346,7 @@ class Parser {
       blockAt.set(i, pattern);
       i = pattern.endLine - 1;
     }
-    assemblePatterns(patterns, this._choosablePatterns(lines, patterns), (line, message) => this.context.errors.push({ line, message }));
+    assemblePatterns(patterns, this._choosablePatterns(lines, patterns), (line, message) => this.context.errors.push({ line, message, whole: true }));
     this.store.patterns = patterns;
     this.store.scenes = scenes;
 
@@ -435,6 +435,7 @@ class Parser {
     this._checkTriggerActions(loop, song, scenes);
 
     if (expanded.changed) this._mapModuleLines(expanded, { loop, song, patterns, scenes });
+    for (const e of this.context.errors) delete e.whole;
     this.context.errors.push(...expanded.errors);
     this.context.warnings.push(...expanded.warnings);
 
@@ -493,11 +494,20 @@ class Parser {
    * belong to, and what was generated leaves the source map, so the panel
    * and write-back only ever touch the document's own lines.
    */
-  _mapModuleLines({ origin, blame }, blocks) {
+  _mapModuleLines({ origin, blame, usedAt }, blocks) {
     const toDoc = (n) => (Number.isInteger(n) && n >= 1 ? origin[n - 1] ?? null : n);
     const toBlame = (n) => (Number.isInteger(n) && n >= 1 ? blame[n - 1] ?? origin[n - 1] ?? n : n);
     for (const list of [this.context.errors, this.context.warnings]) {
-      for (const e of list) if (e && e.line != null) e.line = toBlame(e.line);
+      const said = new Set();
+      // (a line that is right by itself but can't do what it says to this
+      // pattern is wrong where the module is used)
+      for (const e of list) if (e && e.line != null) e.line = e.whole ? usedAt[e.line - 1] ?? toBlame(e.line) : toBlame(e.line);
+      // (a mistake in a module is one mistake, however often it's used)
+      const once = list.filter(e => {
+        const id = `${e?.line} ${e?.message}`;
+        return !said.has(id) && said.add(id);
+      });
+      list.splice(0, list.length, ...once);
     }
     // Components a module wrote: the panel leaves them out (their settings
     // are the module's, written under the line that uses it)
@@ -516,17 +526,32 @@ class Parser {
       .map((a) => ({ ...a, line: toDoc(a.line) }));
     // line, endLine, lineNumber, and every setting's (stepLine, swingLine...)
     const isLineKey = (key) => key === 'line' || key === 'lineNumber' || key.endsWith('Line');
+    // A block's end, or a setting's line, that a module wrote: the last of
+    // the document's own lines before it
+    const toOwn = (n) => {
+      for (let i = n; i >= 1; i--) if (origin[i - 1] != null) return origin[i - 1];
+      return n;
+    };
+    for (const pattern of blocks.patterns.values()) {
+      for (const hit of [...pattern.hits, ...pattern.moves]) if (toDoc(hit.line) == null) hit.after = { own: toOwn(hit.line) };
+    }
     const seen = new Set();
     const walk = (v) => {
       if (!v || typeof v !== 'object' || seen.has(v)) return;
       seen.add(v);
       if (v instanceof Map) { for (const x of v.values()) walk(x); return; }
       for (const key of Object.keys(v)) {
-        if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toBlame(v[key]);
+        if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toOwn(v[key]);
         else walk(v[key]);
       }
     };
     walk(blocks);
+    // (a line that uses a module, and its settings, are still the pattern's)
+    for (const { name, line, endLine } of blocks.patterns.values()) {
+      for (let n = line + 1; n <= endLine; n++) {
+        if (!this.context.sourceMap.has(n)) this.context.sourceMap.set(n, { kind: 'pattern', name, line: n, attribute: 'module' });
+      }
+    }
     // Variables carry their line for write-back; a generated one has none
     const vars = this.store.variables;
     for (const table of [vars.global, ...Object.values(vars.triggers || {})]) {

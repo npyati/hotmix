@@ -52,9 +52,12 @@ export function newStepLine(pattern, index, lineText) {
   const near = before ?? written.find(h => h.index > index);
   const text = near?.moves ? near.values.map(inWords).join(' ') : near?.pitch ?? 'c3';
   const settings = ['stepsLine', 'stepLine', 'swingLine', 'gateLine', 'glideLine'].map(k => pattern[k]).filter(Boolean);
-  const after = before?.line ?? Math.max(pattern.line, ...settings.filter(l => !written.some(h => h.line < l)));
-  const sample = written[0]?.line ?? settings[0];
-  const indent = sample ? (/^\s*/.exec(lineText(sample))?.[0] || '  ') : '  ';
+  // (after the line that uses the module, for a step a module wrote)
+  const after = before?.after?.own ?? before?.line ?? Math.max(pattern.line, ...settings.filter(l => !written.some(h => h.line < l)));
+  // The pattern's first line has its indentation
+  let indent = '';
+  for (let l = pattern.line + 1; l <= pattern.endLine && !indent; l++) indent = /^(\s+)[^\s#]/.exec(lineText(l) ?? '')?.[1] ?? '';
+  indent ||= '  ';
   return { after, text: `${indent}${index + 1} ${text}` };
 }
 
@@ -109,7 +112,7 @@ export function renderStepRow(pattern, { onStep = () => {}, playing = () => new 
     button.setAttribute('aria-label', described);
     button.title = cell.note || cell.moves ? described : `step ${cell.number}: rest (click to write a note here)`;
     button.addEventListener('click', () => onStep(cell));
-    if (cell.line) cellsByLine.set(cell.line, [button]);
+    if (cell.line) cellsByLine.set(cell.line, [...(cellsByLine.get(cell.line) ?? []), button]);
     row.append(button);
   }
   if (pattern.hits.length || pattern.moves.length || !pattern.changes.length) card.append(row);

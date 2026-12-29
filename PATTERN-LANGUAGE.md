@@ -1,6 +1,6 @@
 # A broader pattern language
 
-A design; the first four steps of its order are built. The aim is broad
+A design; the first five steps of its order are built. The aim is broad
 functionality: patterns made from other patterns, patterns that move settings,
 reusable pieces people can share, and light logic. It stops short of a general
 programming language.
@@ -98,13 +98,13 @@ Smooth movement between values isn't built: it needs its own words.
 
 ## 3. Pieces you write and share
 
-Modules already have settings and versions, and can be published. Let one
-hold pattern lines and take a pattern as its `input`:
+Modules already had settings and versions, and could be published. Now one
+can hold pattern lines and change what is above it, its `input`:
 
 ```
 module stutter
   input
-  setting amount = 4 [2, 16]
+  setting amount = 4 [2, 8]
   every 4th time
     speed amount
 
@@ -115,6 +115,15 @@ pattern groove
 ```
 
 Nothing new to learn: it's used as `tape-echo` is, and found the same way.
+
+Built. Decided while building:
+
+- Settings are written into the lines as they stand, so one can be a number, a
+  note or a pattern's name (`play fill`, with `setting fill = kick`).
+- A setting can't be named after a word the lines use (`step`, `time`), as
+  `over steps steps` can't be read.
+- A module with notes of its own goes at the pattern's own level, as `play`
+  does.
 
 ## 4. Light logic
 
@@ -156,7 +165,7 @@ patterns the same. Say so when a change alters how something plays.
 3. `play`, `then` and the changes in the table. Done. Sliders
    in the panel for the numbers on these lines are still to do.
 4. `spread`, then patterns that move settings. Done.
-5. Pattern modules.
+5. Pattern modules. Done.
 6. Lists, repeats and `if`.
 
 Sample packs (`SAMPLE-PACKS.md`) don't depend on this. Kits get shorter once

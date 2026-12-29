@@ -15,7 +15,8 @@
  *    while same-kind one-liners like `pad` or `cc` groups stay as written.
  *  - Comments keep their text and move with the section they sit above.
  */
-import { fullPatternLine, holdsLines } from '../dsl/pattern-lines.js';
+import { fullPatternLine, holdsLines, isPatternWord } from '../dsl/pattern-lines.js';
+import { moduleKind, readModules } from '../dsl/modules.js';
 import { SchemaUtils } from '../dsl/schemas.js';
 import { changeBetween } from './doc-merge.js';
 
@@ -114,6 +115,8 @@ export function formatDocument(text) {
   let stack = [];       // open lines: { raw, level }
   let holds = false;    // inside a pattern: is this row under a `play` or `every`?
   let prevCode = null;
+  let patternModule = false; // inside a module of pattern lines?
+  const { modules } = readModules(text);
   let base = 0;         // level of the margin line that opened this block
 
   for (const e of entries) {
@@ -122,8 +125,14 @@ export function formatDocument(text) {
     if (e.raw === 0) stack = [];
     while (stack.length && stack.at(-1).raw >= e.raw) stack.pop();
     // (an indented line with nothing above it to belong to stays indented)
-    holds = section?.kind === 'pattern' && stack.length > 1 && holdsLines(kindOf(stack.at(-1).content));
-    if (section?.kind === 'pattern' && e.raw > 0) e.content = fullPatternLine(e.content);
+    // (a word by itself is a module, and the lines under it its settings)
+    const over = stack.length > 1 ? stack.at(-1).content : null;
+    const inHolder = over && holdsLines(kindOf(over));
+    holds = section?.kind === 'pattern' && !!over && (inHolder || (/^[A-Za-z_][\w-]*$/.test(over) && !isPatternWord(over)));
+    if (e.raw === 0) {
+      const mod = kind === 'module' && modules.get(e.content.split(' ')[1]);
+      patternModule = !!mod && moduleKind(mod, modules) === 'pattern';
+    } else if ((section?.kind === 'pattern' || patternModule) && (!over || inHolder)) e.content = fullPatternLine(e.content);
     let level = stack.length ? stack.at(-1).level + 1 : Math.min(e.raw, 1);
     e.role = 'attribute';
 
