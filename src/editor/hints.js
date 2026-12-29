@@ -78,6 +78,19 @@ export function hints(text, head) {
 }
 
 /**
+ * On a setting's value, what else fits the block it's in: { heading, groups },
+ * or null. The value's own hints say only what the value can be.
+ */
+export function blockHints(text, head) {
+  const ctx = paletteContext(text, head);
+  if (ctx.kind !== 'value') return null;
+  const lines = text.split('\n');
+  const end = lines.slice(0, ctx.owner.line + 1).join('\n').length;
+  const block = paletteContext(text, end);
+  return block.kind === 'block' ? { heading: block.heading, groups: block.groups } : null;
+}
+
+/**
  * The change taking a hint makes, as one replacement: { from, to, insert,
  * caret }, or null. A section there can be only one of is gone to instead.
  */

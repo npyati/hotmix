@@ -7,7 +7,7 @@ import {
 } from '../src/dsl/schemas.js';
 import { Parser } from '../src/dsl/parser.js';
 import { InstanceStore, instanceStore } from '../src/dsl/instance-store.js';
-import { hints, hintChange, kindGroups } from '../src/editor/hints.js';
+import { hints, hintChange, blockHints, kindGroups } from '../src/editor/hints.js';
 
 initializeChordValues();
 
@@ -182,6 +182,21 @@ describe('Hints', () => {
     const v = hints(value.text, value.head);
     expect(labels(v, 'choices')).toEqual(['sawtooth']);
     expect(take(value.text, value.head, find(v, 'sawtooth'), v.typed).text).toBe('oscillator lead\n  wave sawtooth\n');
+  });
+
+  it('on a value, the rest of its block is offered too', () => {
+    const { text, head } = cursor('oscillator lead\n  wave sawtooth|\n  pitch 0\n');
+    const block = blockHints(text, head);
+    expect(block.heading).toContain('lead');
+    const out = take(text, head, find(block, 'lowpass')).text;
+    expect(out).toBe('oscillator lead\n  lowpass 1000\n  wave sawtooth\n  pitch 0\n');
+    expect(errorsIn(out)).toEqual([]);
+  });
+
+  it('a new filter starts where it can be heard', () => {
+    const text = 'oscillator lead\n  volume 40\n\n';
+    const out = take(text, text.length, find(hints(text, text.length), 'lowpass')).text;
+    expect(out).toContain('  frequency 1000\n');
   });
 
   it('every kind of block the language has can be added', () => {

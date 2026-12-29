@@ -216,11 +216,20 @@ function moveGroup(lines, names, owner, line) {
   return items.length ? { name: `move ${word}`, items } : null;
 }
 
+// Where a new filter starts, so adding one can be heard: a setting that's
+// left out lets everything through (schemas.js)
+const STARTS = { lowpass: { frequency: 1000 }, highpass: { frequency: 300 } };
+
+/** What a new component is written with for a setting, or undefined */
+export function startValue(kind, attr) {
+  return STARTS[kind]?.[attr] ?? COMPONENT_SCHEMAS[kind]?.attributes?.[attr]?.default ?? undefined;
+}
+
 /** A component's short form: its kind, with its main setting's default */
 export function shortForm(kind) {
   const schema = COMPONENT_SCHEMAS[kind];
-  const value = schema.main ? schema.attributes[schema.main]?.default : undefined;
-  return value === undefined || value === null ? kind : `${kind} ${value}`;
+  const value = schema.main ? startValue(kind, schema.main) : undefined;
+  return value === undefined ? kind : `${kind} ${value}`;
 }
 
 const FILTERS = new Set(['lowpass', 'highpass', 'bandpass', 'notch']);
@@ -457,9 +466,10 @@ export function freshName(words) {
 // nested a step further (several lines, joined by actChange)
 function nestedComponent(kind, name) {
   const out = [`${kind} ${name}`];
-  for (const [attr, schema] of Object.entries(COMPONENT_SCHEMAS[kind].attributes || {})) {
+  for (const attr of Object.keys(COMPONENT_SCHEMAS[kind].attributes || {})) {
     if (attr === 'color') continue;
-    if (schema.default !== undefined && schema.default !== null) out.push(`  ${attr} ${schema.default}`);
+    const value = startValue(kind, attr);
+    if (value !== undefined) out.push(`  ${attr} ${value}`);
   }
   return out.join('\n');
 }

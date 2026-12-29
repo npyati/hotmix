@@ -9,6 +9,7 @@
  * The modal reuses the #command-modal DOM and styles from the block-editor
  * era; positioning is via view.coordsAtPos.
  */
+import { startValue } from './palette-context.js';
 import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
 import { nextColor, colorValue } from '../ui/section-colors.js';
 import { commandKind, commandIconSvg } from '../ui/icons.js';
@@ -37,9 +38,12 @@ export function setSectionColorSource(fn) { getSectionColors = fn; }
 
 function templateLines(header, attributes) {
   const lines = [header, `  color ${nextColor(getSectionColors())}`];
+  const kind = header.split(' ')[0];
   for (const [attrName, schema] of Object.entries(attributes || {})) {
-    if (schema.default !== undefined && schema.default !== null) {
-      lines.push(`  ${attrName} ${schema.default}`);
+    // (a new filter starts where it can be heard)
+    const value = startValue(kind, attrName) ?? schema.default;
+    if (value !== undefined && value !== null) {
+      lines.push(`  ${attrName} ${value}`);
     }
   }
   return lines;
