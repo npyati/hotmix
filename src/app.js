@@ -19,6 +19,7 @@ import { Transport } from './engine/transport.js';
 import { loadNewEngine, chosenEngine, chooseEngine, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
+import { initMenus } from './ui/menus.js';
 import { initLayout } from './ui/layout.js';
 import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
@@ -2726,7 +2727,7 @@ function wireTopBar() {
     save: () => editorView && saveToFile(editorView),
   };
   // The button names where it takes you: "night" by day, "day" by night
-  const nightButton = document.querySelector('.topbar-links [data-action="night"]');
+  const nightButton = document.querySelector('.topbar-links [data-action="night"] .label');
   const labelNight = () => { if (nightButton) nightButton.textContent = nightOn() ? 'day' : 'night'; };
   labelNight();
   onThemeApplied(labelNight);
@@ -2735,6 +2736,7 @@ function wireTopBar() {
     if (actions[action]) actions[action]();
   });
   document.getElementById('logo')?.addEventListener('click', toggleHelp);
+  initMenus();
 }
 
 function createAppEditor(initialDoc) {

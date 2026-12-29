@@ -410,7 +410,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
       highlight(null);
     }
     section.hidden = !loop;
-    entry.textContent = loop ? 'loop' : '+ loop';
+    (entry.querySelector('.label') ?? entry).textContent = loop ? 'loop' : '+ loop';
     entry.title = loop ? 'Go to the loop in the editor' : 'Add a loop to this instrument';
     selected = valid && loop ? cursor() : null;
     const current = (loop && player.position(loop.name)?.loop) ?? loop;
