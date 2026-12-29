@@ -56,7 +56,7 @@ import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
 import { initWriteBar } from './ui/write-bar.js';
-import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
+import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleFiles, parseFileValue, sampleNameFor, sampleBlock } from './engine/samples.js';
 import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand, flashLine } from './editor/variable-links.js';
 import { panelQuery, panelLine } from './ui/panel-reveal.js';
@@ -77,6 +77,7 @@ import {
   filesInFolder, filesInZip, hearSound, isZipFile, keepPack, listPacks, removePack, renamePack, supplyFromPacks, useSound, PackError,
 } from './engine/packs.js';
 import { kitLines, kitNotes } from './kit.js';
+import { ZIP_EXTENSION, instrumentAmong, openInstrument, zipInstrument } from './instrument-zip.js';
 import { setupModulesDialog, toggleModulesDialog, useInsertion } from './ui/modules-dialog.js';
 import { setupSpread, toggleSpread } from './ui/spread.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
@@ -1968,19 +1969,34 @@ async function loadPack(name, readFiles) {
   }
 }
 
-const loadZip = (file) => loadPack(file.name.replace(/\.zip$/i, ''), () => filesInZip(file));
+// A zip or folder is an instrument with its sounds, or a pack
+async function loadFiles(name, readFiles) {
+  const reading = readFiles();
+  const instrument = await reading.then(instrumentAmong, () => null); // (loadPack says what's wrong)
+  if (!instrument) { await loadPack(name, () => reading); return; }
+  flashStatus(`opening ${name}…`, 60000);
+  await restoreSamples();
+  const opened = await openInstrument(instrument);
+  if (opened.error) flashStatus(opened.error, 4000);
+  else {
+    flashStatus(`opened ${name}`);
+    await openText(opened.text, opened.name);
+  }
+}
+
+const loadZip = (file) => loadFiles(file.name.replace(/\.(zip|hotz)$/i, ''), () => filesInZip(file));
 
 function choosePack({ folder = false } = {}) {
   const input = document.createElement('input');
   input.type = 'file';
   if (folder) input.webkitdirectory = true;
-  else input.accept = '.zip';
+  else input.accept = `.zip,${ZIP_EXTENSION}`;
   input.addEventListener('change', () => {
     const files = [...(input.files || [])];
     if (!files.length) return;
     if (!folder) { loadZip(files[0]); return; }
     const top = files[0].webkitRelativePath.split('/')[0] || 'folder';
-    loadPack(top, () => filesInFolder(files.map(file => ({ path: file.webkitRelativePath || file.name, file }))));
+    loadFiles(top, async () => filesInFolder(files.map(file => ({ path: file.webkitRelativePath || file.name, file }))));
   });
   input.click();
 }
@@ -2007,7 +2023,7 @@ async function takeDropped(files, entries) {
   const folders = entries.filter(e => e?.isDirectory);
   const zips = files.filter(isZipFile);
   if (folders.length || zips.length) {
-    for (const folder of folders) await loadPack(folder.name, async () => filesInFolder(await filesUnder(folder)));
+    for (const folder of folders) await loadFiles(folder.name, async () => filesInFolder(await filesUnder(folder)));
     for (const zip of zips) await loadZip(zip);
     return;
   }
@@ -2274,9 +2290,28 @@ function saveToFile(view) {
   // The file's first line records the release it was written with
   fileText = view.state.doc.toString();
   downloadBlob(new Blob([stampDocument(fileText)], { type: 'text/plain' }), file);
-  flashStatus(`saved ${file}`);
+  if (sampleFiles(fileText).length) flashStatus(`saved ${file}, without its sounds: Save with Sounds puts them in`, 5000);
+  else flashStatus(`saved ${file}`);
   refreshStatus();
   return true;
+}
+
+// The text and the sounds it uses, in one file (src/instrument-zip.js)
+async function saveWithSounds(view) {
+  const text = view.state.doc.toString();
+  if (!sampleFiles(text).length) { saveToFile(view); return; }
+  await restoreSamples();
+  const { blob, file, sounds, missing } = await zipInstrument(readName(text), text, stampDocument(text));
+  if (!sounds) {
+    flashStatus("nothing saved: none of this instrument's sounds are in this browser", 6000);
+    return;
+  }
+  fileText = text;
+  downloadBlob(blob, file);
+  const names = missing.map(m => `"${parseFileValue(m).name}"`);
+  flashStatus(`saved ${file} with ${sounds} sound${sounds === 1 ? '' : 's'}${missing.length
+    ? `, but not ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}, which this browser hasn't got` : ''}`, missing.length ? 10000 : 4000);
+  refreshStatus();
 }
 
 async function openFile(file) {
@@ -2292,10 +2327,14 @@ async function openFile(file) {
     flashStatus(result.error, 4000);
     return;
   }
+  await openText(result.text, file.name);
+}
+
+async function openText(text, fileName) {
   // A file without a name line is named after the file, in its text
-  const named = readName(result.text) ? result.text : writeName(result.text, nameFromFileName(file.name));
+  const named = readName(text) ? text : writeName(text, nameFromFileName(fileName));
   await openPinned(editorView, named, {
-    what: `"${file.name}"`,
+    what: `"${fileName}"`,
     after: () => {
       fileText = readStamp(named).text;
       showInstrumentName();
@@ -2327,7 +2366,7 @@ function goToDocumentLine(index) {
   editorView.focus();
 }
 
-function chooseFile(accept = `${FILE_ACCEPT},.syx,.zip`) {
+function chooseFile(accept = `${FILE_ACCEPT},.syx,.zip,${ZIP_EXTENSION}`) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = accept;
@@ -2554,6 +2593,11 @@ function libraryCommands() {
       name: 'Save to File',
       description: `Download this instrument as a ${FILE_EXTENSION} file, plain text (Cmd/Ctrl-S)`,
       run: (view) => saveToFile(view),
+    },
+    {
+      name: 'Save with Sounds',
+      description: `Download this instrument and the sounds it uses as one ${ZIP_EXTENSION} file, to open anywhere`,
+      run: (view) => { saveWithSounds(view).catch((e) => { console.warn('Not saved:', e); flashStatus("that couldn't be saved", 4000); }); },
     },
     {
       name: 'Open File…',

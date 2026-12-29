@@ -1,8 +1,7 @@
 # Sample packs
 
-Stage 1, loading packs, is built. Sending an instrument with its sounds
-(stage 2) is next, and publishing packs on hotmix.studio is out of scope for
-now.
+Loading packs (stage 1) and sending an instrument with its sounds (stage 2)
+are built. Publishing packs on hotmix.studio is out of scope for now.
 
 ## Before stage 1
 
@@ -100,7 +99,11 @@ and every kit would hit it.
   kit text and the indented-sample fix. `docs/oscillators.html`, the
   cheatsheet and `ARCHITECTURE.md` are updated.
 
-## Stage 2: send an instrument with its sounds
+## Stage 2: send an instrument with its sounds (built)
+
+Built as below, with these differences: when a sound is missing, it saves the
+rest and says which are left out, with no question first; and a zip or folder
+is known as an instrument by the one `.hot` file at its top, not by its name.
 
 **Save with sounds** writes one zip, `my kit.hotz`: the `.hot` text, plus a
 `samples/` folder with the original files the document uses, not the whole
@@ -129,4 +132,5 @@ and a way to handle takedowns. Stages 1 and 2 don't depend on any of it.
    stereo means changing the Rust synth.
 3. **Choke.** An open hat isn't cut off by a closed one. Suggested: leave it
    out of stage 1; it's a language feature of its own.
-4. **The extension.** `.hotz` is a placeholder.
+4. **The extension.** `.hotz`: Safari unpacks a `.zip` as it downloads. Files
+   are known by what's in them, so another name can replace it at any time.
