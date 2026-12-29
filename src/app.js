@@ -22,7 +22,7 @@ import { PRESETS } from './presets.js';
 import { initLayout } from './ui/layout.js';
 import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
-import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
+import { currentKey, isNumeral, numeralNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
 import { createModuleStore, pinnedUseLine } from './module-store.js';
 import { readName, writeName, nameChange } from './doc-name.js';
@@ -562,7 +562,7 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
     flushSync();
     instrument = sequencer?.instrument;
     stopNote(inputId);
-    // Key mode's `snap on`: a note outside the key plays the nearest one in it
+    // `snap on`: a note outside the key plays the nearest one in it
     if (!chord && instanceStore.getTriggerAttribute('master', 'snap') === 'on') {
       midiNote = snapToKey(midiNote, activeMusicalKey());
     }
@@ -573,8 +573,10 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   heldNotes.set(inputId, { midiNote, velocity, instrument, chord, channel });
   // (no instrument chosen: the engine picks the one the document gives the
   // note: a held key or pad, its note section, its MIDI channel or range)
-  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, channel, from }));
-  if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord: chord });
+  // (a held pad that names a chord type wins over a pad's `chord IV`)
+  const ownChord = chordScopes.some(holdsChordType) ? null : chord;
+  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord: ownChord, instrument, channel, from }));
+  if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord });
   updateNoteDisplay();
 }
 
@@ -785,7 +787,7 @@ function portableWords(cc, channel, portName) {
 // and its modulation source (`modulation knob1`)
 function playPortable(word, value, portName) {
   const scope = deviceScope(portableScope(word), portName);
-  if (scope && (isChordScope(scope) || instanceStore.hasTaps(scope))) {
+  if (scope && (isChordScope(scope) || numeralOf(scope) || instanceStore.hasTaps(scope))) {
     const down = value >= 64;
     if (down !== activeModifierScopes.has(scope) || (down && isLatch(scope))) holdModifier(scope, down);
   }
@@ -803,12 +805,19 @@ function midiKeyScope(note, portName = '') {
 // Press or lift a modifier (a chord key, pad or button). Pressing a chord
 // changes the chord of held notes; lifting leaves it: a chord, once it has
 // sounded, lasts as long as its note
-function holdModifier(scope, down) {
+function holdModifier(scope, down, velocity = 127) {
   // `latch on`: one press holds it, the next lets it go; lifting does nothing
   const latch = isLatch(scope);
+  const setsKey = instanceStore.getTriggerAttribute(scope, 'key');
   if (latch) {
     if (!down) return;
     down = !activeModifierScopes.has(scope);
+    // One latched key at a time: pad 1 is c minor, pad 2 is f major
+    if (down && setsKey) {
+      for (const other of [...activeModifierScopes]) {
+        if (isLatch(other) && instanceStore.getTriggerAttribute(other, 'key')) holdModifier(other, true);
+      }
+    }
     markLatched(scope, down);
   }
   if (down) {
@@ -820,8 +829,12 @@ function holdModifier(scope, down) {
     }
     activeModifierScopes.add(scope);
     if (isChordScope(scope)) revoiceHeldNotes();
+    playNumeral(scope, velocity);
   } else {
     activeModifierScopes.delete(scope);
+    // (a computer key has no pedal; a latched chord ends when it is let go)
+    if (latch || (scope.startsWith('key_') && !MIDI_KEY_SCOPE.test(scope))) stopNote(`step-${scope}`);
+    else midiNoteOff(`step-${scope}`);
   }
   // The variables it sets switch on (or back off) for what is sounding now
   instanceStore.setHeldScopes(activeModifierScopes);
@@ -831,8 +844,26 @@ function holdModifier(scope, down) {
   // A word (an arpeggio's direction) is put in when the text is read
   if (instanceStore.holdsWords(scope)) syncStoreFromText();
   else if (instanceStore.holdsSettings(scope) || instanceStore.getTriggerAttribute(scope, 'turns')) audioEngine?.applySnapshot();
-  // A section that changes key relabels the number keys while it's held
-  if (instanceStore.getTriggerAttribute(scope, 'key')) markDefinedKeys();
+  // A section that changes key relabels the keys that play its steps
+  if (setsKey) markDefinedKeys();
+}
+
+// `chord IV` on a pad, key or button plays that step of the key by itself
+const numeralOf = (scope) => {
+  const chord = instanceStore.getTriggerAttribute(scope, 'chord');
+  return isNumeral(chord) ? chord : null;
+};
+function playNumeral(scope, velocity) {
+  const numeral = numeralOf(scope);
+  if (!numeral) return;
+  const note = numeralNote(activeMusicalKey(), numeral, octaveShift);
+  if (!note) {
+    flashStatus(`chord ${numeral} needs a key: write "key c major" under master`, 5000);
+    return;
+  }
+  if (!audioAllowed()) { askForClick(); return; }
+  sustainedNotes.delete(`step-${scope}`);
+  startNote(`step-${scope}`, note.midi, { velocity, keyScope: scope, chord: note.chord });
 }
 
 function isLatch(scope) {
@@ -882,12 +913,17 @@ function writeVariable(name, value) {
   return true;
 }
 
-function isChordScope(scope) {
+// A held chord type (chord minor), not a step of the key
+function holdsChordType(scope) {
   const chord = instanceStore.getTriggerAttribute(scope, 'chord');
+  return !!chord && chord !== 'none' && !isNumeral(chord);
+}
+
+function isChordScope(scope) {
   const has = (attr) => instanceStore.getTriggerAttribute(scope, attr) != null;
   // (a key or pad that chooses an instrument, or moves the octave, the
   // spacing or the tones, changes held notes too)
-  return !!((chord && chord !== 'none') || instanceStore.playModeOf(scope) || has('instrument')
+  return !!(holdsChordType(scope) || instanceStore.playModeOf(scope) || has('instrument')
     || has('octave') || has('voicing') || has('register') || has('adds'));
 }
 
@@ -912,14 +948,14 @@ function handleMIDIMessage(message, portName = '') {
     if (pad && audioEngine) audioEngine.setControl(`pad${pad}`, noteOn ? data2 / 127 : 0);
     const scope = padScope(pad, portName);
     if (scope) {
-      holdModifier(scope, noteOn);
+      holdModifier(scope, noteOn, data2);
       showMIDIActivity(`pad ${pad}`);
       return;
     }
     // A MIDI key with a `key c1` section holds its chord instead of playing
     const midiKey = midiKeyScope(data1, portName);
     if (midiKey) {
-      holdModifier(midiKey, noteOn);
+      holdModifier(midiKey, noteOn, data2);
       showMIDIActivity(`key ${midiName(data1)}`);
       return;
     }
@@ -938,7 +974,7 @@ function handleMIDIMessage(message, portName = '') {
   } else if (kind === 0xb0) {
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
     const ccScope = deviceScope(`cc_${data1}`, portName);
-    if (ccScope && (isChordScope(ccScope) || instanceStore.hasTaps(ccScope))) {
+    if (ccScope && (isChordScope(ccScope) || numeralOf(ccScope) || instanceStore.hasTaps(ccScope))) {
       const down = data2 >= 64;
       // (a latching button toggles on each press)
       if (down !== activeModifierScopes.has(ccScope) || (down && isLatch(ccScope))) holdModifier(ccScope, down);
@@ -1025,7 +1061,7 @@ function releaseMIDIState() {
   sustainDown = false;
   sustainedNotes.clear();
   for (const inputId of [...noteHandles.keys()]) {
-    if (inputId.startsWith('midi-')) stopNote(inputId);
+    if (inputId.startsWith('midi-') || (inputId.startsWith('step-') && (!inputId.startsWith('step-key_') || MIDI_KEY_SCOPE.test(inputId.slice(5))))) stopNote(inputId);
   }
   for (const scope of [...activeModifierScopes]) {
     if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) activeModifierScopes.delete(scope);
@@ -1279,9 +1315,8 @@ function markDefinedKeys() {
     else el.style.removeProperty('--sec');
     const chord = instanceStore.getTriggerAttribute(scope, 'chord');
     const mode = instanceStore.playModeOf(scope);
-    // In a key, number keys 1-8 show their step (i, ii°, III...)
-    const step = keyModeStep(el.dataset.key);
-    el.classList.toggle('has-definition', defined || !!step);
+    // A key with `chord IV` shows its step as the key has it (iv, ii°)
+    const step = numeralNote(activeMusicalKey(), chord, octaveShift);
     const tag = step ? step.numeral : chord ? (CHORD_ABBR[chord] || chord) : (mode || '');
     if (tag) el.dataset.chord = tag;
     else delete el.dataset.chord;
@@ -1303,7 +1338,7 @@ function currentModifierScope() {
   return [...activeModifierScopes].at(-1);
 }
 
-// Key mode (master `key d minor`): the key in force is the last held
+// The key in force (master `key d minor`) is the last held
 // section that sets one (a key, pad or held note's section), else master's
 function activeMusicalKey() {
   const held = [...activeModifierScopes];
@@ -1312,17 +1347,6 @@ function activeMusicalKey() {
     held.push(`note_${name.replace(/-?\d+$/, '')}`, `note_${name}`);
   }
   return currentKey((scope, attr) => instanceStore.getTriggerAttribute(scope, attr), held);
-}
-
-// In a key, number keys 1-8 play the key's chords (8 is V7), unless their
-// own section sets a chord or a key; the section's other lines still apply
-function keyModeStep(key) {
-  const digit = Number(key);
-  if (!/^[1-8]$/.test(key)) return null;
-  const scope = `key_${key}`;
-  const own = (attr) => instanceStore.getTriggerAttribute(scope, attr);
-  if ((own('chord') && own('chord') !== 'none') || own('key')) return null;
-  return keyModeNote(activeMusicalKey(), digit, octaveShift);
 }
 
 // A chord key (key scope with chord or play) changes what held notes sound:
@@ -1421,17 +1445,10 @@ function pressKey(key) {
   }
 
   const keyScope = `key_${key}`;
-  const step = keyModeStep(key);
-  if (step) {
-    const section = instanceStore.components.triggers[keyScope] ? keyScope : currentModifierScope();
-    startNote(`kb-${key}`, step.midi, { velocity: 127, chord: step.chord, keyScope: section });
-    return true;
-  }
-
   // A key with trigger definitions is a modifier: it plays no note but
   // its actions apply to notes played while it is held, and the variables
   // it sets apply to everything sounding until it is let go
-  const isModifier = instanceStore.collectActions(keyScope).length > 0 || isChordKey(key)
+  const isModifier = instanceStore.collectActions(keyScope).length > 0 || isChordKey(key) || !!numeralOf(keyScope)
     || instanceStore.holdsSettings(keyScope) || !!instanceStore.getTriggerAttribute(keyScope, 'key')
     || instanceStore.hasTaps(keyScope);
   if (isModifier) {
@@ -1593,7 +1610,9 @@ document.addEventListener('blur', (e) => {
     // (computer keys only: a MIDI key section, `key c1`, ends in a digit
     // and stays held, like the MIDI notes)
     for (const scope of [...activeModifierScopes]) {
-      if (scope.startsWith('key_') && !MIDI_KEY_SCOPE.test(scope)) activeModifierScopes.delete(scope);
+      if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) continue;
+      activeModifierScopes.delete(scope);
+      stopNote(`step-${scope}`);
     }
   }
 }, true);

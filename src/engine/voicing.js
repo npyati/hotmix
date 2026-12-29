@@ -14,7 +14,7 @@
  * `register` (MIDI number) moves the whole chord by octaves so its centre
  * sits as near the register as possible. `leading` picks, among every
  * inversion of the chord in nearby octaves, the one that moves least from
- * the previous chord. Custom numeric chords ("0 4 7 11") are exact: no
+ * the previous chord (`near`: among those around the root played). Custom numeric chords ("0 4 7 11") are exact: no
  * voicing or leading applies to them.
  */
 
@@ -100,7 +100,7 @@ function candidates(notes) {
 }
 
 export function voiceChord(root, intervals, {
-  voicing = 'close', register = null, previous = null, leading = false, custom = false,
+  voicing = 'close', register = null, previous = null, leading = false, near = false, custom = false,
 } = {}) {
   const base = intervals.map(st => root + st);
   if (custom || base.length === 1) return base.sort((a, b) => a - b);
@@ -108,8 +108,11 @@ export function voiceChord(root, intervals, {
   if (leading && previous && previous.length) {
     let best = null;
     let bestCost = Infinity;
+    const home = mean(applyVoicing(base, voicing));
     for (const cand of candidates(base)) {
       const voiced = applyVoicing(cand, voicing);
+      // `near`: only inversions around the note played, so a higher key sounds higher
+      if (near && Math.abs(mean(voiced) - home) > 6) continue;
       // A register keeps leading from wandering up or down over time
       const pull = register === null || register === undefined ? 0 : Math.abs(mean(voiced) - register) * 0.3;
       const cost = movement(voiced, previous) + pull;
