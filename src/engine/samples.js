@@ -194,6 +194,16 @@ export async function keepSound({ id, name, bytes }) {
   return addDecoded(id, name, data);
 }
 
+/** A kept sound's file as it was dropped, or null when it isn't kept */
+export async function keptBytes(id) {
+  try {
+    const row = await withStore('readonly', store => store.get(id));
+    return row?.bytes ? new Uint8Array(row.bytes) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 /** Load every sound this browser keeps (once, as the page opens) */
 let restoring = null;
 export function restoreSamples() {
@@ -217,13 +227,16 @@ export function restoreSamples() {
 // (samples a `for each` line names one by one)
 const writtenOut = (docText) => expandModules(String(docText || '')).text;
 
+/** `file` values in a document's text whose sound this browser hasn't got (for telling whoever opens it) */
+export const missingSamples = (docText) => sampleFiles(docText).filter(value => !findSample(value));
+
 /**
- * `file` values in a document's text whose sound this browser hasn't got
- * (for telling whoever opens it). Reads `file` lines under `sample` blocks,
- * at the margin or inside a note, pad, key or instrument.
+ * The `file` values in a document's text, each once. Reads `file` lines
+ * under `sample` blocks, at the margin or inside a note, pad, key or
+ * instrument.
  */
-export function missingSamples(docText) {
-  const missing = [];
+export function sampleFiles(docText) {
+  const files = [];
   let sample = null; // how far in the sample being read starts
   for (const line of writtenOut(docText).split('\n')) {
     const text = line.replace(/(^|\s)#(\s.*)?$/, '');
@@ -231,9 +244,9 @@ export function missingSamples(docText) {
     const depth = /^\s*/.exec(text)[0].length;
     if (sample === null || depth <= sample) sample = /^\s*sample(\s|$)/.test(text) ? depth : null;
     const m = sample !== null && depth > sample && /^\s+file\s+(.+?)\s*$/.exec(text);
-    if (m && !findSample(m[1]) && !missing.includes(m[1])) missing.push(m[1]);
+    if (m && !files.includes(m[1])) files.push(m[1]);
   }
-  return missing;
+  return files;
 }
 
 /** Whether a document has any sample component */

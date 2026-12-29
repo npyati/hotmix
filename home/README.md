@@ -7,7 +7,8 @@ The homepage and Instruments, the community: one Worker, `hotmix-home`.
   `npm run build:catalogue`; run it after changing a starter, and commit the
   output), the fonts and the stylesheet.
 - `worker/`: the script. It renders the list at `/i/` with what's been
-  published, a published instrument at `/i/<id>`, `/publish`, `/reports` and
+  published (instruments and modules together, searched with `?q=`; the app asks
+  `/api/search`), a published instrument at `/i/<id>`, `/publish`, `/reports` and
   the small API under `/api/`. `starters.js` and `share.js` in it are
   generated copies (same command), since the Worker deploys with no build
   step.

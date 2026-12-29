@@ -2,7 +2,7 @@
  * Sample packs, from inside the instrument: the packs kept in this browser
  * (src/engine/packs.js), their folders, and a line to search by name. A
  * sound can be heard, added as a sample, or ticked with others and added as
- * a kit, one on each note. Flat and ruled, like Modules.
+ * a kit, one on each note. Flat and ruled, like Search.
  */
 import { holdFocus } from './dialog.js';
 import { fileOf, folderOf } from '../engine/packs.js';
@@ -10,7 +10,7 @@ import { KIT_SIZE } from '../kit.js';
 import { closeHelp } from './help.js';
 import { closeCheatsheet } from './cheatsheet.js';
 import { closePreferences } from './preferences.js';
-import { closeModulesDialog } from './modules-dialog.js';
+import { closeSearchDialog } from './search-dialog.js';
 
 /** Most sounds listed at once under one heading */
 const MOST = 200;
@@ -282,7 +282,7 @@ export function toggleSamplesDialog() {
   closeHelp();
   closeCheatsheet();
   closePreferences();
-  closeModulesDialog();
+  closeSearchDialog();
 
   dialog = element('div');
   dialog.id = 'samples';

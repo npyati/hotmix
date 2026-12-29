@@ -1,4 +1,4 @@
-// Key mode (CL-55): master `key d minor`, the number keys play the key's chords
+// Keys (CL-55, CL-123): the chords of a key, `chords on`, and pads with `chord IV`
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS,
@@ -8,7 +8,7 @@ import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
 import { AudioEngine } from '../src/engine/engine.js';
 import { fakeContext } from './helpers/fake-audio.js';
-import { parseKey, stepChord, snapToKey, keyModeNote, currentKey, rootName } from '../src/dsl/scales.js';
+import { parseKey, stepChord, snapToKey, chordOfNote, numeralNote, currentKey, rootName } from '../src/dsl/scales.js';
 
 initializeChordValues();
 const SCHEMAS = { AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils };
@@ -63,20 +63,24 @@ describe('the chords of a key', () => {
       'a minor i', 'c major III', 'd minor iv', 'e minor v', 'g major VII',
     ]);
   });
-  it('key 8 is V7', () => {
-    const n = keyModeNote(parseKey('d minor'), 8);
-    expect(n).toMatchObject({ chord: 'dominant7', numeral: 'V7', label: 'a dominant7' });
+  it('a numeral is a step of the key, major or minor as the key has it', () => {
+    const at = (key, n) => numeralNote(parseKey(key), n);
+    expect(at('c major', 'IV')).toMatchObject({ midi: 53, label: 'f major', numeral: 'IV' });
+    expect(at('d minor', 'IV')).toMatchObject({ midi: 55, label: 'g minor', numeral: 'iv' });
+    expect(at('d minor', 'V7')).toMatchObject({ label: 'a dominant7', numeral: 'V7' });
+    expect(at('a minor pentatonic', 'III').label).toBe('c major');
+    expect([at('c major', 'iv'), at('c major', 'minor'), numeralNote(null, 'IV')]).toEqual([null, null, null]);
   });
   it('flats are understood; nonsense is not a key', () => {
     expect(parseKey('bb major')).toMatchObject({ tonic: 10, name: 'a# major' });
     expect(parseKey('h minor')).toBeNull();
     expect(parseKey('d')).toBeNull();
   });
-  it('a number key sounds its root at the tonic octave, moved by the octave keys', () => {
+  it('a numeral sounds with its tonic at the third octave, moved by the octave keys', () => {
     const key = parseKey('d minor');
-    expect(keyModeNote(key, 1).midi).toBe(50); // d3
-    expect(keyModeNote(key, 7).midi).toBe(60); // c4, above the tonic
-    expect(keyModeNote(key, 1, 1).midi).toBe(62);
+    expect(numeralNote(key, 'I').midi).toBe(50); // d3
+    expect(numeralNote(key, 'VII').midi).toBe(60); // c4, above the tonic
+    expect(numeralNote(key, 'I', 1).midi).toBe(62);
   });
 });
 
@@ -124,28 +128,66 @@ describe('the key in the document', () => {
   });
 });
 
-describe('a number key in a key sounds its chord', () => {
-  const doc = ['oscillator keys', '  wave triangle', 'master', '  key d minor', '  chord major',
-    'key 3', '  mode arp'].join('\n');
+const play = (lines) => {
+  const { store, result } = parse(['oscillator keys', '  wave triangle', ...lines].join('\n'));
+  expect(result.errors ?? []).toEqual([]);
+  return new AudioEngine(fakeContext(), store);
+};
 
-  it('the step chord wins over the master chord, through the usual voicing', () => {
-    const { store } = parse(doc);
-    const engine = new AudioEngine(fakeContext(), store);
-    const step = keyModeNote(parseKey('d minor'), 2); // E diminished
-    const { notes, label } = engine.chordNotes(step.midi, null, null, step.chord);
-    expect(notes.map(n => n - step.midi)).toEqual([0, 3, 6]);
-    expect(label).toBe('e diminished');
-    // Without its own chord, a note keeps the master chord
-    expect(engine.chordNotes(62).label).toBe('d major');
+describe('chords on', () => {
+  const on = ['master', '  key d minor', '  chords on', '  chord major'];
+
+  it('each note plays the chord of the key built on it; a note outside plays alone', () => {
+    const engine = play(on);
+    const labels = [62, 64, 65, 67, 69, 70, 72].map(n => engine.chordNotes(n).label);
+    expect(labels).toEqual(['d minor', 'e diminished', 'f major', 'g minor', 'a minor', 'a# major', 'c major']);
+    expect(engine.chordNotes(63).notes).toEqual([63]);
+    expect(chordOfNote(parseKey('d minor'), 63)).toBeNull();
   });
 
-  it('noteOn takes the chord with the key section\'s other lines', () => {
-    const { store } = parse(doc);
-    const engine = new AudioEngine(fakeContext(), store);
-    const step = keyModeNote(parseKey('d minor'), 3); // F major, key 3's mode arp
-    const handle = engine.noteOn(step.midi, { keyScope: 'key_3', chord: step.chord });
-    expect(handle.label).toBe('f major');
-    expect(handle.notes.map(n => n - step.midi)).toEqual([0, 4, 7]);
+  it('without a key, or off, a note keeps master\'s chord', () => {
+    expect(play(['master', '  chords on', '  chord major']).chordNotes(62).label).toBe('d major');
+    expect(play(['master', '  key d minor', '  chord major']).chordNotes(62).label).toBe('d major');
+  });
+
+  it('a held chord type or a note\'s own chord wins, and adds adds', () => {
+    const engine = play([...on, 'pad 1', '  chord sus4', 'pad 2', '  adds 7', 'note g', '  chord major', 'pad 3', '  key c major', 'pad 4', '  chord IV']);
+    expect(engine.chordNotes(62, 'pad_1', ['pad_1']).label).toBe('d sus4');
+    expect(engine.chordNotes(62, 'pad_2', ['pad_2']).notes.map(n => n % 12).sort((a, b) => a - b)).toEqual([0, 2, 5, 9]);
+    expect(engine.chordNotes(67).label).toBe('g major');
+    expect(engine.chordNotes(64, 'pad_3', ['pad_3']).label).toBe('e minor'); // the pad's key
+    expect(engine.chordNotes(62, 'pad_4', ['pad_4']).label).toBe('d minor'); // a step changes nothing else
+  });
+
+  it('chords lead into each other, but follow the hand up the keyboard', () => {
+    const engine = play(on);
+    engine.chordNotes(62);
+    const g = engine.chordNotes(67).notes;
+    expect(g).toEqual([62, 67, 70]); // d stays
+    const high = engine.chordNotes(86).notes;
+    expect(Math.min(...high)).toBeGreaterThan(75);
+    const plain = play([...on, '  leading off']);
+    plain.chordNotes(62);
+    expect(plain.chordNotes(67).notes).toEqual([67, 70, 74]);
+  });
+});
+
+describe('chord IV on a pad', () => {
+  it('is written on a pad, key or button, in capitals, and nowhere else', () => {
+    const errors = (doc) => (parse(doc).result.errors ?? []).map(e => e.message ?? String(e));
+    for (const section of ['pad 1', 'key 1', 'cc 20']) expect(errors(`${section}\n  chord IV`)).toEqual([]);
+    expect(errors('pad 1\n  chord V7')).toEqual([]);
+    expect(errors('pad 1\n  chord iv').join()).toMatch(/capitals: "chord IV"/);
+    expect(errors('pad 1\n  chord VIII').join()).toMatch(/I to VII or V7/);
+    expect(errors('master\n  chord IV').length).toBe(1);
+    expect(errors('note c4\n  chord IV').length).toBe(1);
+  });
+
+  it('sounds its chord with the pad\'s other lines', () => {
+    const engine = play(['master', '  key d minor', 'pad 1', '  chord III', '  adds 7']);
+    const step = numeralNote(parseKey('d minor'), 'III');
+    const handle = engine.noteOn(step.midi, { keyScope: 'pad_1', chordScopes: ['pad_1'], chord: step.chord });
+    expect(handle.notes.map(n => n - step.midi)).toEqual([0, 4, 7, 10]);
     handle.off();
   });
 });

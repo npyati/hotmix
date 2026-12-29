@@ -121,7 +121,7 @@ find the line a control writes to, and to place diagnostics.
 | --- | --- |
 | `engine.js` | `AudioEngine`: the master chain, notes and voices. `noteOn` works out the chord (held key or pad, then `note c4`, then `note c`, then master), voices it, and returns a handle holding every voice it started, so `noteOff` never recomputes anything. Arpeggios, strums and the bass line are scheduled here. Voice stealing past 64 voices. Glide and one note at a time (`voices mono`, legato moves the sounding voices), the velocity curve, aftertouch, and master's envelopes, which start again with a note after silence. |
 | `voice.js` | One sounding tone: oscillator, its own filter (one per note), envelope, volume, velocity and chord balance, section effects. Re-reads the store on `refresh()`, so a held note follows edits. |
-| `packs.js`, `zip.js` | Sample packs: a zip (read by our own small reader) or folder of sounds, kept in a database of its own, `hotmix-packs`. Pack sounds are decoded only when heard or added; one a document uses is copied into the samples (`samples.js`). `src/kit.js` writes several as a kit and `src/ui/samples-dialog.js` lists them. |
+| `packs.js`, `zip.js` | Sample packs: a zip (read by our own small reader) or folder of sounds, kept in a database of its own, `hotmix-packs`. Pack sounds are decoded only when heard or added; one a document uses is copied into the samples (`samples.js`). `src/kit.js` writes several as a kit and `src/ui/samples-dialog.js` lists them. `src/instrument-zip.js` saves and opens an instrument with its sounds (`.hotz`). |
 | `component-factory.js` | Builds Web Audio nodes for components by role: processors (filters, effects, compressor) and modulators (lfo, noise, envelope, random, steps, and the built-in velocity, key, bend, pressure and a controller's `cc74` or `pad3`), each through a lowpass when it has a `slew`. Chorus, flanger, phaser, eq and tape are the browser's own nodes; crush and shift are HOT MIX's processors whichever engine is chosen. The master limiter. |
 | `lfo-wave.js` | An lfo started at a phase, falling (`wave down`) or free-running (`retrigger off`), drawn as a PeriodicWave from its harmonics. |
 | `modulation.js` | One reading of modulation for every attribute: its own line plus any on the variables it uses. `live` modulations connect a node to an AudioParam; `note` ones (envelope times, octave, arpeggio rate) are computed as each note or step starts. |
@@ -195,6 +195,7 @@ heard; the native engine will run the same synth with no nodes at all.
 
 | File | What it does |
 | --- | --- |
+| `menus.js` | The top bar's file, view and help menus. |
 | `panel.js`, `panel-layout.js` | The instrument panel, generated from the store and schemas. |
 | `write-back.js` | Pure functions for panel-to-text edits. |
 | `filter.js` | The panel filter field. |

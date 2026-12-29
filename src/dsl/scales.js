@@ -1,6 +1,7 @@
-// Key mode (CL-55): `master` `key d minor` makes the number keys play the
-// chords of the key. A key is a tonic and a scale; each step's chord is
-// stacked in thirds from the scale's own tones.
+// Keys: `master` `key d minor`. With `chords on`, each note played is the
+// chord of the key built on it; `chord IV` on a pad or key plays that step's
+// chord by itself (CL-123). A key is a tonic and a scale; each step's chord
+// is stacked in thirds from the scale's own tones.
 
 const PITCH_CLASSES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
 const FLATS = { db: 'c#', eb: 'd#', gb: 'f#', ab: 'g#', bb: 'a#', cb: 'b', fb: 'e' };
@@ -53,21 +54,9 @@ function triadOn(steps, index) {
   return { offset: root, quality: TRIAD_NAMES[shape] || shape };
 }
 
-/**
- * The chord a number key plays in a key: `digit` 1-8 (8 is V7). Returns
- * { offset, chord, numeral } with offset in semitones above the tonic, or
- * null when the key has no such step (a pentatonic has five).
- */
-function stepChord(key, digit) {
-  if (!key) return null;
-  if (digit === 8) {
-    return { offset: 7, chord: 'dominant7', numeral: 'V7' };
-  }
-  const parent = PENTATONIC_PARENT[key.scale];
-  const steps = parent ? SCALES[parent.scale] : SCALES[key.scale];
-  const index = parent ? parent.steps[digit - 1] : digit - 1;
-  if (index === undefined || digit < 1 || digit > 7) return null;
-  const { offset, quality } = triadOn(steps, index);
+/** The chord on step `index` (0-based) of the key's seven-note scale: { offset (semitones above the tonic), chord, numeral } */
+function chordOn(key, index) {
+  const { offset, quality } = triadOn(SCALES[PENTATONIC_PARENT[key.scale]?.scale ?? key.scale], index);
   const roman = ROMAN[index];
   const numeral = quality === 'major' ? roman.toUpperCase()
     : quality === 'augmented' ? `${roman.toUpperCase()}+`
@@ -75,6 +64,29 @@ function stepChord(key, digit) {
     : roman;
   return { offset, chord: quality, numeral };
 }
+
+/**
+ * The chord on a step of the key, counted from 1, or null when the key has
+ * no such step (a pentatonic has five, with its parent scale's chords).
+ */
+function stepChord(key, step) {
+  if (!key || !(step >= 1 && step <= 7)) return null;
+  const steps = PENTATONIC_PARENT[key.scale]?.steps;
+  const index = steps ? steps[step - 1] : step - 1;
+  return index === undefined ? null : chordOn(key, index);
+}
+
+/** The chord `chords on` builds on a note played, or null for a note outside the key */
+function chordOfNote(key, midi) {
+  if (!key) return null;
+  const step = SCALES[key.scale].indexOf((((midi - key.tonic) % 12) + 12) % 12);
+  return step < 0 ? null : stepChord(key, step + 1).chord;
+}
+
+// `chord IV`: a step of the key, in capitals whatever its chord turns out to
+// be (the key decides major or minor), and V7, the dominant seventh
+const NUMERAL = /^(?:(VII|VI|V|IV|III|II|I)|V7)$/;
+const isNumeral = (chord) => typeof chord === 'string' && NUMERAL.test(chord);
 
 /** Pitch class name of a step chord's root, "a#" */
 function rootName(key, offset) {
@@ -92,16 +104,18 @@ function snapToKey(midi, key) {
   return midi;
 }
 
-// The number keys' chords sound with their tonic at C3's octave
+// A numeral's chord sounds with its tonic at C3's octave
 const TONIC_OCTAVE_BASE = 48;
 
 /**
- * What a number key plays in key mode: { midi, chord, numeral, label } or
- * null. `key` is a parsed key; `shift` the keyboard's octave shift.
+ * What a pad or key with `chord IV` plays: { midi, chord, numeral, label }
+ * or null. `key` is a parsed key; `shift` the keyboard's octave shift.
  */
-function keyModeNote(key, digit, shift = 0) {
-  const step = stepChord(key, digit);
-  if (!step) return null;
+function numeralNote(key, chord, shift = 0) {
+  if (!key || !isNumeral(chord)) return null;
+  const step = chord === 'V7'
+    ? { offset: 7, chord: 'dominant7', numeral: 'V7' }
+    : chordOn(key, ROMAN.indexOf(chord.toLowerCase()));
   const midi = TONIC_OCTAVE_BASE + key.tonic + step.offset + 12 * shift;
   return { midi, chord: step.chord, numeral: step.numeral, label: `${rootName(key, step.offset)} ${step.chord}` };
 }
@@ -120,5 +134,5 @@ function currentKey(get, heldScopes = []) {
 }
 
 export {
-  SCALES, SCALE_NAMES, parseKey, keyRule, stepChord, snapToKey, keyModeNote, currentKey, rootName,
+  SCALES, SCALE_NAMES, parseKey, keyRule, stepChord, snapToKey, chordOfNote, isNumeral, numeralNote, currentKey, rootName,
 };

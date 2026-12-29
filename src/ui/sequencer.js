@@ -410,7 +410,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
       highlight(null);
     }
     section.hidden = !loop;
-    entry.textContent = loop ? 'loop' : '+ loop';
+    (entry.querySelector('.label') ?? entry).textContent = loop ? 'loop' : '+ loop';
     entry.title = loop ? 'Go to the loop in the editor' : 'Add a loop to this instrument';
     selected = valid && loop ? cursor() : null;
     const current = (loop && player.position(loop.name)?.loop) ?? loop;
@@ -706,7 +706,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   function record(midi, keyScope, chordScopes = null, { velocity = 127, inputId = null, ownChord = null } = {}) {
     if (!writing && !take) return;
     const pitch = midiToNoteName(midi);
-    // A number key in key mode brings its step's chord
+    // A pad with `chord IV` brings its step's chord
     const chord = ownChord || engine._chordSpec(pitch, keyScope, chordScopes);
     const intervals = Object.hasOwn(engine.chordTable, chord) && engine.chordTable[chord];
     if (take) {

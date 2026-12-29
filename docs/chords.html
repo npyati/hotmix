@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Notes, keys and chords · HOT MIX docs</title>
-  <meta name="description" content="Chords on master, on a note or on a chord key; key mode; voicing, voice leading and register.">
+  <meta name="description" content="Chords on master, on a note or on a chord key; the chords of a key; voicing, voice leading and register.">
   <meta name="theme-color" content="#faf9f6">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="../style.css">
@@ -156,27 +156,29 @@ note c
 
   <p>Inside a <a href="./loops.html">loop</a>, <code>note c4</code> means something else: play middle C for one step.</p>
 
-  <h2 id="key-mode">Key mode: the chords of a key</h2>
-  <p>Give <code>master</code> a <code>key</code>, a note and a scale, and the number keys play the chords of that key. <kbd>1</kbd> to <kbd>7</kbd> play the chord on each step of the scale, built from the scale's own notes; <kbd>8</kbd> plays the dominant seventh (V7). In D minor that is Dm, E°, F, Gm, Am, B♭, C, then A7. The keyboard strip shows each key's step (i, ii°, III...). Without a <code>key</code>, the number keys play as before.</p>
+  <h2 id="key-mode">The chords of a key</h2>
+  <p>Give <code>master</code> a <code>key</code>, a note and a scale, then <code>chords on</code>. Every note you play, on the computer or a controller, plays the chord of the key built on it, from the key's own notes. In D minor, D plays Dm, E plays E°, F plays F, and so on. Each chord takes the inversion nearest the last, so progressions move smoothly.</p>
 
-  <pre class="hotmix" data-noplay>
+  <pre class="hotmix">
 oscillator keys
   wave triangle
   volume 40
 
 master
   key d minor
-  snap on
-  leading on
+  chords on
 </pre>
 
   <ul>
-    <li>Scales: <code>major</code>, <code>minor</code>, <code>dorian</code>, <code>phrygian</code>, <code>lydian</code>, <code>mixolydian</code>, <code>locrian</code>, <code>harmonic minor</code>, <code>major pentatonic</code> and <code>minor pentatonic</code>. A pentatonic key has five chords, on <kbd>1</kbd> to <kbd>5</kbd>, taken from its major or minor scale. Flats are understood: <code>key bb major</code>.</li>
-    <li>The letter keys stay chromatic. <code>snap on</code> moves a note outside the key to the nearest note in it, on the computer keyboard and a MIDI keyboard alike.</li>
-    <li>Voicing, voice leading, register, the bass, arpeggios and strums all act on the key's chord as on any other.</li>
-    <li>A <code>key 3</code> section with its own <code>chord</code> still plays that chord. Its other lines, such as <code>arp</code>, apply to the step chord.</li>
-    <li>A key, pad or note section can set <code>key</code> too: hold it and the number keys play that key's chords; let go and they go back.</li>
+    <li>Scales: <code>major</code>, <code>minor</code>, <code>dorian</code>, <code>phrygian</code>, <code>lydian</code>, <code>mixolydian</code>, <code>locrian</code>, <code>harmonic minor</code>, <code>major pentatonic</code> and <code>minor pentatonic</code>. A pentatonic key has five chords, taken from its major or minor scale. Flats are understood: <code>key bb major</code>.</li>
+    <li>A note outside the key plays alone. <code>snap on</code> moves it to the nearest note in the key, with or without <code>chords on</code>.</li>
+    <li><code>leading off</code> plays every chord from its root instead.</li>
+    <li>A held key or pad still changes the chord: <code>chord sus4</code> replaces it, <code>adds 7</code> adds to it. A <code>note</code> section with its own <code>chord</code> keeps that chord.</li>
+    <li>A <a href="./loops.html">loop</a> plays the notes and chords it says; <code>chords on</code> is for what you play.</li>
   </ul>
+
+  <h3 id="steps">Pads that play a chord</h3>
+  <p>On a pad, a key or a button, <code>chord</code> can be a step of the key in Roman numerals. It plays that chord by itself. Write capitals, <code>I</code> to <code>VII</code>: the key decides whether each is major or minor. <code>V7</code> is the dominant seventh.</p>
 
   <pre class="hotmix" data-noplay>
 oscillator keys
@@ -186,8 +188,35 @@ oscillator keys
 master
   key c major
 
-key 9
-  key a minor
+pad 1
+  chord I
+
+pad 2
+  chord IV
+
+pad 3
+  chord V7
+</pre>
+
+  <h3 id="change-key">Pads that change the key</h3>
+  <p>A pad or key can set <code>key</code>. With <code>latch on</code>, press one and the key stays until you press another; press the same one again to go back to master's. Without it, the key changes only while you hold it. Chords and numerals follow.</p>
+
+  <pre class="hotmix" data-noplay>
+oscillator keys
+  wave triangle
+  volume 40
+
+master
+  key c major
+  chords on
+
+pad 1
+  key c minor
+  latch on
+
+pad 2
+  key f major
+  latch on
 </pre>
 
   <h2 id="voicing">Voicing</h2>

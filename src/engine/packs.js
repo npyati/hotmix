@@ -20,9 +20,9 @@ export const MAX_PACK_SOUNDS = 10000;
 // --- What a zip or a folder holds -------------------------------------------
 
 const lastOf = (path) => path.slice(path.lastIndexOf('/') + 1);
-const hidden = (path) => path.split('/').some(part => part.startsWith('.') || part === '__MACOSX');
+export const hidden = (path) => path.split('/').some(part => part.startsWith('.') || part === '__MACOSX');
 
-export const isZipFile = (file) => /\.zip$/i.test(file?.name || '') || /^application\/(x-)?zip(-compressed)?$/.test(file?.type || '');
+export const isZipFile = (file) => /\.(zip|hotz)$/i.test(file?.name || '') || /^application\/(x-)?zip(-compressed)?$/.test(file?.type || '');
 
 /** A sound's folder within its pack ('' at the top) and its file name */
 export const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -221,6 +221,15 @@ export async function hearSound(sound) {
   const bytes = await storage.sound(sound.id);
   if (!bytes) throw new PackError('that sound is no longer in this browser');
   return decode(bytes);
+}
+
+/** A pack sound's file by its fingerprint, or null */
+export async function packBytes(id) {
+  try {
+    return await storage.sound(id);
+  } catch (e) {
+    return null;
+  }
 }
 
 /** Copy a pack sound in with the samples documents use: { id, name, seconds } */

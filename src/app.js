@@ -19,10 +19,11 @@ import { Transport } from './engine/transport.js';
 import { loadNewEngine, chosenEngine, chooseEngine, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
 import { PRESETS } from './presets.js';
+import { initMenus } from './ui/menus.js';
 import { initLayout } from './ui/layout.js';
 import { tapRelease } from './ui/tap.js';
 import { stepOctave, shiftedNote, octaveLabel, OCTAVE_KEYS } from './ui/octave.js';
-import { currentKey, keyModeNote, snapToKey } from './dsl/scales.js';
+import { currentKey, isNumeral, numeralNote, snapToKey } from './dsl/scales.js';
 import { createLibrary } from './instruments.js';
 import { createModuleStore, pinnedUseLine } from './module-store.js';
 import { readName, writeName, nameChange } from './doc-name.js';
@@ -56,7 +57,7 @@ import { autoNameHints } from './editor/auto-names.js';
 import { initFilter, applyFilter } from './ui/filter.js';
 import { initTray } from './ui/tray.js';
 import { initWriteBar } from './ui/write-bar.js';
-import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleNameFor, sampleBlock } from './engine/samples.js';
+import { isAudioFile, importAudioFile, restoreSamples, missingSamples, usesSamples, sampleFiles, parseFileValue, sampleNameFor, sampleBlock } from './engine/samples.js';
 import { insertBlockAt } from './editor/component-drop.js';
 import { variableLinks, goToVariable, goToDefinitionCommand, flashLine } from './editor/variable-links.js';
 import { panelQuery, panelLine } from './ui/panel-reveal.js';
@@ -77,7 +78,8 @@ import {
   filesInFolder, filesInZip, hearSound, isZipFile, keepPack, listPacks, removePack, renamePack, supplyFromPacks, useSound, PackError,
 } from './engine/packs.js';
 import { kitLines, kitNotes } from './kit.js';
-import { setupModulesDialog, toggleModulesDialog, useInsertion } from './ui/modules-dialog.js';
+import { ZIP_EXTENSION, instrumentAmong, openInstrument, zipInstrument } from './instrument-zip.js';
+import { setupSearchDialog, toggleSearchDialog, useInsertion } from './ui/search-dialog.js';
 import { setupSpread, toggleSpread } from './ui/spread.js';
 import { takeSection, sectionsOf, sourceNameFromFile } from './remix.js';
 import { lineChanges } from './editor/doc-merge.js';
@@ -101,7 +103,7 @@ let sequencer = null;   // the loop sequencer under the panes (src/ui/sequencer.
 
 let moduleStore = null;
 
-// The Modules dialog's "use": a line at the top, under the name
+// Search's "use": a line at the top, under the name
 function insertUseLine(useLine) {
   const view = editorView;
   if (!view) return;
@@ -120,6 +122,14 @@ function insertModuleCopy(block) {
   const doc = view.state.doc;
   const sep = doc.length === 0 ? '' : doc.toString().endsWith('\n\n') ? '' : doc.toString().endsWith('\n') ? '\n' : '\n\n';
   view.dispatch({ changes: { from: doc.length, insert: `${sep}${block}\n` }, userEvent: 'input.module', scrollIntoView: true });
+}
+
+// Its "copy" of a saved instrument: the same text under a name of its own,
+// not saved until you save it
+function openCopy(name) {
+  let copy = `${name} copy`;
+  for (let n = 2; library.has(copy); n++) copy = `${name} copy ${n}`;
+  switchTo(editorView, null, writeName(library.get(name), copy), { opened: `a copy of "${name}"` });
 }
 
 // "use nick/tape-echo" becomes "use nick/tape-echo 3f9a1c0b2e" once the
@@ -561,7 +571,7 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
     flushSync();
     instrument = sequencer?.instrument;
     stopNote(inputId);
-    // Key mode's `snap on`: a note outside the key plays the nearest one in it
+    // `snap on`: a note outside the key plays the nearest one in it
     if (!chord && instanceStore.getTriggerAttribute('master', 'snap') === 'on') {
       midiNote = snapToKey(midiNote, activeMusicalKey());
     }
@@ -572,8 +582,10 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   heldNotes.set(inputId, { midiNote, velocity, instrument, chord, channel });
   // (no instrument chosen: the engine picks the one the document gives the
   // note: a held key or pad, its note section, its MIDI channel or range)
-  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord, instrument, channel, from }));
-  if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord: chord });
+  // (a held pad that names a chord type wins over a pad's `chord IV`)
+  const ownChord = chordScopes.some(holdsChordType) ? null : chord;
+  noteHandles.set(inputId, audioEngine.noteOn(midiNote, { velocity, keyScope, chordScopes, chord: ownChord, instrument, channel, from }));
+  if (!revoice) sequencer?.record(midiNote, keyScope, chordScopes, { velocity, inputId, ownChord });
   updateNoteDisplay();
 }
 
@@ -784,7 +796,7 @@ function portableWords(cc, channel, portName) {
 // and its modulation source (`modulation knob1`)
 function playPortable(word, value, portName) {
   const scope = deviceScope(portableScope(word), portName);
-  if (scope && (isChordScope(scope) || instanceStore.hasTaps(scope))) {
+  if (scope && (isChordScope(scope) || numeralOf(scope) || instanceStore.hasTaps(scope))) {
     const down = value >= 64;
     if (down !== activeModifierScopes.has(scope) || (down && isLatch(scope))) holdModifier(scope, down);
   }
@@ -802,12 +814,19 @@ function midiKeyScope(note, portName = '') {
 // Press or lift a modifier (a chord key, pad or button). Pressing a chord
 // changes the chord of held notes; lifting leaves it: a chord, once it has
 // sounded, lasts as long as its note
-function holdModifier(scope, down) {
+function holdModifier(scope, down, velocity = 127) {
   // `latch on`: one press holds it, the next lets it go; lifting does nothing
   const latch = isLatch(scope);
+  const setsKey = instanceStore.getTriggerAttribute(scope, 'key');
   if (latch) {
     if (!down) return;
     down = !activeModifierScopes.has(scope);
+    // One latched key at a time: pad 1 is c minor, pad 2 is f major
+    if (down && setsKey) {
+      for (const other of [...activeModifierScopes]) {
+        if (isLatch(other) && instanceStore.getTriggerAttribute(other, 'key')) holdModifier(other, true);
+      }
+    }
     markLatched(scope, down);
   }
   if (down) {
@@ -819,8 +838,12 @@ function holdModifier(scope, down) {
     }
     activeModifierScopes.add(scope);
     if (isChordScope(scope)) revoiceHeldNotes();
+    playNumeral(scope, velocity);
   } else {
     activeModifierScopes.delete(scope);
+    // (a computer key has no pedal; a latched chord ends when it is let go)
+    if (latch || (scope.startsWith('key_') && !MIDI_KEY_SCOPE.test(scope))) stopNote(`step-${scope}`);
+    else midiNoteOff(`step-${scope}`);
   }
   // The variables it sets switch on (or back off) for what is sounding now
   instanceStore.setHeldScopes(activeModifierScopes);
@@ -830,8 +853,26 @@ function holdModifier(scope, down) {
   // A word (an arpeggio's direction) is put in when the text is read
   if (instanceStore.holdsWords(scope)) syncStoreFromText();
   else if (instanceStore.holdsSettings(scope) || instanceStore.getTriggerAttribute(scope, 'turns')) audioEngine?.applySnapshot();
-  // A section that changes key relabels the number keys while it's held
-  if (instanceStore.getTriggerAttribute(scope, 'key')) markDefinedKeys();
+  // A section that changes key relabels the keys that play its steps
+  if (setsKey) markDefinedKeys();
+}
+
+// `chord IV` on a pad, key or button plays that step of the key by itself
+const numeralOf = (scope) => {
+  const chord = instanceStore.getTriggerAttribute(scope, 'chord');
+  return isNumeral(chord) ? chord : null;
+};
+function playNumeral(scope, velocity) {
+  const numeral = numeralOf(scope);
+  if (!numeral) return;
+  const note = numeralNote(activeMusicalKey(), numeral, octaveShift);
+  if (!note) {
+    flashStatus(`chord ${numeral} needs a key: write "key c major" under master`, 5000);
+    return;
+  }
+  if (!audioAllowed()) { askForClick(); return; }
+  sustainedNotes.delete(`step-${scope}`);
+  startNote(`step-${scope}`, note.midi, { velocity, keyScope: scope, chord: note.chord });
 }
 
 function isLatch(scope) {
@@ -881,12 +922,17 @@ function writeVariable(name, value) {
   return true;
 }
 
-function isChordScope(scope) {
+// A held chord type (chord minor), not a step of the key
+function holdsChordType(scope) {
   const chord = instanceStore.getTriggerAttribute(scope, 'chord');
+  return !!chord && chord !== 'none' && !isNumeral(chord);
+}
+
+function isChordScope(scope) {
   const has = (attr) => instanceStore.getTriggerAttribute(scope, attr) != null;
   // (a key or pad that chooses an instrument, or moves the octave, the
   // spacing or the tones, changes held notes too)
-  return !!((chord && chord !== 'none') || instanceStore.playModeOf(scope) || has('instrument')
+  return !!(holdsChordType(scope) || instanceStore.playModeOf(scope) || has('instrument')
     || has('octave') || has('voicing') || has('register') || has('adds'));
 }
 
@@ -911,14 +957,14 @@ function handleMIDIMessage(message, portName = '') {
     if (pad && audioEngine) audioEngine.setControl(`pad${pad}`, noteOn ? data2 / 127 : 0);
     const scope = padScope(pad, portName);
     if (scope) {
-      holdModifier(scope, noteOn);
+      holdModifier(scope, noteOn, data2);
       showMIDIActivity(`pad ${pad}`);
       return;
     }
     // A MIDI key with a `key c1` section holds its chord instead of playing
     const midiKey = midiKeyScope(data1, portName);
     if (midiKey) {
-      holdModifier(midiKey, noteOn);
+      holdModifier(midiKey, noteOn, data2);
       showMIDIActivity(`key ${midiName(data1)}`);
       return;
     }
@@ -937,7 +983,7 @@ function handleMIDIMessage(message, portName = '') {
   } else if (kind === 0xb0) {
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
     const ccScope = deviceScope(`cc_${data1}`, portName);
-    if (ccScope && (isChordScope(ccScope) || instanceStore.hasTaps(ccScope))) {
+    if (ccScope && (isChordScope(ccScope) || numeralOf(ccScope) || instanceStore.hasTaps(ccScope))) {
       const down = data2 >= 64;
       // (a latching button toggles on each press)
       if (down !== activeModifierScopes.has(ccScope) || (down && isLatch(ccScope))) holdModifier(ccScope, down);
@@ -1024,7 +1070,7 @@ function releaseMIDIState() {
   sustainDown = false;
   sustainedNotes.clear();
   for (const inputId of [...noteHandles.keys()]) {
-    if (inputId.startsWith('midi-')) stopNote(inputId);
+    if (inputId.startsWith('midi-') || (inputId.startsWith('step-') && (!inputId.startsWith('step-key_') || MIDI_KEY_SCOPE.test(inputId.slice(5))))) stopNote(inputId);
   }
   for (const scope of [...activeModifierScopes]) {
     if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) activeModifierScopes.delete(scope);
@@ -1278,9 +1324,8 @@ function markDefinedKeys() {
     else el.style.removeProperty('--sec');
     const chord = instanceStore.getTriggerAttribute(scope, 'chord');
     const mode = instanceStore.playModeOf(scope);
-    // In a key, number keys 1-8 show their step (i, ii°, III...)
-    const step = keyModeStep(el.dataset.key);
-    el.classList.toggle('has-definition', defined || !!step);
+    // A key with `chord IV` shows its step as the key has it (iv, ii°)
+    const step = numeralNote(activeMusicalKey(), chord, octaveShift);
     const tag = step ? step.numeral : chord ? (CHORD_ABBR[chord] || chord) : (mode || '');
     if (tag) el.dataset.chord = tag;
     else delete el.dataset.chord;
@@ -1302,7 +1347,7 @@ function currentModifierScope() {
   return [...activeModifierScopes].at(-1);
 }
 
-// Key mode (master `key d minor`): the key in force is the last held
+// The key in force (master `key d minor`) is the last held
 // section that sets one (a key, pad or held note's section), else master's
 function activeMusicalKey() {
   const held = [...activeModifierScopes];
@@ -1311,17 +1356,6 @@ function activeMusicalKey() {
     held.push(`note_${name.replace(/-?\d+$/, '')}`, `note_${name}`);
   }
   return currentKey((scope, attr) => instanceStore.getTriggerAttribute(scope, attr), held);
-}
-
-// In a key, number keys 1-8 play the key's chords (8 is V7), unless their
-// own section sets a chord or a key; the section's other lines still apply
-function keyModeStep(key) {
-  const digit = Number(key);
-  if (!/^[1-8]$/.test(key)) return null;
-  const scope = `key_${key}`;
-  const own = (attr) => instanceStore.getTriggerAttribute(scope, attr);
-  if ((own('chord') && own('chord') !== 'none') || own('key')) return null;
-  return keyModeNote(activeMusicalKey(), digit, octaveShift);
 }
 
 // A chord key (key scope with chord or play) changes what held notes sound:
@@ -1420,17 +1454,10 @@ function pressKey(key) {
   }
 
   const keyScope = `key_${key}`;
-  const step = keyModeStep(key);
-  if (step) {
-    const section = instanceStore.components.triggers[keyScope] ? keyScope : currentModifierScope();
-    startNote(`kb-${key}`, step.midi, { velocity: 127, chord: step.chord, keyScope: section });
-    return true;
-  }
-
   // A key with trigger definitions is a modifier: it plays no note but
   // its actions apply to notes played while it is held, and the variables
   // it sets apply to everything sounding until it is let go
-  const isModifier = instanceStore.collectActions(keyScope).length > 0 || isChordKey(key)
+  const isModifier = instanceStore.collectActions(keyScope).length > 0 || isChordKey(key) || !!numeralOf(keyScope)
     || instanceStore.holdsSettings(keyScope) || !!instanceStore.getTriggerAttribute(keyScope, 'key')
     || instanceStore.hasTaps(keyScope);
   if (isModifier) {
@@ -1592,7 +1619,9 @@ document.addEventListener('blur', (e) => {
     // (computer keys only: a MIDI key section, `key c1`, ends in a digit
     // and stays held, like the MIDI notes)
     for (const scope of [...activeModifierScopes]) {
-      if (scope.startsWith('key_') && !MIDI_KEY_SCOPE.test(scope)) activeModifierScopes.delete(scope);
+      if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) continue;
+      activeModifierScopes.delete(scope);
+      stopNote(`step-${scope}`);
     }
   }
 }, true);
@@ -1968,19 +1997,34 @@ async function loadPack(name, readFiles) {
   }
 }
 
-const loadZip = (file) => loadPack(file.name.replace(/\.zip$/i, ''), () => filesInZip(file));
+// A zip or folder is an instrument with its sounds, or a pack
+async function loadFiles(name, readFiles) {
+  const reading = readFiles();
+  const instrument = await reading.then(instrumentAmong, () => null); // (loadPack says what's wrong)
+  if (!instrument) { await loadPack(name, () => reading); return; }
+  flashStatus(`opening ${name}…`, 60000);
+  await restoreSamples();
+  const opened = await openInstrument(instrument);
+  if (opened.error) flashStatus(opened.error, 4000);
+  else {
+    flashStatus(`opened ${name}`);
+    await openText(opened.text, opened.name);
+  }
+}
+
+const loadZip = (file) => loadFiles(file.name.replace(/\.(zip|hotz)$/i, ''), () => filesInZip(file));
 
 function choosePack({ folder = false } = {}) {
   const input = document.createElement('input');
   input.type = 'file';
   if (folder) input.webkitdirectory = true;
-  else input.accept = '.zip';
+  else input.accept = `.zip,${ZIP_EXTENSION}`;
   input.addEventListener('change', () => {
     const files = [...(input.files || [])];
     if (!files.length) return;
     if (!folder) { loadZip(files[0]); return; }
     const top = files[0].webkitRelativePath.split('/')[0] || 'folder';
-    loadPack(top, () => filesInFolder(files.map(file => ({ path: file.webkitRelativePath || file.name, file }))));
+    loadFiles(top, async () => filesInFolder(files.map(file => ({ path: file.webkitRelativePath || file.name, file }))));
   });
   input.click();
 }
@@ -2007,7 +2051,7 @@ async function takeDropped(files, entries) {
   const folders = entries.filter(e => e?.isDirectory);
   const zips = files.filter(isZipFile);
   if (folders.length || zips.length) {
-    for (const folder of folders) await loadPack(folder.name, async () => filesInFolder(await filesUnder(folder)));
+    for (const folder of folders) await loadFiles(folder.name, async () => filesInFolder(await filesUnder(folder)));
     for (const zip of zips) await loadZip(zip);
     return;
   }
@@ -2274,9 +2318,28 @@ function saveToFile(view) {
   // The file's first line records the release it was written with
   fileText = view.state.doc.toString();
   downloadBlob(new Blob([stampDocument(fileText)], { type: 'text/plain' }), file);
-  flashStatus(`saved ${file}`);
+  if (sampleFiles(fileText).length) flashStatus(`saved ${file}, without its sounds: Save with Sounds puts them in`, 5000);
+  else flashStatus(`saved ${file}`);
   refreshStatus();
   return true;
+}
+
+// The text and the sounds it uses, in one file (src/instrument-zip.js)
+async function saveWithSounds(view) {
+  const text = view.state.doc.toString();
+  if (!sampleFiles(text).length) { saveToFile(view); return; }
+  await restoreSamples();
+  const { blob, file, sounds, missing } = await zipInstrument(readName(text), text, stampDocument(text));
+  if (!sounds) {
+    flashStatus("nothing saved: none of this instrument's sounds are in this browser", 6000);
+    return;
+  }
+  fileText = text;
+  downloadBlob(blob, file);
+  const names = missing.map(m => `"${parseFileValue(m).name}"`);
+  flashStatus(`saved ${file} with ${sounds} sound${sounds === 1 ? '' : 's'}${missing.length
+    ? `, but not ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}, which this browser hasn't got` : ''}`, missing.length ? 10000 : 4000);
+  refreshStatus();
 }
 
 async function openFile(file) {
@@ -2292,10 +2355,14 @@ async function openFile(file) {
     flashStatus(result.error, 4000);
     return;
   }
+  await openText(result.text, file.name);
+}
+
+async function openText(text, fileName) {
   // A file without a name line is named after the file, in its text
-  const named = readName(result.text) ? result.text : writeName(result.text, nameFromFileName(file.name));
+  const named = readName(text) ? text : writeName(text, nameFromFileName(fileName));
   await openPinned(editorView, named, {
-    what: `"${file.name}"`,
+    what: `"${fileName}"`,
     after: () => {
       fileText = readStamp(named).text;
       showInstrumentName();
@@ -2327,7 +2394,7 @@ function goToDocumentLine(index) {
   editorView.focus();
 }
 
-function chooseFile(accept = `${FILE_ACCEPT},.syx,.zip`) {
+function chooseFile(accept = `${FILE_ACCEPT},.syx,.zip,${ZIP_EXTENSION}`) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = accept;
@@ -2556,6 +2623,11 @@ function libraryCommands() {
       run: (view) => saveToFile(view),
     },
     {
+      name: 'Save with Sounds',
+      description: `Download this instrument and the sounds it uses as one ${ZIP_EXTENSION} file, to open anywhere`,
+      run: (view) => { saveWithSounds(view).catch((e) => { console.warn('Not saved:', e); flashStatus("that couldn't be saved", 4000); }); },
+    },
+    {
       name: 'Open File…',
       description: `Open a ${FILE_EXTENSION} (or older .mix) or .txt file (Cmd/Ctrl-O; or drop one on the page; drop a sound file to add it as a sample)`,
       run: () => chooseFile(),
@@ -2663,7 +2735,7 @@ function wireTopBar() {
     save: () => editorView && saveToFile(editorView),
   };
   // The button names where it takes you: "night" by day, "day" by night
-  const nightButton = document.querySelector('.topbar-links [data-action="night"]');
+  const nightButton = document.querySelector('.topbar-links [data-action="night"] .label');
   const labelNight = () => { if (nightButton) nightButton.textContent = nightOn() ? 'day' : 'night'; };
   labelNight();
   onThemeApplied(labelNight);
@@ -2672,6 +2744,7 @@ function wireTopBar() {
     if (actions[action]) actions[action]();
   });
   document.getElementById('logo')?.addEventListener('click', toggleHelp);
+  initMenus();
 }
 
 function createAppEditor(initialDoc) {
@@ -2699,9 +2772,9 @@ function createAppEditor(initialDoc) {
       run: () => toggleSpread(),
     },
     {
-      name: 'Modules',
-      description: 'Find a module saved here or on hotmix.studio, and use it (one line at the top) or copy it in',
-      run: () => toggleModulesDialog(),
+      name: 'Search',
+      description: 'Find an instrument or a module, saved here or on hotmix.studio: open it, use it, or take a copy',
+      run: () => toggleSearchDialog(),
     },
     {
       name: 'Samples',
@@ -2918,10 +2991,16 @@ document.addEventListener('DOMContentLoaded', () => {
       loadZip: () => choosePack(),
       loadFolder: () => choosePack({ folder: true }),
     });
-    setupModulesDialog({
+    setupSearchDialog({
       library: () => library,
+      starters: () => PRESETS.map(({ name, description }) => ({ name, description })),
       search: (q) => moduleStore.search(q),
-      moduleText: (use) => moduleStore.textOf(use),
+      textOf: (use) => moduleStore.textOf(use),
+      say: (text) => flashStatus(text, 4000),
+      openSaved: (name) => switchTo(editorView, name, library.get(name), { opened: `"${name}"` }),
+      copySaved: (name) => openCopy(name),
+      openStarter: (name) => switchTo(editorView, null, PRESETS.find(p => p.name === name).doc, { opened: `the starter "${name}"` }),
+      openPublished: (entry, text) => openPinned(editorView, text, { what: `"${entry.name}" by ${entry.handle}` }),
       insertUse: (line) => insertUseLine(line),
       insertCopy: (block) => insertModuleCopy(block),
     });

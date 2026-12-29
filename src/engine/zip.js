@@ -116,3 +116,40 @@ export async function readZip(blob) {
   }
   return files;
 }
+
+/**
+ * A zip of some files: [{ path, bytes }], as a Blob. Nothing is squeezed:
+ * sound hardly shrinks, and any unzipper reads it.
+ */
+export function makeZip(files, date = new Date()) {
+  const time = date.getHours() << 11 | date.getMinutes() << 5 | date.getSeconds() >> 1;
+  const day = Math.max(0, date.getFullYear() - 1980) << 9 | (date.getMonth() + 1) << 5 | date.getDate();
+  const parts = [], list = [];
+  let at = 0, listed = 0;
+  for (const { path, bytes } of files) {
+    const name = new TextEncoder().encode(path);
+    // What both headers say: version, flags (names are UTF-8), stored, when, checksum, sizes, name
+    const about = new DataView(new ArrayBuffer(26));
+    [20, 0x0800, 0, time, day].forEach((n, i) => about.setUint16(i * 2, n, true));
+    [crc32(bytes), bytes.length, bytes.length].forEach((n, i) => about.setUint32(10 + i * 4, n, true));
+    about.setUint16(22, name.length, true);
+    const local = new DataView(new ArrayBuffer(4));
+    local.setUint32(0, LOCAL, true);
+    parts.push(local, about, name, bytes);
+    const entry = new DataView(new ArrayBuffer(6));
+    entry.setUint32(0, ENTRY, true);
+    entry.setUint16(4, 20, true);
+    const rest = new DataView(new ArrayBuffer(14)); // no comment, plain file, and where it starts
+    rest.setUint32(10, at, true);
+    list.push(entry, about, rest, name);
+    at += 30 + name.length + bytes.length;
+    listed += 46 + name.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, END, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, listed, true);
+  end.setUint32(16, at, true);
+  return new Blob([...parts, ...list, end], { type: 'application/zip' });
+}

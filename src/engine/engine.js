@@ -39,6 +39,7 @@ import { synthGroups, SplitVoice } from './synth-split.js';
 import { sharedChain } from './osc-effects.js';
 import { resolveChord, voiceChord, orderNotes, noteNameToMidi, combineChords, walkStep, addTones } from './voicing.js';
 import { lockedStore } from './locks.js';
+import { chordOfNote, currentKey, isNumeral } from '../dsl/scales.js';
 
 const NOTE_NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
 
@@ -485,9 +486,20 @@ export class AudioEngine {
   // Held chord keys > note-specific chord ('c4', then 'c') > master chord.
   // `chordScopes`: every held chord key and pad, in the order pressed;
   // two or more combine into one chord. Without it, `keyScope` alone.
+  /**
+   * With `chords on`, the chord of the key on a note ('none' outside the
+   * key); null when the document has no `chords on` or no key.
+   */
+  _keyChord(noteName, held) {
+    const get = (scope, attr) => this.store.getTriggerAttribute(scope, attr);
+    if (get('master', 'chords') !== 'on') return null;
+    const key = currentKey(get, [...held, `note_${noteName.replace(/-?\d+$/, '')}`, `note_${noteName}`]);
+    return key && (chordOfNote(key, noteNameToMidi(noteName)) ?? 'none');
+  }
+
   _chordSpec(noteName, keyScope, chordScopes = null) {
     const get = (scope) => this.store.getTriggerAttribute(scope, 'chord');
-    const set = (chord) => chord && chord !== 'none';
+    const set = (chord) => chord && chord !== 'none' && !isNumeral(chord); // (a pad with `chord IV` plays its own)
     const held = (chordScopes ?? (keyScope ? [keyScope] : [])).map(get).filter(set);
     if (held.length > 1) {
       const lists = held.map(spec => resolveChord(spec, this.chordTable)).filter(Boolean).map(c => c.intervals);
@@ -507,6 +519,7 @@ export class AudioEngine {
     return held[0]
       || get(noteScopes[0])
       || get(noteScopes[1])
+      || this._keyChord(noteName, heldScopes)
       || get('master')
       || 'none';
   }
@@ -685,7 +698,7 @@ export class AudioEngine {
    */
   chordNotes(midiNote, keyScope = null, chordScopes = null, ownChord = null) {
     const noteName = midiToNoteName(midiNote);
-    // A number key in key mode brings its own chord (the step's chord)
+    // A pad with `chord IV` brings its own chord
     const spec = ownChord || this._chordSpec(noteName, keyScope, chordScopes);
     const chord = resolveChord(spec, this.chordTable) || { intervals: [0], custom: false };
     const master = (attr) => this.store.getTriggerAttribute('master', attr);
@@ -694,11 +707,14 @@ export class AudioEngine {
     const held = chordScopes ?? (keyScope ? [keyScope] : []);
     const heldSetting = (attr) => this.store.heldSetting?.(held, attr);
     const adds = held.flatMap(scope => String(this.store.getTriggerAttribute(scope, 'adds') || '').split(/\s+/).filter(Boolean));
+    // The key's chords lead into each other, in the octave played
+    const inKey = master('chords') === 'on' && !!this._keyChord(noteName, held);
     const intervals = adds.length ? addTones(chord.intervals, adds) : chord.intervals;
     const notes = voiceChord(midiNote, intervals, {
       voicing: heldSetting('voicing') || master('voicing') || 'close',
       register: noteNameToMidi(heldSetting('register') || master('register')),
-      leading: master('leading') === 'on',
+      leading: (master('leading') ?? (inKey ? 'on' : 'off')) === 'on',
+      near: inKey,
       previous: this._lastChord,
       custom: chord.custom,
     });
