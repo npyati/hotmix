@@ -37,6 +37,8 @@
  *   use hotmix.studio/i/3f9a1c0b2e  (a published text, by its address)
  *   use tape-echo.hot               (an instrument saved in this browser)
  *
+ * Lists and repeating lines (src/dsl/repeats.js) are written out here too.
+ *
  * `locked` under any section makes its lines read-only in the editor
  * (src/editor/locked.js); the parser ignores the word.
  *
@@ -49,6 +51,7 @@
  */
 
 import { COMPONENT_SCHEMAS, TRIGGER_SCHEMAS } from './schemas.js';
+import { isRepeat, readList, readRepeat, saidWith } from './repeats.js';
 import { fitsUnder, isPatternWord, readsAsPatternLine } from './pattern-lines.js';
 
 /** A line without its comment (as the parser reads it); a # line is empty */
@@ -77,6 +80,18 @@ const PATTERN_WORDS = new Set(('a accent by chance chord from half length octave
 
 const indentOf = (line) => (/^(\s*)/.exec(line)[1].replace(/\t/g, '  ').length);
 const isBlank = (line) => stripLineComment(line).trim() === '';
+
+/** The index after the lines indented under items[i], and not the blank ones after those */
+function endOfBlock(items, i) {
+  const indent = indentOf(items[i].text);
+  let end = i + 1;
+  for (let j = i + 1; j < items.length; j++) {
+    if (isBlank(items[j].text)) continue;
+    if (indentOf(items[j].text) <= indent) break;
+    end = j + 1;
+  }
+  return end;
+}
 
 /**
  * Read a `use` line: { kind: 'id' | 'community' | 'file', ref, id?,
@@ -122,6 +137,7 @@ export function readModules(text) {
   const lines = String(text ?? '').split('\n');
   const modules = new Map();
   const covered = new Set();
+  const lists = new Map();
   const uses = [];
   const errors = [];
   for (let i = 0; i < lines.length; i++) {
@@ -131,6 +147,14 @@ export function readModules(text) {
     if (use && line.trim()) {
       uses.push({ line: i + 1, ...readUse(use[1] || '') });
       covered.add(i);
+      continue;
+    }
+    if (/^list(?:\s|$)/.test(line)) {
+      const list = readList(line.trim());
+      covered.add(i);
+      if (list.error) errors.push({ line: i + 1, message: list.error });
+      else if (lists.has(list.name)) errors.push({ line: i + 1, message: `A list named "${list.name}" already exists. Give each list a different name.` });
+      else lists.set(list.name, list.values);
       continue;
     }
     const head = /^module(?:\s+(.*))?$/.exec(line.trim());
@@ -157,7 +181,7 @@ export function readModules(text) {
       i = end - 1;
       continue;
     }
-    const mod = { name, line: i + 1, settings: new Map(), body: [] };
+    const mod = { name, line: i + 1, settings: new Map(), body: [], lists };
     let base = null;
     for (let j = i + 1; j < end; j++) {
       if (isBlank(lines[j])) continue;
@@ -187,10 +211,31 @@ export function readModules(text) {
     modules.set(name, mod);
     i = end - 1;
   }
-  return { modules, covered, uses, errors };
+  return { modules, covered, lists, uses, errors };
 }
 
 const firstWord = (text) => stripLineComment(text).trim().split(/\s+/, 1)[0];
+
+/**
+ * A module's own lines, as { text, words }: those at its top level, and in
+ * place of a line that repeats, those under it. `words` are what the
+ * repeating lines' own words first stand for.
+ */
+function topLines({ body, lists }) {
+  const top = [];
+  let level = 0, words = new Map();
+  for (const [i, { text, rel }] of body.entries()) {
+    if (rel < level) { level = 0; words = new Map(); }
+    if (rel !== level) continue;
+    const content = stripLineComment(text).trim();
+    if (isRepeat(content)) {
+      const { times } = readRepeat(content, name => lists?.get(name) ?? ['x']);
+      if (body[i + 1]?.rel > rel) level = body[i + 1].rel;
+      words = new Map([...words, ...(times?.[0] ?? [])]);
+    } else top.push({ text: content, words });
+  }
+  return top;
+}
 
 let attributes = null;
 /** Whether a word is a setting of some part of an instrument */
@@ -206,24 +251,23 @@ function isAttribute(word) {
 export function moduleKind(mod, known = new Map(), open = []) {
   if (open.includes(mod)) return null;
   const plain = new Map([...mod.settings.values()].map(s => [s.name, s.value]));
-  for (const { text, rel } of mod.body) {
-    if (rel !== 0) continue;
+  for (const { text: written, words } of topLines(mod)) {
+    const text = saidWith(written, words);
     const word = firstWord(text);
     // (`steps` is both a pattern's setting and a component)
     if (COMPONENT_SCHEMAS[word] && !isPatternWord(word)) return 'sound';
     const kind = known.has(word) ? moduleKind(known.get(word), known, [...open, mod]) : null;
     if (kind) return kind;
-    if (!isAttribute(word) && readsAsPatternLine(substitute(stripLineComment(text).trim(), plain))) return 'pattern';
+    if (!isAttribute(word) && readsAsPatternLine(substitute(text, plain))) return 'pattern';
   }
   return null;
 }
 
 /** Names the body's components are given (delay echo -> echo) */
-function declaredNames(body) {
+function declaredNames(mod) {
   const names = new Set();
-  for (const { text, rel } of body) {
-    if (rel !== 0) continue; // deeper lines are its settings
-    const words = stripLineComment(text).trim().split(/\s+/);
+  for (const { text } of topLines(mod)) { // (deeper lines are settings)
+    const words = text.split(/\s+/);
     if (words.length >= 2 && COMPONENT_SCHEMAS[words[0]] && /^[A-Za-z_][A-Za-z0-9_]*$/.test(words[1])) names.add(words[1]);
   }
   return names;
@@ -239,7 +283,7 @@ function substitute(text, map) {
 }
 
 /**
- * Expand a document's modules.
+ * Expand a document's modules and repeating lines.
  *
  * `source(use)` gives the text a `use` line points at: a string, or
  * { pending: true } while it's being fetched, or { error }. Leave it out
@@ -303,7 +347,8 @@ export function expandModules(text, source = null) {
   const lines = docText.split('\n');
   const anyUsage = known.size > 0 && lines.some((l, i) => !own.covered.has(i) && indentOf(l) > 0 && known.has(stripLineComment(l).trim()));
   const anyLocked = lines.some((l) => stripLineComment(l).trim() === 'locked');
-  if (!own.covered.size && !anyLocked) {
+  const anyRepeats = lines.some((l) => isRepeat(stripLineComment(l).trim()));
+  if (!own.covered.size && !anyLocked && !anyRepeats) {
     return { text: docText, changed: false, origin: null, blame: null, errors, warnings, uses: resolved, modules: known };
   }
 
@@ -323,8 +368,7 @@ export function expandModules(text, source = null) {
   const emitPattern = (mod, indent, given, usageLine, depth, usedAt, within) => {
     const fail = (message, line = usageLine) => { errors.push({ line, message }); };
     if (moduleKind(mod, known) === 'sound') return fail(`${mod.name} changes a sound, not a pattern. Use it under an oscillator or master.`);
-    const own = mod.body.filter(b => b.rel === 0);
-    if (own.some(b => !fitsUnder(firstWord(b.text), within))) {
+    if (topLines(mod).some(b => !fitsUnder(firstWord(saidWith(b.text, b.words)), within))) {
       return fail(`${mod.name} has notes or settings of its own, so it can't go under "${within}". Write it at the pattern's own level.`);
     }
     const map = new Map();
@@ -344,6 +388,7 @@ export function expandModules(text, source = null) {
         text: ' '.repeat(indent + b.rel) + substitute(b.text, map),
         blame: setBy ?? (mod.foreign ? usageLine : b.line),
         usedAt: setBy ?? usedAt,
+        lists: mod.lists,
       };
     }), depth + 1, usageLine, within ?? 'pattern');
   };
@@ -353,6 +398,7 @@ export function expandModules(text, source = null) {
     count.set(mod.name, k);
     const id = `${MODULE_VARIABLE_PREFIX}${mod.name.replace(/-/g, '_')}_${k}`;
     const map = new Map();
+    const plain = new Map(); // (how many times is counted now, as a number)
     const given = new Map();
     for (const s of settingsLines) {
       const m = /^(\S+)\s+(.+)$/.exec(stripLineComment(s.text).trim());
@@ -374,12 +420,13 @@ export function expandModules(text, source = null) {
       const name = `${id}_${s.name}`;
       map.set(s.name, name);
       const v = given.get(s.name);
+      plain.set(s.name, v ? v.value : s.value);
       const range = s.min !== null ? ` [${s.min}, ${s.max}]` : '';
       tail.push({ text: `variable ${name} = ${v ? v.value : s.value}${range}`, origin: null, blame: v ? v.line : (mod.foreign ? usageLine : s.line) });
     }
-    if (k > 1) for (const n of declaredNames(mod.body)) map.set(n, `${n}_${k}`);
+    if (k > 1) for (const n of declaredNames(mod)) map.set(n, `${n}_${k}`);
     const pad = ' '.repeat(indent);
-    const body = mod.body.map((b) => ({ ...b, text: substitute(b.text, map) }));
+    const body = mod.body.map((b) => ({ ...b, text: substitute(b.text, isRepeat(b.text) ? plain : map) }));
     // A module's body can use another module
     // A component written bare at the module's top level is named after
     // the module (tape_echo), so the panel shows that, not a pool word
@@ -387,6 +434,7 @@ export function expandModules(text, source = null) {
     expandLines(body.map((b) => ({
       text: pad + ' '.repeat(b.rel) + b.text,
       blame: mod.foreign ? usageLine : b.line,
+      lists: mod.lists,
       hint: b.rel === 0 ? hint : undefined,
     })), depth + 1, usageLine);
   };
@@ -394,18 +442,38 @@ export function expandModules(text, source = null) {
   // `within`: in a pattern, the word of the line these are under, or
   // 'pattern' at its own level
   let stopped = false;
-  const expandLines = (items, depth, rootLine, within = null) => {
+  // A line that repeats those under it, once for each time
+  const emitRepeat = (head, content, indent, rows, depth, within, above) => {
+    const usedAt = head.usedAt ?? head.blame;
+    const fail = (message, line = head.blame) => { errors.push({ line, message }); };
+    const { times, error } = readRepeat(content, name => head.lists?.get(name) ?? own.lists.get(name));
+    if (error) return fail(error);
+    if (!rows.length) return fail('Indent the lines to repeat under this one.');
+    const base = indentOf(rows[0].text);
+    const ragged = rows.find(r => indentOf(r.text) < base);
+    if (ragged) return fail('Align the lines to repeat.', ragged.blame);
+    for (const words of times) {
+      if (stopped) return;
+      expandLines(rows.map(row => ({
+        text: ' '.repeat(indent + indentOf(row.text) - base) + saidWith(stripLineComment(row.text).trim(), words),
+        blame: row.blame, usedAt: row.usedAt ?? (depth ? usedAt : row.blame), lists: row.lists,
+        hint: indentOf(row.text) === base ? head.hint : row.hint,
+      })), depth + 1, head.blame, within, above);
+    }
+  };
+
+  const expandLines = (items, depth, rootLine, within = null, above = []) => {
     if (stopped) return;
     if (depth > MAX_DEPTH) {
       stopped = true;
       errors.push({ line: rootLine, message: 'Modules use each other too deeply here (a module that uses itself?).' });
       return;
     }
-    let above = []; // in a pattern, the open lines: { indent, word }
+    // (`above`: in a pattern, the open lines: { indent, word })
     for (let i = 0; i < items.length && !stopped; i++) {
       if (depth && out.length > MAX_LINES) {
         stopped = true;
-        errors.push({ line: rootLine, message: `The modules used here come to more than ${MAX_LINES} lines.` });
+        errors.push({ line: rootLine, message: `The modules and repeats here come to more than ${MAX_LINES} lines.` });
         return;
       }
       const { text: lineText, blame } = items[i];
@@ -413,13 +481,21 @@ export function expandModules(text, source = null) {
       const indent = indentOf(lineText);
       if (content === 'locked') { out.push({ text: '', origin: items[i].origin ?? null, blame }); continue; }
       const usedAt = items[i].usedAt ?? blame;
-      if (!depth && content && indent === 0) {
+      if (content && indent === 0) {
         within = /^pattern(?:\s|$)/.test(content) ? 'pattern' : null;
         above = [];
       }
       if (within && content) above = above.filter(l => l.indent < indent);
       const under = above.at(-1)?.word ?? within;
       const word = firstWord(content);
+      if (isRepeat(content)) {
+        const j = endOfBlock(items, i);
+        const rows = items.slice(i + 1, j).filter(item => !isBlank(item.text));
+        for (let q = i; q < j; q++) out.push({ text: '', origin: items[q].origin ?? null, blame: items[q].blame });
+        emitRepeat(items[i], content, indent, rows, depth, within, above);
+        i = j - 1;
+        continue;
+      }
       if (within && word !== content && known.has(word) && indent > 0) {
         errors.push({ line: blame, message: `Write "${word}" on a line by itself, with its settings indented under it.` });
         out.push({ text: '', origin: items[i].origin ?? null, blame });
@@ -428,10 +504,9 @@ export function expandModules(text, source = null) {
       if (within && indent > 0 && content) above.push({ indent, word });
       if (indent > 0 && known.has(content)) {
         const settings = [];
-        let j = i + 1;
-        while (j < items.length && (stripLineComment(items[j].text).trim() === '' || indentOf(items[j].text) > indent)) {
-          if (stripLineComment(items[j].text).trim() !== '') settings.push({ text: items[j].text, line: items[j].blame });
-          j++;
+        const j = endOfBlock(items, i);
+        for (const item of items.slice(i + 1, j)) {
+          if (!isBlank(item.text)) settings.push({ text: item.text, line: item.blame });
         }
         // The usage line and its settings stay in place, blank
         for (let q = i; q < j; q++) out.push({ text: '', origin: items[q].origin ?? null, blame: items[q].blame });

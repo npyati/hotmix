@@ -503,7 +503,7 @@ class UIGenerator {
     // A module's settings are variables of its own (src/dsl/modules.js):
     // they're set in the text under the line that uses the module
     const globalVars = Object.fromEntries(Object.entries(this.store.variables.global)
-      .filter(([name]) => !name.startsWith(MODULE_VARIABLE_PREFIX)));
+      .filter(([name]) => !name.startsWith(MODULE_VARIABLE_PREFIX) && !this.store.generated?.has(name)));
 
     if (Object.keys(globalVars).length === 0) return;
 

@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['name', 'loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['name', 'list', 'loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -76,6 +76,24 @@ export const hotmixLanguage = StreamLanguage.define({
     if (state.role === null && stream.indentation() === 0 && matchWord(stream, 'name')) {
       state.role = 'name';
       return 'keyword';
+    }
+
+    // Lists and repeating lines (src/dsl/repeats.js), anywhere in the text
+    if (state.role === null && ((stream.indentation() === 0 && matchWord(stream, 'list')) || matchWord(stream, 'for')
+        || stream.match(/^repeat(?=\s+(?!(?:on|off)\s*$)\S)/))) {
+      if (stream.indentation() === 0) {
+        state.inInstrument = state.inLoop = state.inSong = state.inTrack = state.inPhrase = false;
+        state.header = stream.current() !== 'list';
+      }
+      state.role = 'repeat';
+      return 'keyword';
+    }
+    if (state.role === 'repeat') {
+      if (stream.match(/^(?:each|in|numbered|as|from|by|times?)(?=\s|$)/)) return 'propertyName';
+      if (stream.match(/^-?\d+\.?\d*(?=\s|$)/)) return 'number';
+      if (stream.match(/^[=,]/)) return 'operator';
+      stream.match(/^[^\s=,]+/) || stream.next();
+      return 'variableName';
     }
 
     if (state.role === null) {

@@ -51,6 +51,9 @@ export function content() {
     and, on a number, what could move it; after a setting's name, the variables or choices that fit.
     Click one to write it at the cursor, or drag it into place (a component onto master attaches it).</p>
 
+    <p>A <code>list kit = kick snare hat</code> names some words, and <code>for each drum in kit</code> writes the lines under it once for each.
+    <code>repeat 4 as n</code> does the same with a number.</p>
+
     <p>A <code>module</code> is a named block of components with settings, written once and used like a built-in:
     its name under an oscillator or master, its settings on the lines below. A <code>use</code> line at the top brings one in without pasting it,
     from hotmix.studio (<code>use nick/tape-echo</code>, pinned to the version it found) or from an instrument saved here (<code>use tape-echo.hot</code>).

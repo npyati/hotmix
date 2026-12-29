@@ -106,6 +106,10 @@ describe('around the text', () => {
     expect(groove.endLine).toBe(at(text, 'amount 4'));
     expect(sourceMap.lineToNode(at(text, 'amount 4'))).toMatchObject({ kind: 'pattern', name: 'groove' });
   });
+  it('a blank line after a module\'s settings isn\'t part of the pattern', () => {
+    const { store } = read(text.replace('\nloop x', '\n\nloop x'));
+    expect(store.patterns.get('groove').endLine).toBe(at(text, 'amount 4'));
+  });
   it('a new step goes in the pattern, never in the module', () => {
     const own = doc('module two\n  setting note = c3\n  1 note\n  3 note\n', ['two', '  note d3']);
     const { store } = read(own);

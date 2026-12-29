@@ -197,6 +197,43 @@ loop tune
     <li>Publish a text with a module in it and anyone can use it, with one line at the top: <code>use nick/stutter</code>. The <em>Modules</em> command finds them, and those in the instruments you've saved.</li>
   </ul>
 
+  <h2 id="repeats">Lists and repeating lines</h2>
+  <p><code>repeat 4 as n</code> writes the lines under it four times, with <code>n</code> as 1, 2, 3 and 4. <code>for each</code> does it once for each word of a <code>list</code>. Both work anywhere in the text, not only in a pattern.</p>
+
+  <pre class="hotmix">
+list kit = low mid high
+
+for each drum in kit numbered spot from c2
+  note spot
+    oscillator drum
+      wave sine
+      volume 50
+      decay 200
+      sustain 0
+
+pattern beat
+  repeat 4 as n from 1 by 4
+    n c2 accent
+  repeat 2 as n from 3 by 8
+    n d2
+
+loop tune
+  track drums
+    pattern beat
+</pre>
+
+  <p>That puts a sound on each of <code>c2</code>, <code>c#2</code> and <code>d2</code>, and plays <code>c2</code> on steps 1, 5, 9 and 13.</p>
+  <ul>
+    <li><code>from 1 by 4</code> says where to start counting and by how much. <code>from c2</code> counts up in notes. Without them it counts 1, 2, 3.</li>
+    <li><code>numbered n</code> after a list counts along with it.</li>
+    <li>The word stands for itself, or for a part of a name joined with <code>-</code>, <code>_</code> or <code>.</code>: <code>drum-beat</code>, <code>drum_tone</code>, <code>drum.wav</code>.</li>
+    <li>It can't be a word that already means something, such as <code>note</code> or <code>step</code>.</li>
+    <li>In a sound's settings the number can be part of a sum: <code>time n * 100</code>.</li>
+    <li>A short list can go in the line itself: <code>for each drum in kick snare</code>.</li>
+    <li>One can go inside another, or in a module. A line can be written up to 128 times.</li>
+  </ul>
+  <p>The panel leaves out sounds written this way, and the loop strip shows such tracks and notes without editing them: a line in the text belongs to every copy. Change it there and they all change.</p>
+
   <h2 id="chains">Patterns in a row</h2>
   <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>
 

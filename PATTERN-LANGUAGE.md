@@ -1,6 +1,6 @@
 # A broader pattern language
 
-A design; the first five steps of its order are built. The aim is broad
+A design; all of it is built except `if` and the extra math. The aim is broad
 functionality: patterns made from other patterns, patterns that move settings,
 reusable pieces people can share, and light logic. It stops short of a general
 programming language.
@@ -133,7 +133,17 @@ Built. Decided while building:
 - **Math:** `min`, `max`, `mod`, `round` and `random` join `sin` and `abs`
 
 `for each` and `repeat` write out the lines under them before the document is
-read, as modules do. This is what would make a 16-sound kit short.
+read, as modules do. This is what makes a 16-sound kit short.
+
+Lists and repeats are built (`src/dsl/repeats.js`); `if` and the extra math
+aren't. Decided while building:
+
+- `repeat 4 as n from 1 by 4` counts 1, 5, 9, 13, so steps need no sums.
+- `for each drum in kit numbered spot from c2` counts along with a list, in
+  notes here. That is what puts a kit on the keys.
+- The word also stands for a part of a name: `drum-beat`, `drum.wav`.
+- It can't be a word that already means something.
+- What they write is edited in the text only. A line belongs to every copy.
 
 ## What stays out
 
@@ -166,10 +176,10 @@ patterns the same. Say so when a change alters how something plays.
    in the panel for the numbers on these lines are still to do.
 4. `spread`, then patterns that move settings. Done.
 5. Pattern modules. Done.
-6. Lists, repeats and `if`.
+6. Lists and repeats. Done. Then `if` and the extra math.
 
-Sample packs (`SAMPLE-PACKS.md`) don't depend on this. Kits get shorter once
-step 6 lands, so a special `kit` block may never be needed.
+Sample packs (`SAMPLE-PACKS.md`) don't depend on this. A kit is now a
+list and one `for each`, so a special `kit` block may never be needed.
 
 ## To test before building
 

@@ -12,6 +12,7 @@
  *
  * Recordings are kept mono, at 48 kHz, as both engines play them.
  */
+import { expandModules } from '../dsl/modules.js';
 
 /** A recording plays at its own speed on this note (its `root`, c4 unless set) */
 export const SAMPLE_ROOT_HZ = 261.6255653005986;
@@ -203,6 +204,9 @@ export function restoreSamples() {
   return restoring;
 }
 
+// (samples a `for each` line names one by one)
+const writtenOut = (docText) => expandModules(String(docText || '')).text;
+
 /**
  * `file` values in a document's text whose sound this browser hasn't got
  * (for telling whoever opens it). Reads `file` lines under `sample` blocks.
@@ -210,7 +214,7 @@ export function restoreSamples() {
 export function missingSamples(docText) {
   const missing = [];
   let inSample = false;
-  for (const line of String(docText || '').split('\n')) {
+  for (const line of writtenOut(docText).split('\n')) {
     if (/^\S/.test(line)) inSample = /^sample\s/.test(line);
     const m = inSample && /^\s+file\s+(.+?)\s*$/.exec(line.replace(/\s#(\s.*)?$/, ''));
     if (m && !findSample(m[1]) && !missing.includes(m[1])) missing.push(m[1]);
@@ -220,5 +224,5 @@ export function missingSamples(docText) {
 
 /** Whether a document has any sample component */
 export function usesSamples(docText) {
-  return /^sample\s/m.test(String(docText || ''));
+  return /^sample\s/m.test(writtenOut(docText));
 }

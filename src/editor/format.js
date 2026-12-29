@@ -16,6 +16,7 @@
  *  - Comments keep their text and move with the section they sit above.
  */
 import { fullPatternLine, holdsLines, isPatternWord } from '../dsl/pattern-lines.js';
+import { isRepeat } from '../dsl/repeats.js';
 import { moduleKind, readModules } from '../dsl/modules.js';
 import { SchemaUtils } from '../dsl/schemas.js';
 import { changeBetween } from './doc-merge.js';
@@ -34,6 +35,7 @@ function rawIndent(line) {
 
 function tidyCode(content) {
   let out = content.replace(/\s+/g, ' ');
+  if (out.startsWith('list ')) out = out.replace(/\s*=\s*/, ' = ');
   if (out.startsWith('variable ')) {
     out = out
       .replace(/\s*=\s*/, ' = ')
@@ -73,7 +75,7 @@ export function formatDocument(text) {
   //    are: tracks and notes in a loop, sections in a song, settings one
   //    level in, a component's settings two.
   const headers = new Set([
-    'variable', 'loop', 'song', 'pattern', 'scene',
+    'variable', 'loop', 'song', 'pattern', 'scene', 'list',
     ...SchemaUtils.getAllComponentTypes(),
     ...SchemaUtils.getAllTriggerTypes(),
   ]);
@@ -126,7 +128,9 @@ export function formatDocument(text) {
     while (stack.length && stack.at(-1).raw >= e.raw) stack.pop();
     // (an indented line with nothing above it to belong to stays indented)
     // (a word by itself is a module, and the lines under it its settings)
-    const over = stack.length > 1 ? stack.at(-1).content : null;
+    // (a repeating line's own are where it is)
+    const repeats = stack.some(l => isRepeat(l.content));
+    const over = stack.slice(1).findLast(l => !isRepeat(l.content))?.content ?? null;
     const inHolder = over && holdsLines(kindOf(over));
     holds = section?.kind === 'pattern' && !!over && (inHolder || (/^[A-Za-z_][\w-]*$/.test(over) && !isPatternWord(over)));
     if (e.raw === 0) {
@@ -205,6 +209,7 @@ export function formatDocument(text) {
           guess = 1;
         }
       }
+      if (repeats) guess = null;
       if (!e.ragged) level = base + e.rank;
       else if (guess != null) level = guess;
       if (component && e.role !== 'header' && level <= 1) component = null;

@@ -498,6 +498,8 @@ class Parser {
     const toDoc = (n) => (Number.isInteger(n) && n >= 1 ? origin[n - 1] ?? null : n);
     const toBlame = (n) => (Number.isInteger(n) && n >= 1 ? blame[n - 1] ?? origin[n - 1] ?? n : n);
     for (const list of [this.context.errors, this.context.warnings]) {
+      // (a message may name another line too)
+      for (const e of list) if (e?.message) e.message = e.message.replace(/\bon line (\d+)/g, (_, n) => `on line ${toBlame(Number(n))}`);
       const said = new Set();
       // (a line that is right by itself but can't do what it says to this
       // pattern is wrong where the module is used)
@@ -541,13 +543,16 @@ class Parser {
       seen.add(v);
       if (v instanceof Map) { for (const x of v.values()) walk(x); return; }
       for (const key of Object.keys(v)) {
+        // (`made`: written out by a module or a repeat, so not the text's own)
+        if (key === 'line' && Number.isInteger(v.line) && toDoc(v.line) == null) v.made = true;
         if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toOwn(v[key]);
         else walk(v[key]);
       }
     };
     walk(blocks);
     // (a line that uses a module, and its settings, are still the pattern's)
-    for (const { name, line, endLine } of blocks.patterns.values()) {
+    for (const { name, line, endLine, made } of blocks.patterns.values()) {
+      if (made) continue;
       for (let n = line + 1; n <= endLine; n++) {
         if (!this.context.sourceMap.has(n)) this.context.sourceMap.set(n, { kind: 'pattern', name, line: n, attribute: 'module' });
       }
@@ -555,8 +560,10 @@ class Parser {
     // Variables carry their line for write-back; a generated one has none
     const vars = this.store.variables;
     for (const table of [vars.global, ...Object.values(vars.triggers || {})]) {
-      for (const meta of Object.values(table || {})) {
-        if (meta && typeof meta === 'object' && meta.lineNumber != null) meta.lineNumber = toDoc(meta.lineNumber);
+      for (const [name, meta] of Object.entries(table || {})) {
+        if (!meta || typeof meta !== 'object' || meta.lineNumber == null) continue;
+        meta.lineNumber = toDoc(meta.lineNumber);
+        if (meta.lineNumber == null) this.store.generated.add(name);
       }
     }
   }

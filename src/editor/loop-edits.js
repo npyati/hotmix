@@ -15,6 +15,9 @@ export function addLoop(doc) {
   return { from: doc.length, insert: sectionGap(text) + starter + 'loop phrase\n  step 1/8' };
 }
 
+// (what a `for each` or `repeat` line wrote, marked `made`, has no lines of
+// its own to edit: its line in the text is every copy's)
+
 // Begin with one part, then bring in the others. Leave empty tracks out of
 // the example so the first Play always demonstrates a musical entrance.
 export function addSong(doc, score) {
@@ -35,8 +38,9 @@ function leading(doc, number) {
 }
 
 function indent(doc, loop) {
+  const own = list => list?.find(item => !item.made);
   const first = loop.instrumentLine ?? loop.stepLine ?? loop.volumeLine
-    ?? loop.tracks?.[0]?.line ?? loop.phrases?.[0]?.line ?? loop.events[0]?.groupLine ?? loop.events[0]?.line;
+    ?? own(loop.tracks)?.line ?? own(loop.phrases)?.line ?? own(loop.events)?.groupLine ?? own(loop.events)?.line;
   if (first) return leading(doc, first);
   // An empty track has only its own header as a guide to the indent unit.
   return leading(doc, loop.line).repeat(2) || '  ';
@@ -82,7 +86,7 @@ function preserveReferences(doc, track, song, change) {
   const edits = [];
   for (const section of song?.sections ?? []) {
     const index = section.tracks.indexOf(track.name);
-    if (index < 0 || !section.label || section.label === 'verse') continue;
+    if (section.made || index < 0 || !section.label || section.label === 'verse') continue;
     const line = doc.line(section.line);
     const token = [...line.text.matchAll(/\S+/g)][index + 3]; // count, unit, label, then the tracks
     edits.push({ from: line.from + token.index + token[0].length, insert: '.verse' });
@@ -102,6 +106,7 @@ function preserveReferences(doc, track, song, change) {
 }
 
 export function addPhrase(doc, track, song) {
+  if (track.made) return null;
   const unit = leading(doc, track.line);
   if (!unit) return null; // Flat loops have no track header.
   const pad = indent(doc, track);
@@ -134,6 +139,7 @@ export function addPhrase(doc, track, song) {
 }
 
 export function appendSteps(doc, loop, lines, phraseName) {
+  if (loop.made) return null;
   const part = loop.phrases
     ? (phraseName == null ? loop.phrases[0] : loop.phrases.find(p => p.name === phraseName))
     : loop;
@@ -148,6 +154,7 @@ export function appendSteps(doc, loop, lines, phraseName) {
 }
 
 export function extendStep(doc, event) {
+  if (event.made) return null;
   const line = doc.line(event.line);
   const text = line.text.replace(/\s+#.*/, '').trimEnd();
   const count = /\bfor\s+(\d+)$/.exec(text);
@@ -158,6 +165,7 @@ export function extendStep(doc, event) {
 }
 
 export function changeStep(doc, loop, value) {
+  if (loop.made) return null;
   if (!loop.stepLine) {
     const from = doc.line(loop.instrumentLine ?? loop.line).to;
     return { from, insert: '\n' + indent(doc, loop) + 'step ' + value };
@@ -169,6 +177,7 @@ export function changeStep(doc, loop, value) {
 }
 
 export function changeTrackVolume(doc, track, value) {
+  if (track.made) return null;
   if (!track.volumeLine) {
     const from = doc.line(track.stepLine ?? track.instrumentLine ?? track.line).to;
     return { from, insert: '\n' + indent(doc, track) + 'volume ' + value };
@@ -182,6 +191,7 @@ export function changeTrackVolume(doc, track, value) {
 // The first change always targets the track, so the cursor can stay there
 // while a new instrument definition joins the same undoable transaction.
 export function changeTrackInstrument(doc, track, name, definition = null) {
+  if (track.made) return null;
   if ((track.instrument ?? '') === name) return null;
   let assignment;
   if (track.instrumentLine) {
@@ -245,6 +255,7 @@ export const tidy = n => String(Math.round(n * 100) / 100);
 
 // Set a note's (or rest's) length in steps. One step is the default.
 export function resizeNote(doc, event, duration) {
+  if (event.made) return null;
   if (!(duration > 0)) return null;
   const value = Math.round(duration * 100) / 100;
   return setWord(doc, event.line, 'for', value === 1 && !event.placed ? null : tidy(value));
@@ -253,6 +264,7 @@ export function resizeNote(doc, event, duration) {
 // A note becomes a rest of the same length. A note placed with "at" has no
 // place in the run of notes, so it is simply taken out.
 export function noteToRest(doc, event) {
+  if (event.made) return null;
   if (event.groupLine != null || event.midi == null) return null;
   const line = doc.line(event.line);
   if (event.placed) return { from: Math.max(0, line.from - 1), to: line.to, insert: '' };
@@ -264,6 +276,7 @@ export function noteToRest(doc, event) {
 
 // A rest becomes the note played next, keeping its place and length.
 export function restToNote(doc, event, noteText) {
+  if (event.made) return null;
   if (event.midi != null) return null;
   const line = doc.line(event.line);
   const code = line.text.replace(/\s+#.*/, '').trimEnd();
@@ -277,7 +290,7 @@ export function restToNote(doc, event, noteText) {
 export function snapNotes(doc, part) {
   const changes = [];
   for (const event of part.events) {
-    if (event.pattern) continue;
+    if (event.pattern || event.made) continue;
     if (event.late) changes.push(setWord(doc, event.line, 'late', null));
     if (!Number.isInteger(event.duration)) {
       const whole = Math.max(1, Math.round(event.duration));
@@ -301,6 +314,7 @@ export function refineGrid(doc, part, step) {
   const changes = [];
   // (a pattern keeps its own steps, whatever grid it is laid on)
   const events = (part.phrases ? part.phrases.flatMap(p => p.events) : part.events).filter(e => !e.pattern);
+  if (part.made || events.some(e => e.made)) return null;
   for (const event of events) {
     const line = doc.line(event.line);
     const code = line.text.replace(/\s+#.*/, '').trimEnd();
@@ -332,6 +346,7 @@ export function refineGrid(doc, part, step) {
 }
 
 export function changeQuantize(doc, part, value) {
+  if (part.made) return null;
   if (!part.quantizeLine) {
     const from = doc.line(part.volumeLine ?? part.stepLine ?? part.instrumentLine ?? part.line).to;
     return { from, insert: '\n' + indent(doc, part) + 'quantize ' + value };
@@ -344,6 +359,7 @@ export function changeQuantize(doc, part, value) {
 
 // A take is a new phrase of the same length, ready to record into.
 export function addTake(doc, track, length) {
+  if (track.made) return null;
   if (!track.phrases) return null;
   const names = new Set(track.phrases.map(p => p.name));
   let n = 1;
@@ -356,6 +372,7 @@ export function addTake(doc, track, length) {
 
 // Give an empty part a length to record into, after its settings.
 export function setLength(doc, part, length, pad = null) {
+  if (part.made) return null;
   if (part.lengthLine) {
     const line = doc.line(part.lengthLine);
     const match = /length\s+(.*?)\s*(#.*)?$/.exec(line.text);
