@@ -153,6 +153,18 @@ const eqGain = (description) => ({
   canReference: [AttributeType.VARIABLE_REF]
 });
 
+/** An oscillator's `arp sparkle` or `strum sparkle`: which section it follows */
+const followedPlay = (type) => ({
+  type: AttributeType.ENUM,
+  values: ['main', 'off'], // plus the document's named sections (panel)
+  default: undefined, // no template line: new oscillators play as the rest do
+  example: 'sparkle',
+  exampleNeeds: [`${type} sparkle`, ''],
+  description: `The named ${type} section this oscillator follows (${type} sparkle); off: it holds the chord whatever the rest do`,
+  ui: { control: 'select', options: type },
+  allowCustom: true,
+});
+
 /**
  * Define all component type schemas
  */
@@ -200,6 +212,8 @@ const COMPONENT_SCHEMAS = {
         ui: { control: 'select', options: 'plays' },
         allowCustom: true
       },
+      arp: followedPlay('arp'),
+      strum: followedPlay('strum'),
       octave: {
         hardMin: -6,
         hardMax: 6,
@@ -1295,6 +1309,20 @@ const FIRST_ATTRIBUTE = {
   ui: { control: 'select' },
 };
 
+// `arp sparkle`: a name an oscillator can follow. on, off and main already
+// mean something there (`arp off`)
+const playName = (name) => (['on', 'off', 'main'].includes(name) ? `a name other than "${name}"` : identifierRule(name));
+
+/** `arp` or `strum` on a held key, pad or button */
+const heldPlay = (what) => ({
+  type: AttributeType.ENUM,
+  values: ['on', 'off'],
+  default: undefined,
+  flag: true, // written on its own: `arp`
+  description: `Written on its own, ${what}; off: they sound all at once`,
+  ui: { control: 'select' },
+});
+
 // `from pads` (CL-79): a pad, MIDI key or cc section answers only the
 // device named by a `device pads = launchpad` line. Without it, any device.
 const FROM_ATTRIBUTE = {
@@ -1593,6 +1621,26 @@ const TRIGGER_SCHEMAS = {
     }
   },
 
+  // How a held chord is played, each by its own name (`play` with a `mode`
+  // until Dec 28; still read, see the end of this file)
+  arp: {
+    description: 'A held chord as an arpeggio: its notes one at a time, over and over',
+    validateName: playName,
+    canHaveAttributes: true,
+    canContainComponents: false,
+    canOverrideVariables: false,
+    attributes: {}, // filled in below, from play's
+  },
+
+  strum: {
+    description: 'A held chord strummed: its notes one after another, then held',
+    validateName: playName,
+    canHaveAttributes: true,
+    canContainComponents: false,
+    canOverrideVariables: false,
+    attributes: {}, // filled in below, from play's
+  },
+
   bass: {
     description: 'Automatic bass line that follows the chord root',
     allowsName: false,
@@ -1760,9 +1808,11 @@ const TRIGGER_SCHEMAS = {
         type: AttributeType.ENUM,
         values: ['chord', 'strum', 'arp'],
         default: undefined,
-        description: 'Play mode while this key is held (overrides the play section)',
+        description: 'Play mode while this key is held (now written arp or strum)',
         ui: { control: 'select' }
       },
+      arp: heldPlay('arp: while this is held, chords play as an arpeggio, set by the arp section'),
+      strum: heldPlay('strum: while this is held, chords are strummed, set by the strum section'),
       pitch: {
         type: AttributeType.INTEGER,
         min: -1200,
@@ -1953,7 +2003,7 @@ TRIGGER_SCHEMAS.pad.attributes.from = FROM_ATTRIBUTE;
 
 // A controller button that sends a CC (127 pressed, 0 let go) can be a
 // chord key too: `cc 20` with `chord minor`
-for (const name of ['chord', 'mode', 'cycles', 'sets', 'latch', 'scene', 'turns', 'starts', 'stops', 'goes',
+for (const name of ['chord', 'mode', 'arp', 'strum', 'cycles', 'sets', 'latch', 'scene', 'turns', 'starts', 'stops', 'goes',
   'octave', 'voicing', 'register', 'adds']) {
   TRIGGER_SCHEMAS.cc.attributes[name] = { ...TRIGGER_SCHEMAS.key.attributes[name] };
 }
@@ -2120,6 +2170,33 @@ TRIGGER_SCHEMAS.instrument.attributes.into = { ...INTO_ATTRIBUTE, description: '
 TRIGGER_SCHEMAS.instrument.attributes.send = { ...SEND_ATTRIBUTE, description: 'A share of the whole instrument, in percent, that also goes to an effect or a mix by name (send echo 30)' };
 TRIGGER_SCHEMAS.instrument.description = 'A sound of its own: played by a track, the keyboard (master instrument), a held key or pad, a note, a range of keys or a MIDI channel';
 
+// arp and strum each take the lines of play that they use. `off` keeps the
+// settings for a key or pad that turns it on while held.
+{
+  const { strum, direction, rate, octaves, gate, sync } = TRIGGER_SCHEMAS.play.attributes;
+  const off = (word) => ({
+    type: AttributeType.ENUM,
+    values: ['on', 'off'],
+    default: undefined,
+    flag: true, // written on its own: `off`
+    description: `Written on its own, off: these settings wait for a key or pad with "${word}" under it`,
+    ui: { control: 'select' },
+  });
+  Object.assign(TRIGGER_SCHEMAS.arp.attributes, {
+    rate: { ...rate },
+    direction: { ...direction, description: 'Order of the notes' },
+    octaves: { ...octaves },
+    gate: { ...gate },
+    sync: { ...sync },
+    off: off('arp'),
+  });
+  Object.assign(TRIGGER_SCHEMAS.strum.attributes, {
+    time: { ...strum, description: 'Time between one note and the next' },
+    direction: { ...direction, description: 'Order of the notes' },
+    off: off('strum'),
+  });
+}
+
 // Every section can set its colour (src/ui/section-colors.js): it marks the
 // section's heading, panel card and keys. Unset, one is picked for it.
 for (const schema of [...Object.values(COMPONENT_SCHEMAS), ...Object.values(TRIGGER_SCHEMAS)]) {
@@ -2262,6 +2339,20 @@ function textRange(attr) {
 }
 
 /**
+ * Words the language has replaced. Documents that use them still read and
+ * sound the same, but nothing offers them any more: made non-enumerable,
+ * they are found by name and left out of every list drawn from the schemas
+ * (the palette, the tray, the cheatsheet, the reference).
+ */
+const OLD_SECTIONS = ['play'];
+const retire = (object, name) => {
+  if (object && Object.hasOwn(object, name)) Object.defineProperty(object, name, { enumerable: false });
+};
+for (const type of OLD_SECTIONS) retire(TRIGGER_SCHEMAS, type);
+for (const type of ['oscillator', 'sample']) retire(COMPONENT_SCHEMAS[type].attributes, 'play');
+for (const type of ['key', 'pad', 'cc', 'knob', 'slider', 'wheel']) retire(TRIGGER_SCHEMAS[type].attributes, 'mode');
+
+/**
  * Helper functions for schema access
  */
 const SchemaUtils = {
@@ -2320,7 +2411,7 @@ const SchemaUtils = {
    * Get all trigger type names
    */
   getAllTriggerTypes() {
-    return Object.keys(TRIGGER_SCHEMAS);
+    return [...Object.keys(TRIGGER_SCHEMAS), ...OLD_SECTIONS];
   },
 
   /**

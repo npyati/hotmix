@@ -15,6 +15,9 @@
  *    while same-kind one-liners like `pad` or `cc` groups stay as written.
  *  - Comments keep their text and move with the section they sit above.
  */
+import { fullPatternLine, holdsLines, isPatternWord } from '../dsl/pattern-lines.js';
+import { isRepeat } from '../dsl/repeats.js';
+import { moduleKind, readModules } from '../dsl/modules.js';
 import { SchemaUtils } from '../dsl/schemas.js';
 import { changeBetween } from './doc-merge.js';
 
@@ -32,6 +35,7 @@ function rawIndent(line) {
 
 function tidyCode(content) {
   let out = content.replace(/\s+/g, ' ');
+  if (out.startsWith('list ')) out = out.replace(/\s*=\s*/, ' = ');
   if (out.startsWith('variable ')) {
     out = out
       .replace(/\s*=\s*/, ' = ')
@@ -71,7 +75,7 @@ export function formatDocument(text) {
   //    are: tracks and notes in a loop, sections in a song, settings one
   //    level in, a component's settings two.
   const headers = new Set([
-    'variable', 'loop', 'song', 'pattern', 'scene',
+    'variable', 'loop', 'song', 'pattern', 'scene', 'list',
     ...SchemaUtils.getAllComponentTypes(),
     ...SchemaUtils.getAllTriggerTypes(),
   ]);
@@ -111,7 +115,10 @@ export function formatDocument(text) {
   let inner = null;     // a filter or effect written under that component: { type, raw, line }
   let eventLevel = 0;   // inside a loop: where event rows sit
   let stack = [];       // open lines: { raw, level }
+  let holds = false;    // inside a pattern: is this row under a `play` or `every`?
   let prevCode = null;
+  let patternModule = false; // inside a module of pattern lines?
+  const { modules } = readModules(text);
   let base = 0;         // level of the margin line that opened this block
 
   for (const e of entries) {
@@ -120,6 +127,16 @@ export function formatDocument(text) {
     if (e.raw === 0) stack = [];
     while (stack.length && stack.at(-1).raw >= e.raw) stack.pop();
     // (an indented line with nothing above it to belong to stays indented)
+    // (a word by itself is a module, and the lines under it its settings)
+    // (a repeating line's own are where it is)
+    const repeats = stack.some(l => isRepeat(l.content));
+    const over = stack.slice(1).findLast(l => !isRepeat(l.content))?.content ?? null;
+    const inHolder = over && holdsLines(kindOf(over));
+    holds = section?.kind === 'pattern' && !!over && (inHolder || (/^[A-Za-z_][\w-]*$/.test(over) && !isPatternWord(over)));
+    if (e.raw === 0) {
+      const mod = kind === 'module' && modules.get(e.content.split(' ')[1]);
+      patternModule = !!mod && moduleKind(mod, modules) === 'pattern';
+    } else if ((section?.kind === 'pattern' || patternModule) && (!over || inHolder)) e.content = fullPatternLine(e.content);
     let level = stack.length ? stack.at(-1).level + 1 : Math.min(e.raw, 1);
     e.role = 'attribute';
 
@@ -145,7 +162,9 @@ export function formatDocument(text) {
     } else {
       // Where the row goes by what it is (applied in a ragged block only)
       let guess = null;
-      if (section?.kind === 'song' && /^\d+$/.test(kind)) {
+      if (holds) {
+        guess = level;
+      } else if (section?.kind === 'song' && /^\d+$/.test(kind)) {
         guess = 1;
       } else if (eventLevel) {
         guess = loopLevel(kind);
@@ -190,6 +209,7 @@ export function formatDocument(text) {
           guess = 1;
         }
       }
+      if (repeats) guess = null;
       if (!e.ragged) level = base + e.rank;
       else if (guess != null) level = guess;
       if (component && e.role !== 'header' && level <= 1) component = null;
@@ -200,7 +220,7 @@ export function formatDocument(text) {
     if (e.raw === 0) base = level;
     // (a tucked margin line opens for every indented line below it, as
     // the next run will read them once it is indented)
-    stack.push({ raw: e.raw === 0 && level > 0 ? -1 : e.raw, level });
+    stack.push({ raw: e.raw === 0 && level > 0 ? -1 : e.raw, level, content: e.content });
     prevCode = e;
 
     // Where a margin line goes, or null to leave it at the margin

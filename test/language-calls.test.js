@@ -251,7 +251,7 @@ describe('CL-67: the text may go past the slider', () => {
       'lfo fm', '  rate 440', '  depth -50', 'noise n', '  depth -5',
       'envelope kick', '  depth -2400', 'delay d', '  time 6000', 'reverb r', '  decay 15000',
       'master', '  effect d r', '  tempo 30',
-      'play', '  octaves 5', 'bass', '  octave -5',
+      'arp', '  octaves 5', 'bass', '  octave -5',
     );
     expect(result.errors).toEqual([]);
     expect(result.warnings.filter(w => !/already set/.test(w.message))).toEqual([]);

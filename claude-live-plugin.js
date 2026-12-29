@@ -124,6 +124,51 @@ Your working directory holds exactly two files:
 The user may attach screenshots as "[Attached image: <path>]" — Read that path to see it.
 Ground rules: keep the document parseable at every step (2-space indent for attributes, 4-space for modulation lines); component names must be unique; be conservative with volumes (keep master volume <= 80). After editing, confirm what changed in one short sentence — long answers do not fit the panel.`;
 
+// Chats begun before the document file was renamed (instrument.clarity ->
+// instrument.mix) resume sessions that remember the old name. Every turn
+// moves a leftover old file aside (never deleted: it may hold the only copy
+// of edits that didn't reach the editor), and a resumed turn opens with
+// this note, so Claude edits the file the page watches
+export const LEGACY_DOC = 'instrument.clarity';
+export const RESUME_NOTE = `[From HOT MIX, not the user: the live document is instrument.mix in your working directory, rewritten with the user's current text just before this message. Read it before editing, and edit only that file. Any instrument.clarity or instrument.clarity.old file is a leftover from before a rename; never edit it.]`;
+
+/** Write this turn's files into the chat's folder; returns the document's path. Pure but for the disk, for tests. */
+export function prepareWorkspace(workspace, doc, syntax) {
+  fs.mkdirSync(workspace, { recursive: true });
+  const legacy = path.join(workspace, LEGACY_DOC);
+  const aside = `${legacy}.old`;
+  if (fs.existsSync(legacy) && !fs.existsSync(aside)) fs.renameSync(legacy, aside);
+  const docFile = path.join(workspace, 'instrument.mix');
+  fs.writeFileSync(docFile, typeof doc === 'string' ? doc : '');
+  if (typeof syntax === 'string' && syntax) fs.writeFileSync(path.join(workspace, 'SYNTAX.md'), syntax);
+  return docFile;
+}
+
+/** The message as the CLI gets it: a resumed turn opens with the note */
+export function turnMessage(message, resumed) {
+  return resumed ? `${RESUME_NOTE}\n\n${message}` : message;
+}
+
+/** The CLI's arguments for one turn */
+export function chatArgs({ model, workspace, uploads, sessionId }) {
+  const args = [
+    '-p',
+    '--output-format', 'stream-json', '--verbose',
+    '--include-partial-messages',
+    '--model', model,
+    '--tools', TOOLS,
+    // Only HOT MIX's three file tools: none of the person's own connectors
+    // load (a new chat went from about 300 tools and 272k tokens to 3 and 7k)
+    '--strict-mcp-config',
+    '--permission-mode', 'dontAsk',
+    '--allowedTools', toolRules(workspace, uploads),
+    '--append-system-prompt', SYSTEM_NOTE,
+    '--add-dir', uploads, // pasted screenshots are readable, nothing else
+  ];
+  if (sessionId) args.push('--resume', sessionId);
+  return args;
+}
+
 function findClaudeBin() {
   const candidates = [
     ...(process.env.PATH || '').split(path.delimiter).map(d => path.join(d, 'claude')),
@@ -263,27 +308,9 @@ export function claudeLivePlugin() {
         // One folder per chat tab; fresh document state for this turn
         const chatId = String(payload.chat_id || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'default';
         const WORKSPACE = path.join(WORKSPACE_ROOT, chatId);
-        const DOC_FILE = path.join(WORKSPACE, 'instrument.mix');
-        const SYNTAX_FILE = path.join(WORKSPACE, 'SYNTAX.md');
-        fs.mkdirSync(WORKSPACE, { recursive: true });
         fs.mkdirSync(UPLOADS, { recursive: true });
-        fs.writeFileSync(DOC_FILE, typeof payload.doc === 'string' ? payload.doc : '');
-        if (typeof payload.syntax === 'string' && payload.syntax) {
-          fs.writeFileSync(SYNTAX_FILE, payload.syntax);
-        }
-
-        const args = [
-          '-p',
-          '--output-format', 'stream-json', '--verbose',
-          '--include-partial-messages',
-          '--model', model,
-          '--tools', TOOLS,
-          '--permission-mode', 'dontAsk',
-          '--allowedTools', toolRules(WORKSPACE, UPLOADS),
-          '--append-system-prompt', SYSTEM_NOTE,
-          '--add-dir', UPLOADS, // pasted screenshots are readable, nothing else
-        ];
-        if (payload.session_id) args.push('--resume', payload.session_id);
+        const DOC_FILE = prepareWorkspace(WORKSPACE, payload.doc, payload.syntax);
+        const args = chatArgs({ model, workspace: WORKSPACE, uploads: UPLOADS, sessionId: payload.session_id });
 
         let proc;
         try {
@@ -352,7 +379,7 @@ export function claudeLivePlugin() {
           res.end();
         });
 
-        proc.stdin.end(message);
+        proc.stdin.end(turnMessage(message, !!payload.session_id));
       });
     },
   };

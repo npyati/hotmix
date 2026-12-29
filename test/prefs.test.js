@@ -52,7 +52,7 @@ describe('preferences', () => {
     });
     const prefs = allPrefs(storage);
     expect(prefs).toMatchObject({
-      night: 'off', engine: 'classic', phoneMode: 'shape', visualizer: 'trace',
+      night: 'off', phoneMode: 'shape', visualizer: 'trace',
       editor: { fontSize: 16, lineHeight: 1.8 }, layout: { topbar: false, sheet: 'ruled' },
       midiOff: ['EP-133'], midiPads: { 'Pads 8': [{ channel: 1, note: 40 }] },
       controllerLearned: { minilab: { k1: 74 } },
@@ -66,7 +66,7 @@ describe('preferences', () => {
 
   it("drop old values that don't mean anything now", () => {
     const storage = memory({ 'hotmix.engine': 'new', 'hotmix.night': 'maybe', 'hotmix.layout': '{broken' });
-    expect(getPref('engine', storage)).toBe(null);
+    expect(allPrefs(storage)).not.toHaveProperty('engine');
     expect(getPref('night', storage)).toBe(null);
     expect(getPref('layout', storage)).toEqual(PREF_DEFAULTS.layout);
   });
@@ -103,7 +103,8 @@ describe('the Preferences dialog', () => {
 
   it('shows every setting', () => {
     const sections = preferenceSections(PREF_DEFAULTS);
-    expect(ids(sections)).toEqual(expect.arrayContaining(['night', 'engine', 'octave', 'autosave', 'fontSize', 'lineHeight', 'topbar']));
+    expect(ids(sections)).toEqual(expect.arrayContaining(['night', 'octave', 'autosave', 'fontSize', 'lineHeight', 'topbar']));
+    expect(ids(sections)).not.toContain('engine'); // not a preference (Dec 24)
     const night = sections[0].rows.find(r => r.id === 'night');
     expect(night.options.find(o => o.value === night.value).label).toBe('system');
   });

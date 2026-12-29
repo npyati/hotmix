@@ -16,6 +16,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="HOT MIX: the instrument's text on the left, its controls in the middle, a C major chord playing on the right.">
   <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <!-- Installable to the dock or home screen; opens offline (src/pwa.js) -->
@@ -56,7 +57,7 @@
       <button data-action="starters" title="Open a starter instrument">starters</button>
       <button data-action="commands" title="Everything HOT MIX can do (Cmd/Ctrl-P, or / on an empty line)">commands</button>
       <a href="./docs/" target="_blank" rel="noopener" title="Guide and reference, in a new tab">docs</a>
-      <button data-action="prefs" title="Your own settings: look (day, night or system), engine, MIDI inputs, keyboard octave, autosave">prefs</button>
+      <button data-action="prefs" title="Your own settings: look (day, night or system), MIDI inputs, keyboard octave, autosave">prefs</button>
       <button data-action="night" class="night-toggle" title="Switch between day and night">night</button>
       <button data-action="help" title="About HOT MIX, help and shortcuts">help</button>
       <button data-action="claude" title="Chat with Claude about this instrument">claude</button>
@@ -121,8 +122,6 @@
         <!-- MIDI device and last control: outside the live region, it changes with every knob turn -->
         <span id="midi-status" class="midi-status" hidden></span>
         <button type="button" id="controller-open" class="controller-open" hidden title="Draw the controller and map its knobs, pads and keys">controller</button>
-        <button type="button" id="engine-switch" class="engine-switch" aria-pressed="true"
-          title="Switch between the new sound engine and the classic one">synth engine</button>
       </div>
 
       <!-- All UI sections are generated dynamically from the document -->
@@ -143,9 +142,10 @@
         <label><input type="number" inputmode="numeric" min="40" max="240" id="loop-bpm" aria-label="Tempo in beats per minute"> bpm</label>
         <select id="loop-phrase" hidden aria-label="Track phrase" title="Choose a phrase or add one"></select>
         <span id="loop-count"></span>
-        <label title="How long the next note you write lasts. Finer than the step makes the grid finer."><select id="loop-unit" aria-label="Length of the next note">
+        <label title="How long the next note you write lasts. One that doesn't fit the steps, finer or a triplet, makes the grid finer."><select id="loop-unit" aria-label="Length of the next note">
           <option>1/1</option><option>1/2</option><option>1/4</option>
           <option>1/8</option><option>1/16</option><option>1/32</option>
+          <option>1/4 triplet</option><option>1/8 triplet</option><option>1/16 triplet</option>
         </select> note</label>
         <label id="loop-level" hidden><input type="number" inputmode="numeric" min="0" max="100" id="loop-volume" aria-label="Track volume in percent"> % vol</label>
         <label title="How much of the played timing is pulled onto the grid: 0 as played, 100 on the grid"><input type="number" inputmode="numeric" min="0" max="100" id="loop-quantize" aria-label="Quantize in percent"> % quantize</label>

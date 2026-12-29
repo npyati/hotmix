@@ -32,7 +32,7 @@ document text ---> parser ---> instance store ---> engine  (sound)
 2. **Parse.** `parser.parse(text)` (`src/dsl/parser.js`) empties the store
    and rebuilds it. Pass 1 reads every line; pass 2 resolves names, since a
    name may be used above the line that declares it, then checks
-   modulations, `play` references and unused components. It returns
+   modulations, `arp` and `strum` references and unused components. It returns
    `{ success, errors, warnings, sourceMap }`.
 3. **Apply.** `engine.applySnapshot()` (`src/engine/engine.js`) brings the
    running audio graph up to date: values change in place, and if the
@@ -55,7 +55,7 @@ document text ---> parser ---> instance store ---> engine  (sound)
 ## Schemas: the single source
 
 `src/dsl/schemas.js` declares every component (`oscillator`, `lfo`,
-`lowpass`, `delay`...) and section (`master`, `play`, `bass`, `note`,
+`lowpass`, `delay`...) and section (`master`, `arp`, `strum`, `bass`, `note`,
 `key`, `pad`, `cc`) with its attributes: type, range, step, default, unit,
 description, and how it takes modulation (`modulationUnit`,
 `modulationTiming`, or `noModulation` with a reason). A loop at the bottom
@@ -97,6 +97,11 @@ Elements inherit unless set expressly.
 | `tempo-sync.js` | Delay times and lfo rates written in bars or beats (`1/8 bar`), which follow master tempo. |
 | `name-pool.js` | Words for naming what the palette inserts. |
 | `loop.js`, `song.js` | The `loop` block (tracks, phrases, steps) and the `song` block that arranges it, parsed apart from the store. |
+| `pattern-lines.js` | The lines that make a pattern from others (`play`, `then`, `speed 2x`, `every 4th time`), read and written out in full. |
+| `pattern-turns.js` | What a pattern plays each time round: every line wraps the turn above it. A part whose patterns vary asks for each repeat's notes as it plays (`eventsAt`). |
+| `modules.js` | Modules and `use` lines, written out as text before anything is read. In a pattern, a module's settings go into its lines as they stand; elsewhere each becomes a variable. |
+| `repeats.js` | `list`, `for each` and `repeat`: what each time round stands for. `modules.js` writes the lines out. What either writes is marked `made`, or listed in the store's `generated`, as it has no line of its own to edit. |
+| `timing.js` | What a step can be (plain or triplet) and how it is written; where a swung step falls, and back. Scores hold plain-grid positions only: swing is applied as notes are booked. |
 | `output.js` | `output midi fm channel 2` on a track or instrument: where its notes go (the synth, MIDI or both). |
 
 A `device pads = launchpad` line names a MIDI device by a piece of its
@@ -116,6 +121,7 @@ find the line a control writes to, and to place diagnostics.
 | --- | --- |
 | `engine.js` | `AudioEngine`: the master chain, notes and voices. `noteOn` works out the chord (held key or pad, then `note c4`, then `note c`, then master), voices it, and returns a handle holding every voice it started, so `noteOff` never recomputes anything. Arpeggios, strums and the bass line are scheduled here. Voice stealing past 64 voices. Glide and one note at a time (`voices mono`, legato moves the sounding voices), the velocity curve, aftertouch, and master's envelopes, which start again with a note after silence. |
 | `voice.js` | One sounding tone: oscillator, its own filter (one per note), envelope, volume, velocity and chord balance, section effects. Re-reads the store on `refresh()`, so a held note follows edits. |
+| `packs.js`, `zip.js` | Sample packs: a zip (read by our own small reader) or folder of sounds, kept in a database of its own, `hotmix-packs`. Pack sounds are decoded only when heard or added; one a document uses is copied into the samples (`samples.js`). `src/kit.js` writes several as a kit and `src/ui/samples-dialog.js` lists them. |
 | `component-factory.js` | Builds Web Audio nodes for components by role: processors (filters, effects, compressor) and modulators (lfo, noise, envelope, random, steps, and the built-in velocity, key, bend, pressure and a controller's `cc74` or `pad3`), each through a lowpass when it has a `slew`. Chorus, flanger, phaser, eq and tape are the browser's own nodes; crush and shift are HOT MIX's processors whichever engine is chosen. The master limiter. |
 | `lfo-wave.js` | An lfo started at a phase, falling (`wave down`) or free-running (`retrigger off`), drawn as a PeriodicWave from its harmonics. |
 | `modulation.js` | One reading of modulation for every attribute: its own line plus any on the variables it uses. `live` modulations connect a node to an AudioParam; `note` ones (envelope times, octave, arpeggio rate) are computed as each note or step starts. |

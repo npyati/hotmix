@@ -22,6 +22,7 @@ export const head = (title, description, url) => `<!doctype html>
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:image" content="https://play.hotmix.studio/og.png">
   <meta property="og:url" content="${escapeHtml(url)}">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/inter-latin-400-normal.woff2">

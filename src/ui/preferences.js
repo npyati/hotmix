@@ -6,7 +6,7 @@
  * preferenceSections() describes what the dialog shows as plain data (and
  * is what the tests read); the dialog draws it and hands each choice to
  * the app's `choose(id, value)`, which applies it where it lives (night to
- * the look, the engine to the sound, a MIDI input to its binding...).
+ * the look, a MIDI input to its binding...).
  */
 import { holdFocus } from './dialog.js';
 import { closeHelp } from './help.js';
@@ -45,12 +45,9 @@ export function preferenceSections(prefs, { devices = [] } = {}) {
     ],
   });
 
-  const engines = [{ value: 'synth', label: 'synth' }, { value: 'classic', label: 'classic' }];
-  if (prefs.engine === 'new') engines.splice(1, 0, { value: 'new', label: 'new' });
   sections.push({
     title: 'playing',
     rows: [
-      { id: 'engine', label: 'engine', kind: 'choice', value: prefs.engine || 'synth', options: engines },
       {
         id: 'octave', label: 'keyboard octave', kind: 'step', value: prefs.octave,
         text: signed(prefs.octave), min: OCTAVE_RANGE.min, max: OCTAVE_RANGE.max,

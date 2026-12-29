@@ -12,7 +12,7 @@ import { SchemaUtils } from '../dsl/schemas.js';
 
 const ENUM_VALUES = new Set(['sine', 'square', 'sawtooth', 'triangle', 'pulse', 'harmonics', 'shape']);
 const components = SchemaUtils.getAllComponentTypes();
-const sections = ['name', 'loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
+const sections = ['name', 'list', 'loop', 'pattern', 'scene', 'variable', 'device', ...SchemaUtils.getAllTriggerTypes(), ...components];
 const indentWords = ['track', 'phrase', 'step', 'volume', 'chord', ...sections];
 
 function matchWord(stream, word) {
@@ -28,7 +28,7 @@ export const hotmixLanguage = StreamLanguage.define({
   // `#` comments: lets Mod-/ (toggleComment) comment a line in and out
   languageData: {
     commentTokens: { line: '#' },
-    indentOnInput: new RegExp('^ +(?:(?:' + indentWords.join('|') + ') |rest|song|master|play|bass)$'),
+    indentOnInput: new RegExp('^ +(?:(?:' + indentWords.join('|') + ') |rest|song|master|arp|strum|play|bass)$'),
   },
   indent(state, text, context) {
     if (/^(loop|song)(?:\s|$)/.test(text)) return 0;
@@ -78,6 +78,24 @@ export const hotmixLanguage = StreamLanguage.define({
       return 'keyword';
     }
 
+    // Lists and repeating lines (src/dsl/repeats.js), anywhere in the text
+    if (state.role === null && ((stream.indentation() === 0 && matchWord(stream, 'list')) || matchWord(stream, 'for')
+        || stream.match(/^repeat(?=\s+(?!(?:on|off)\s*$)\S)/))) {
+      if (stream.indentation() === 0) {
+        state.inInstrument = state.inLoop = state.inSong = state.inTrack = state.inPhrase = false;
+        state.header = stream.current() !== 'list';
+      }
+      state.role = 'repeat';
+      return 'keyword';
+    }
+    if (state.role === 'repeat') {
+      if (stream.match(/^(?:each|in|numbered|as|from|by|times?)(?=\s|$)/)) return 'propertyName';
+      if (stream.match(/^-?\d+\.?\d*(?=\s|$)/)) return 'number';
+      if (stream.match(/^[=,]/)) return 'operator';
+      stream.match(/^[^\s=,]+/) || stream.next();
+      return 'variableName';
+    }
+
     if (state.role === null) {
       if (stream.indentation() === 0) {
         state.inInstrument = false;
@@ -115,7 +133,7 @@ export const hotmixLanguage = StreamLanguage.define({
           return 'propertyName';
         }
         state.role = 'event';
-        if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
+        if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) return 'propertyName';
       }
       // A pattern or a scene opens at the margin; a pattern's steps start
       // with their number
@@ -124,9 +142,29 @@ export const hotmixLanguage = StreamLanguage.define({
         state.role = 'decl';
         return 'keyword';
       }
+      // Modules (src/dsl/modules.js): `module tape-echo` and `use ...` at
+      // the margin; `setting`, `input` and `locked` inside a section
+      if (stream.indentation() === 0 && matchWord(stream, 'module')) {
+        state.header = true;
+        state.role = 'decl';
+        return 'keyword';
+      }
+      if (stream.indentation() === 0 && matchWord(stream, 'use')) {
+        state.role = 'name';
+        return 'keyword';
+      }
+      if (stream.indentation() > 0 && (matchWord(stream, 'setting') || matchWord(stream, 'locked') || matchWord(stream, 'input'))) {
+        state.role = 'decl';
+        return 'keyword';
+      }
       if (stream.indentation() > 0 && stream.match(/^\d+(?=\s)/)) {
         state.role = 'event';
         return 'number';
+      }
+      // `spread c2 3 times over 8 steps` in a pattern: a note, as in a step
+      if (stream.indentation() > 0 && matchWord(stream, 'spread')) {
+        state.role = 'event';
+        return 'propertyName';
       }
       // First word on the line decides its role
       // A device line names a MIDI device (device pads = launchpad)
@@ -166,7 +204,7 @@ export const hotmixLanguage = StreamLanguage.define({
         return 'propertyName';
       }
       state.role = 'value';
-      if (stream.match(/^[a-zA-Z_][\w]*/)) return 'propertyName';
+      if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) return 'propertyName';
     }
 
     if (state.role === 'duration' && stream.match(/^(?:bars?|beats?)(?=\s|$)/)) {
@@ -183,9 +221,11 @@ export const hotmixLanguage = StreamLanguage.define({
     if ((state.role === 'event' || state.role === 'decl') &&
         stream.match(/^[a-g][#b]?-?\d(?=\s|$)/i)) return 'variableName';
     if (state.role === 'event' && stream.match(/^(?:chord|for)(?=\s|$)/)) return 'propertyName';
+    // (2x and 4th are one word each)
+    if (stream.match(/^\d+\.?\d*(?:x|st|nd|rd|th)(?=\s|$)/)) return 'number';
     if (stream.match(/^-?\d+\.?\d*/)) return 'number';
     if (stream.match(/^[+\-*/()=\[\],]/)) return 'operator';
-    if (stream.match(/^[a-zA-Z_][\w]*/)) {
+    if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) {
       if (state.role === 'modref') return 'link';
       if (state.role === 'decl') return 'variableName';
       if (state.role === 'event') return 'string';

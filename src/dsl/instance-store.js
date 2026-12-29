@@ -611,6 +611,23 @@ class InstanceStore {
   }
 
   /**
+   * How a held key, pad or button says chords are played: 'arp', 'strum',
+   * 'chord' (all at once) or null when it doesn't say. `mode arp` is the
+   * older way to write it.
+   */
+  playModeOf(scopeKey) {
+    const plain = (attr) => {
+      const v = this.getTriggerAttribute(scopeKey, attr);
+      return v && typeof v === 'object' ? v.value : v;
+    };
+    const said = ['arp', 'strum'].map(type => [type, plain(type)]);
+    const on = said.find(([, v]) => v === 'on');
+    if (on) return on[0];
+    if (said.some(([, v]) => v === 'off')) return 'chord';
+    return plain('mode') || null;
+  }
+
+  /**
    * A setting a held pad or key gives the notes played (octave, voicing,
    * register): the last pressed of \`scopes\` that sets it, else undefined
    */

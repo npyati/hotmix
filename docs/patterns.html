@@ -52,15 +52,187 @@ loop groove
 </pre>
 
   <ul>
-    <li><code>steps 8</code> sets how many steps the pattern has, up to 64. <code>step 1/16</code> sets how long each step is, from <code>1/1</code> to <code>1/32</code>; 1/16 is the default.</li>
+    <li><code>steps 8</code> sets how many steps the pattern has, up to 64. <code>step 1/16</code> sets how long each step is, from <code>1/1</code> to <code>1/32</code>; 1/16 is the default. <code>step 1/8 triplet</code> fits three in the time of two.</li>
+    <li><code>swing 60</code> delays every second step; <code>50</code> is straight. See <a href="./loops.html#swing">swing</a>.</li>
     <li><code>gate 80</code> is how much of its step a note lasts, from 1 to 100. <code>length 2</code> on a step makes that note last two whole steps, or <code>length 0.5</code> half of one.</li>
     <li><code>accent</code> plays the step at full velocity. The other steps play a little softer.</li>
-    <li><code>slide</code> holds the note into the next step and glides to its pitch, without starting it again. <code>glide 60</code> on the pattern sets how long the glide takes, in milliseconds.</li>
-    <li><code>chance 50</code> plays the step on about half of the repeats.</li>
+    <li><code>slide</code> holds the note into the next step and glides to its pitch, without starting it again. Several in a row carry one note through all of them. <code>glide 60</code> on the pattern sets how long the glide takes, in milliseconds.</li>
+    <li><code>chance 50</code> plays the step on about half of the repeats. It falls differently each time you press play, unless the loop or track has a <code>seed 7</code>: then the same steps play every time, and another number is another roll.</li>
     <li>Any variable or setting can follow, with a value: <code>cutoff 4000</code> or <code>tone.resonance 14</code>. That step's note uses the value; every other note uses the document's. A step slid into keeps the values of the step that slid.</li>
     <li><code>5 rest</code> is a rest written out. <code>chord minor</code> on a step plays a chord.</li>
   </ul>
   <p>When the cursor is in a pattern, the panel shows its steps in a row. A step lights as it plays. Click a step to find its line, or an empty step to write a note there.</p>
+
+  <h2 id="made">Patterns made from patterns</h2>
+  <p><code>play</code> puts another pattern in this one. Lines indented under it change that pattern only. Lines at the pattern's own level change everything above them.</p>
+
+  <pre class="hotmix">
+oscillator pluck
+  wave triangle
+  volume 35
+
+pattern low
+  steps 8
+  1 c2
+  4 c2
+  7 g2
+
+pattern high
+  steps 8
+  1 c4
+  3 d#4
+  6 g4
+
+pattern groove
+  play low
+  play high
+    speed 2x
+    chance 80
+    up 1 octave
+  every 4th time
+    reverse
+
+loop tune
+  track pluck
+    pattern groove
+</pre>
+
+  <p>Play the low part; play the high part at twice the speed, dropping some notes, an octave up; every fourth time, play it all backwards.</p>
+  <ul>
+    <li><code>play low</code> adds a pattern, at the same time as the others. A shorter one repeats at its own length.</li>
+    <li><code>then fill</code> adds one after everything above it.</li>
+    <li><code>spread c2 3 times over 8 steps</code> adds a note, spread as evenly as the steps allow. Anything a step can take can follow: <code>accent</code>, <code>chance 50</code>, a setting and its value. <code>start from step 3</code> under it turns it round.</li>
+    <li><code>speed 2x</code> is twice as fast, <code>speed 0.5x</code> half.</li>
+    <li><code>reverse</code> plays it backwards.</li>
+    <li><code>up 7 semitones</code> or <code>down 1 octave</code> moves the pitch.</li>
+    <li><code>late by half a step</code> or <code>early by 0.25 steps</code> moves it in time.</li>
+    <li><code>start from step 4</code> starts there and wraps round to the beginning.</li>
+    <li><code>chance 80</code> plays each note about 80% of the time.</li>
+    <li><code>swing 60</code> under a <code>play</code> swings that pattern.</li>
+    <li><code>every 4th time</code> applies the lines under it every fourth time round. <code>sometimes 30%</code> applies them about 30% of the times. A <code>play</code> under either adds a pattern on those times only.</li>
+  </ul>
+  <p>The pattern lasts as long as the longest one it plays, whatever speed that plays at. <code>steps 32</code> sets the length instead. It can have steps of its own too, above these lines. The panel shows what it all comes to: click a note to go to the line that made it. A <code>sometimes</code> isn't shown there, as it is decided when it plays.</p>
+
+  <h2 id="moves">Patterns that move settings</h2>
+  <p>A step can name a setting and a value, with no note. The value holds until the next step that sets the same thing, then round again. A pattern of these can have a length of its own, so it falls differently against the notes each time.</p>
+
+  <pre class="hotmix">
+variable cutoff = 1200 [200, 8000]
+
+oscillator bass
+  wave sawtooth
+  volume 35
+  filter tone
+
+lowpass tone
+  frequency cutoff
+  resonance 6
+
+pattern line
+  steps 8
+  spread c2 5 times over 8 steps
+
+pattern opening
+  steps 6
+  1 cutoff 400
+  3 cutoff 1500
+  5 cutoff 4000
+
+pattern groove
+  play line
+  play opening
+
+loop tune
+  track bass
+    pattern groove
+</pre>
+
+  <ul>
+    <li>Each note takes the values held as it starts, and keeps them. A note already sounding doesn't change.</li>
+    <li>They apply to every note of the pattern that plays them, and go no further. A step's own values, and a played pattern's own, come first.</li>
+    <li>They can also sit among a pattern's notes: <code>3 cutoff 800</code> beside <code>3 c2</code>.</li>
+    <li><code>speed</code>, <code>reverse</code>, <code>late</code> and the others change these patterns too.</li>
+  </ul>
+
+  <h2 id="modules">Your own changes, as modules</h2>
+  <p>A <code>module</code> can hold a pattern's lines. Use its name in a pattern as you would <code>reverse</code>: under a <code>play</code> it changes that pattern, and at the pattern's own level it changes everything above it.</p>
+
+  <pre class="hotmix">
+module stutter
+  input
+  setting amount = 4 [2, 8]
+  every 4th time
+    speed amount
+
+module four-floor
+  setting note = c2
+  spread note 4 times over 16 steps accent
+
+oscillator pluck
+  wave triangle
+  volume 35
+
+pattern high
+  steps 8
+  1 c4
+  3 d#4
+  6 g4
+
+pattern groove
+  four-floor
+  play high
+    stutter
+      amount 8
+
+loop tune
+  track pluck
+    pattern groove
+</pre>
+
+  <ul>
+    <li><code>setting amount = 4 [2, 8]</code> is a number to set where the module is used, from 2 to 8, and 4 if it isn't set. A setting can also be a note, or the name of a pattern for the module to <code>play</code>.</li>
+    <li>Don't name a setting after a word these lines use, such as <code>step</code>, <code>time</code> or <code>chance</code>.</li>
+    <li>A module that plays notes of its own, as <code>four-floor</code> does, goes at the pattern's own level.</li>
+    <li>A module can use another.</li>
+    <li>Publish a text with a module in it and anyone can use it, with one line at the top: <code>use nick/stutter</code>. The <em>Modules</em> command finds them, and those in the instruments you've saved.</li>
+  </ul>
+
+  <h2 id="repeats">Lists and repeating lines</h2>
+  <p><code>repeat 4 as n</code> writes the lines under it four times, with <code>n</code> as 1, 2, 3 and 4. <code>for each</code> does it once for each word of a <code>list</code>. Both work anywhere in the text, not only in a pattern.</p>
+
+  <pre class="hotmix">
+list kit = low mid high
+
+for each drum in kit numbered spot from c2
+  note spot
+    oscillator drum
+      wave sine
+      volume 50
+      decay 200
+      sustain 0
+
+pattern beat
+  repeat 4 as n from 1 by 4
+    n c2 accent
+  repeat 2 as n from 3 by 8
+    n d2
+
+loop tune
+  track drums
+    pattern beat
+</pre>
+
+  <p>That puts a sound on each of <code>c2</code>, <code>c#2</code> and <code>d2</code>, and plays <code>c2</code> on steps 1, 5, 9 and 13.</p>
+  <ul>
+    <li><code>from 1 by 4</code> says where to start counting and by how much. <code>from c2</code> counts up in notes. Without them it counts 1, 2, 3.</li>
+    <li><code>numbered n</code> after a list counts along with it.</li>
+    <li>The word stands for itself, or for a part of a name joined with <code>-</code>, <code>_</code> or <code>.</code>: <code>drum-beat</code>, <code>drum_tone</code>, <code>drum.wav</code>.</li>
+    <li>It can't be a word that already means something, such as <code>note</code> or <code>step</code>.</li>
+    <li>In a sound's settings the number can be part of a sum: <code>time n * 100</code>.</li>
+    <li>A short list can go in the line itself: <code>for each drum in kick snare</code>.</li>
+    <li>One can go inside another, or in a module. A line can be written up to 128 times.</li>
+  </ul>
+  <p>The panel leaves out sounds written this way, and the loop strip shows such tracks and notes without editing them: a line in the text belongs to every copy. Change it there and they all change.</p>
 
   <h2 id="chains">Patterns in a row</h2>
   <p>A track plays several patterns, one after the other, on one line: <code>pattern line line fill</code>. A track that sets no step of its own takes the step of its first pattern. With a step of its own, the pattern's steps are laid on it: 1/16 steps on a 1/8 track take half a step each. A <a href="./songs.html">phrase</a> can be a pattern too, so a song can move between them.</p>

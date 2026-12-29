@@ -362,8 +362,7 @@
 :root[data-theme="ruled"] .note-played { color: var(--ink); font-weight: 500; }
 :root[data-theme="ruled"] .note-sep,
 :root[data-theme="ruled"] .note-synthetic { color: var(--text-muted); }
-/* the engine switch, MIDI and the controller, in the cell's top right */
-:root[data-theme="ruled"] .engine-switch,
+/* MIDI and the controller, in the cell's top right */
 :root[data-theme="ruled"] .midi-status,
 :root[data-theme="ruled"] .controller-open {
   position: static;
@@ -379,8 +378,6 @@
 /* one column each, so they sit side by side; a long device name is cut short */
 :root[data-theme="ruled"] .midi-status { grid-column: 2; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="ruled"] .controller-open { grid-column: 3; }
-:root[data-theme="ruled"] .engine-switch { grid-column: 4; }
-:root[data-theme="ruled"] .engine-switch:hover { color: var(--ink); }
 
 /* --------------------------------------------------------------------------
    The instrument: each section a heading row, then its settings as ruled
@@ -1029,7 +1026,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 :root[data-theme="ruled"][data-layout="player"] .note-display .note-label,
-:root[data-theme="ruled"][data-layout="player"] .note-display .engine-switch,
 :root[data-theme="ruled"][data-layout="player"] .note-display .perf-line { display: none; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .midi-status { grid-column: 1; grid-row: 1; }
 :root[data-theme="ruled"][data-layout="player"] .note-display .controller-open { grid-column: 2; grid-row: 1; }
@@ -1178,6 +1174,53 @@
 /* Preferences (src/ui/preferences.js): a label, then its choices as words,
    the chosen one underlined in ink */
 #preferences { width: min(560px, calc(100vw - 40px)); }
+/* Modules (src/ui/modules-dialog.js): the same rows, with a search line */
+.samples-load.prefs-controls { margin: 10px 16px 0; justify-content: flex-start; font-size: 13px; }
+.samples-open {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.samples-open::before { content: '+'; display: inline-block; width: 1.2em; color: var(--text-off); }
+.samples-open[aria-expanded="true"]::before { content: '−'; }
+.samples-open:hover { color: var(--ink); }
+.samples-pack .samples-open { font-weight: 600; }
+.samples-pack .samples-open .modules-note { font-weight: 400; }
+.samples-folder { padding-left: 1.2em; }
+.samples-row { padding-left: 2.4em; }
+.samples-sound { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.samples-sound input { margin: 0; accent-color: var(--ink); }
+.samples-name { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; padding: 0 0 2px; }
+.samples-foot {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+.samples-foot .prefs-controls { flex: none; }
+.modules-search {
+  margin: 12px 16px 0;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+}
+.modules-search:focus { border-bottom-color: var(--ink); }
+.modules-note { color: var(--text-off); }
+.modules-empty { color: var(--text-off); font-size: 13px; margin: 8px 0; }
 .prefs-body h3 { font-family: var(--font-ui); color: var(--text); }
 .prefs-row {
   display: grid;

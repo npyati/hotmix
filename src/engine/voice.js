@@ -62,8 +62,17 @@ export function periodicWaveFor(ctx, read, duty = 50) {
 
 const ENVELOPE_STAGES = ['attack', 'decay', 'sustain', 'release'];
 
-/** Which play an oscillator follows: '' for the main play, else its name */
+/**
+ * How an oscillator plays a chord: '' as the document does, 'off' all at
+ * once, 'arp sparkle' or 'strum sparkle' for a named section, or the name
+ * of a play section, as they were written before
+ */
 export function playGroupOf(store, oscComponent, scopeKey) {
+  for (const type of ['arp', 'strum']) {
+    const own = resolveAttr(store, oscComponent.attributes[type], scopeKey).value;
+    if (own === 'off') return 'off';
+    if (own && own !== 'main' && own !== 'on') return `${type} ${own}`;
+  }
   const name = resolveAttr(store, oscComponent.attributes.play, scopeKey).value;
   return !name || name === 'main' ? '' : String(name);
 }
@@ -562,10 +571,19 @@ export class Voice {
     const ratio = frequency / this.frequency;
     this.frequency = frequency;
     if (this.env) this.env.midi = 69 + 12 * Math.log2(frequency / 440);
+    // Booked ahead (a loop's slides), a glide needs the pitch it starts from
+    // written at its start, or it would ramp from the glide before it
+    const ahead = when > this.ctx.currentTime;
+    const last = this._glide;
+    const done = last && last.time > 0 ? Math.min(1, Math.max(0, (when - last.when) / last.time)) : 1;
+    const behind = last ? last.ratio ** (done - 1) : 1;
+    this._glide = { when, time, ratio: ratio / behind };
     for (const entry of this.oscillators) {
+      const from = entry.baseFreq * behind;
       entry.baseFreq *= ratio;
       for (const { osc } of entry.copies) {
         cancelAndHold(osc.frequency, when);
+        if (ahead) osc.frequency.setValueAtTime(from, when);
         if (time > 0) osc.frequency.exponentialRampToValueAtTime(entry.baseFreq, when + time);
         else osc.frequency.setValueAtTime(entry.baseFreq, when);
       }

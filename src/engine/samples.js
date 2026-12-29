@@ -12,6 +12,7 @@
  *
  * Recordings are kept mono, at 48 kHz, as both engines play them.
  */
+import { expandModules } from '../dsl/modules.js';
 
 /** A recording plays at its own speed on this note (its `root`, c4 unless set) */
 export const SAMPLE_ROOT_HZ = 261.6255653005986;
@@ -45,7 +46,8 @@ export function parseFileValue(text) {
 
 /** What a `file` line says for a recording */
 export function fileValue(name, id) {
-  return `${name} #${id}`;
+  // (a # by itself would start a comment)
+  return `${String(name).replace(/\s+#(?=\s|$)/g, '')} #${id}`;
 }
 
 /** A component name for a dropped file: 'Bell Hit 2.wav' -> 'bell_hit_2' */
@@ -132,13 +134,15 @@ function monoOf(buffer) {
   return out;
 }
 
-async function decode(bytes) {
+/** Sound file bytes as a mono recording: { data, rate } */
+export async function decode(bytes) {
   const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
   if (!Offline) throw new Error('this browser cannot decode audio');
   const ctx = new Offline(1, 1, SAMPLE_RATE);
   // decodeAudioData detaches its buffer: give it a copy
-  const buffer = await ctx.decodeAudioData(bytes.slice(0));
-  return monoOf(buffer);
+  const copy = bytes.slice(0);
+  const buffer = await ctx.decodeAudioData(copy.buffer ?? copy);
+  return { data: monoOf(buffer), rate: SAMPLE_RATE };
 }
 
 // --- Kept in this browser -------------------------------------------------
@@ -173,14 +177,21 @@ export async function importAudioFile(file) {
   const bytes = await file.arrayBuffer();
   const id = await fingerprint(bytes);
   const name = file.name || 'sample';
-  const data = await decode(bytes);
+  await keepSound({ id, name, bytes });
+  return { id, name };
+}
+
+/** Keep a sound's bytes for the documents here, and make it playable */
+export async function keepSound({ id, name, bytes }) {
+  const { data } = await decode(bytes);
+  // (a plain buffer, as earlier releases kept here read them too)
+  const plain = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes;
   try {
-    await withStore('readwrite', store => store.put({ id, name, bytes, added: Date.now() }));
+    await withStore('readwrite', store => store.put({ id, name, bytes: plain, added: Date.now() }));
   } catch (e) {
     // Private browsing and the like: it plays now, but won't be kept
   }
-  addDecoded(id, name, data);
-  return { id, name };
+  return addDecoded(id, name, data);
 }
 
 /** Load every sound this browser keeps (once, as the page opens) */
@@ -196,23 +207,30 @@ export function restoreSamples() {
     for (const row of rows || []) {
       if (decoded.has(row.id)) continue;
       try {
-        addDecoded(row.id, row.name, await decode(row.bytes));
+        addDecoded(row.id, row.name, (await decode(row.bytes)).data);
       } catch (e) { /* a file the browser can no longer decode */ }
     }
   })();
   return restoring;
 }
 
+// (samples a `for each` line names one by one)
+const writtenOut = (docText) => expandModules(String(docText || '')).text;
+
 /**
  * `file` values in a document's text whose sound this browser hasn't got
- * (for telling whoever opens it). Reads `file` lines under `sample` blocks.
+ * (for telling whoever opens it). Reads `file` lines under `sample` blocks,
+ * at the margin or inside a note, pad, key or instrument.
  */
 export function missingSamples(docText) {
   const missing = [];
-  let inSample = false;
-  for (const line of String(docText || '').split('\n')) {
-    if (/^\S/.test(line)) inSample = /^sample\s/.test(line);
-    const m = inSample && /^\s+file\s+(.+?)\s*$/.exec(line.replace(/\s#(\s.*)?$/, ''));
+  let sample = null; // how far in the sample being read starts
+  for (const line of writtenOut(docText).split('\n')) {
+    const text = line.replace(/(^|\s)#(\s.*)?$/, '');
+    if (!text.trim()) continue;
+    const depth = /^\s*/.exec(text)[0].length;
+    if (sample === null || depth <= sample) sample = /^\s*sample(\s|$)/.test(text) ? depth : null;
+    const m = sample !== null && depth > sample && /^\s+file\s+(.+?)\s*$/.exec(text);
     if (m && !findSample(m[1]) && !missing.includes(m[1])) missing.push(m[1]);
   }
   return missing;
@@ -220,5 +238,5 @@ export function missingSamples(docText) {
 
 /** Whether a document has any sample component */
 export function usesSamples(docText) {
-  return /^sample\s/m.test(String(docText || ''));
+  return /^[ \t]*sample[ \t]*(\s\w|#|$)/m.test(writtenOut(docText));
 }

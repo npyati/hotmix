@@ -133,8 +133,7 @@ describe('Engine: chord keys, voicing, play modes, bass', () => {
     '  voicing close',
     '  leading on',
     '  tempo 120',
-    'play',
-    '  mode arp',
+    'arp',
     '  rate 1/8',
     'bass',
     '  mode root',
@@ -142,17 +141,17 @@ describe('Engine: chord keys, voicing, play modes, bass', () => {
     'key q',
     '  chord minor7',
     'key w',
-    '  mode strum',
+    '  strum',
   ].join('\n');
 
   it('parses the new sections with no errors or warnings', () => {
     const { result, store } = engineFor(doc);
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([]);
-    expect(store.getTriggerAttribute('play', 'mode')).toBe('arp');
+    expect(store.components.triggers.arp).toBeTruthy();
     expect(store.getTriggerAttribute('bass', 'mode')).toBe('root');
     expect(store.getTriggerAttribute('key_q', 'chord')).toBe('minor7');
-    expect(store.components.triggers.play.type).toBe('play');
+    expect(store.components.triggers.arp.type).toBe('arp');
   });
 
   it('a held chord key overrides the master chord', () => {

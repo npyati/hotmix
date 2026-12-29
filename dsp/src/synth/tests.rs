@@ -23,6 +23,8 @@ fn osc(wave: Wave) -> OscPatch {
         envelope: Adsr { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.05 },
         duty: 50.0,
         sample: None,
+        fx_n: 0,
+        fx: [FxPatch::NONE; MAX_FX],
     }
 }
 
@@ -835,4 +837,146 @@ fn a_muted_layer_keeps_its_phase_and_filter_for_when_it_comes_back() {
     let unmuted = run(true);
     assert!(peak(&unmuted.0) > 0.1);
     assert_eq!(unmuted, run(false));
+}
+
+// --- An oscillator's own effects (CL-46) ---
+
+fn with_fx(mut o: OscPatch, fx: &[FxPatch]) -> OscPatch {
+    o.fx_n = fx.len();
+    for (k, e) in fx.iter().enumerate() {
+        o.fx[k] = *e;
+    }
+    o
+}
+
+fn fx(kind: FxKind, values: [f64; 3]) -> FxPatch {
+    FxPatch { kind, mode: Mode::Lowpass, values }
+}
+
+fn held(o: OscPatch, n: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut s = Synth::new(SR, 1);
+    let mut o = o;
+    o.envelope = Adsr { attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.05 };
+    s.set_patch(0, Patch { oscs: vec![o], drift: 0.0, ..Default::default() });
+    s.note_on(1, 0, 220.0, 1.0, 100.0, 57.0, 0, Overrides::none());
+    render(&mut s, n)
+}
+
+#[test]
+fn an_oscillators_own_distortion_shapes_each_note_after_its_envelope_before_its_volume() {
+    let mut o = osc(Wave::Sine);
+    o.volume = 50.0;
+    let (dry, _) = held(o, 4800);
+    let (wet, _) = held(with_fx(o, &[fx(FxKind::Distortion, [60.0, 100.0, 0.0])]), 4800);
+    // The same note through the drive on its own: at full level, then halved by its volume
+    let mut shaper = crate::drive::Drive::new();
+    let (clean, _) = held(with_fx(osc(Wave::Sine), &[]), 4800);
+    for i in 0..4800 {
+        let want = shaper.tick(clean[i] as f64, 60.0) * 0.5;
+        assert!((wet[i] as f64 - want).abs() < 1e-5, "sample {i}: {} against {want}", wet[i]);
+    }
+    assert!((peak(&wet) - peak(&dry)).abs() > 0.01, "the shape changes the note");
+}
+
+#[test]
+fn half_mix_is_half_dry_half_shaped() {
+    let o = osc(Wave::Sine);
+    let (dry, _) = held(o, 2400);
+    let (full, _) = held(with_fx(o, &[fx(FxKind::Distortion, [40.0, 100.0, 0.0])]), 2400);
+    let (half, _) = held(with_fx(o, &[fx(FxKind::Distortion, [40.0, 50.0, 0.0])]), 2400);
+    for i in 0..2400 {
+        let want = 0.5 * dry[i] + 0.5 * full[i];
+        assert!((half[i] - want).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn a_pan_of_its_own_places_a_single_oscillator_as_a_stereo_panner_places_a_mono_sound() {
+    let o = osc(Wave::Sine);
+    let (centre, _) = held(o, 2400);
+    let (l, r) = held(with_fx(o, &[fx(FxKind::Pan, [-50.0, 0.0, 0.0])]), 2400);
+    let x = 0.25 * std::f64::consts::FRAC_PI_2; // (-0.5 + 1) / 2
+    for i in 0..2400 {
+        assert!((l[i] as f64 - centre[i] as f64 * x.cos()).abs() < 1e-5);
+        assert!((r[i] as f64 - centre[i] as f64 * x.sin()).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn a_pan_of_its_own_moves_a_spread_unison_sound_as_a_stereo_panner_moves_stereo() {
+    let mut o = osc(Wave::Sawtooth);
+    o.unison = 3;
+    let (sl, sr) = held(o, 2400);
+    let (l, r) = held(with_fx(o, &[fx(FxKind::Pan, [100.0, 0.0, 0.0])]), 2400);
+    // Hard right: the left channel joins the right
+    for i in 0..2400 {
+        assert!(l[i].abs() < 1e-5);
+        assert!((r[i] - (sr[i] + sl[i])).abs() < 1e-4);
+    }
+}
+
+#[test]
+fn a_filter_of_its_own_runs_after_the_envelope_and_crush_holds_samples() {
+    let o = osc(Wave::Sawtooth);
+    let (open, _) = held(o, 9600);
+    let mut low = fx(FxKind::Filter, [300.0, 0.7, 0.0]);
+    low.mode = Mode::Lowpass;
+    let (dark, _) = held(with_fx(o, &[low]), 9600);
+    let energy = |x: &[f32]| x.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+    let diff = |x: &[f32]| x.windows(2).map(|w| ((w[1] - w[0]) as f64).powi(2)).sum::<f64>();
+    assert!(diff(&dark[4800..]) / energy(&dark[4800..]) < 0.2 * diff(&open[4800..]) / energy(&open[4800..]));
+    let (crushed, _) = held(with_fx(o, &[fx(FxKind::Crush, [4.0, 6000.0, 100.0])]), 4800);
+    // Held for eight samples at a time (48000 / 6000), on 4 bits
+    let steps = crushed[1000..4800].windows(2).filter(|w| w[0] != w[1]).count();
+    assert!(steps <= (3800 / 8) + 2, "{steps} changes");
+    for v in &crushed[1000..4800] {
+        let q = (*v as f64) * 8.0;
+        assert!((q - q.round()).abs() < 1e-3, "{v} is on a 4-bit step");
+    }
+}
+
+#[test]
+fn effects_decode_from_the_flat_form_and_a_changed_kind_starts_over() {
+    // One sine, no modulators or routes; then the effects extension
+    let mut data = vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    data.extend([0.0, 0.0, 0.0, 100.0, 1.0, 20.0, 100.0, -1.0, 20000.0, 0.0, 0.0, 0.0, 1.0, 0.05, 50.0, 0.0]);
+    data.extend([2.0, 0.0, 30.0, 80.0, 0.0, 2.0, 2.0, 500.0, 3.0]);
+    let p = Patch::decode(&data).unwrap();
+    assert_eq!(p.oscs[0].fx_n, 2);
+    assert_eq!(p.oscs[0].fx[0].kind, FxKind::Distortion);
+    assert_eq!(p.oscs[0].fx[0].values[..2], [30.0, 80.0]);
+    assert_eq!(p.oscs[0].fx[1].kind, FxKind::Filter);
+    assert_eq!(p.oscs[0].fx[1].mode, Mode::Bandpass);
+    assert_eq!(p.oscs[0].fx[1].values[..2], [500.0, 3.0]);
+    let mut other = data.clone();
+    other[25] = 1.0; // the first effect a pan
+    assert!(!p.same_shape(&Patch::decode(&other).unwrap()));
+    // Too many, or a kind it doesn't know: refused
+    let mut bad = data.clone();
+    bad[24] = 9.0;
+    assert!(Patch::decode(&bad).is_none());
+    let mut short = data.clone();
+    short.truncate(30);
+    assert!(Patch::decode(&short).is_none());
+}
+
+#[test]
+fn a_start_that_arrives_late_is_in_phase_with_one_on_time() {
+    let mut o = osc(Wave::Sawtooth);
+    o.envelope = Adsr { attack: 0.003, decay: 0.01, sustain: 1.0, release: 0.05 };
+    let mut p = patch(vec![o]);
+    p.drift = 0.0;
+    let mut on_time = Synth::new(SR, 1);
+    on_time.set_patch(0, p.clone());
+    on_time.note_on(1, 0, 220.0, 1.0, 100.0, 57.0, 0, Overrides::none());
+    let (a, _) = render(&mut on_time, 9600);
+    // The other synth hears of the note three blocks after its frame
+    let mut late = Synth::new(SR, 2);
+    late.set_patch(0, p);
+    let (head, _) = render(&mut late, 384);
+    late.note_on(1, 0, 220.0, 1.0, 100.0, 57.0, 0, Overrides::none());
+    let (tail, _) = render(&mut late, 9600 - 384);
+    let b: Vec<f32> = head.into_iter().chain(tail).collect();
+    let worst = (4800..9600).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max);
+    assert!(worst < 1e-3, "late start off by {worst}");
 }

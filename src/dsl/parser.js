@@ -7,9 +7,11 @@ import { ExpressionEvaluator } from './expression.js';
 import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
-import { parsePattern, parseScene } from './pattern.js';
+import { parsePattern, parseScene, stepsWithValues } from './pattern.js';
+import { assemblePatterns, lockOf } from './pattern-turns.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
+import { expandModules } from './modules.js';
 
 // The names a component written without one is given, in order (the pool
 // repeats a few words)
@@ -315,7 +317,12 @@ class Parser {
     this.store.reset();
     this.context.reset();
 
-    const lines = text.split('\n');
+    // Modules and `use` lines become plain components first (modules.js);
+    // the lines that expansion writes are mapped back below
+    this.store.generated = new Set();
+    const expanded = expandModules(text, this.moduleSource);
+    this.lastModules = expanded;
+    const lines = (expanded.changed ? expanded.text : text).split('\n');
     // Kept for looking ahead: a section's `from` line names its device
     this._lines = lines;
     this._name = null;
@@ -339,6 +346,7 @@ class Parser {
       blockAt.set(i, pattern);
       i = pattern.endLine - 1;
     }
+    assemblePatterns(patterns, this._choosablePatterns(lines, patterns), (line, message) => this.context.errors.push({ line, message, whole: true }));
     this.store.patterns = patterns;
     this.store.scenes = scenes;
 
@@ -426,6 +434,11 @@ class Parser {
     this._checkPatterns(patterns, scenes);
     this._checkTriggerActions(loop, song, scenes);
 
+    if (expanded.changed) this._mapModuleLines(expanded, { loop, song, patterns, scenes });
+    for (const e of this.context.errors) delete e.whole;
+    this.context.errors.push(...expanded.errors);
+    this.context.warnings.push(...expanded.warnings);
+
     // Source map: line <-> node lookups for editor features
     // (cursor->panel sync, UI->text write-back, diagnostics)
     const lineMap = this.context.sourceMap;
@@ -476,6 +489,88 @@ class Parser {
   }
 
   /**
+   * After modules were expanded (modules.js), every line number read from
+   * the expanded text goes back to the document's: errors to the line they
+   * belong to, and what was generated leaves the source map, so the panel
+   * and write-back only ever touch the document's own lines.
+   */
+  _mapModuleLines({ origin, blame, usedAt }, blocks) {
+    const toDoc = (n) => (Number.isInteger(n) && n >= 1 ? origin[n - 1] ?? null : n);
+    const toBlame = (n) => (Number.isInteger(n) && n >= 1 ? blame[n - 1] ?? origin[n - 1] ?? n : n);
+    for (const list of [this.context.errors, this.context.warnings]) {
+      // (a message may name another line too)
+      for (const e of list) if (e?.message) e.message = e.message.replace(/\bon line (\d+)/g, (_, n) => `on line ${toBlame(Number(n))}`);
+      const said = new Set();
+      // (a line that is right by itself but can't do what it says to this
+      // pattern is wrong where the module is used)
+      for (const e of list) if (e && e.line != null) e.line = e.whole ? usedAt[e.line - 1] ?? toBlame(e.line) : toBlame(e.line);
+      // (a mistake in a module is one mistake, however often it's used)
+      const once = list.filter(e => {
+        const id = `${e?.line} ${e?.message}`;
+        return !said.has(id) && said.add(id);
+      });
+      list.splice(0, list.length, ...once);
+    }
+    // Components a module wrote: the panel leaves them out (their settings
+    // are the module's, written under the line that uses it)
+    this.store.generated = new Set();
+    for (const [name, line] of this.context.componentLines || []) {
+      if (toDoc(line) == null) this.store.generated.add(name);
+    }
+    const mapped = new Map();
+    for (const [line, node] of this.context.sourceMap) {
+      const doc = toDoc(line);
+      if (doc != null && !mapped.has(doc)) mapped.set(doc, node);
+    }
+    this.context.sourceMap.clear();
+    for (const [line, node] of mapped) this.context.sourceMap.set(line, node);
+    this.context.autoNames = (this.context.autoNames || []).filter((a) => toDoc(a.line) != null)
+      .map((a) => ({ ...a, line: toDoc(a.line) }));
+    // line, endLine, lineNumber, and every setting's (stepLine, swingLine...)
+    const isLineKey = (key) => key === 'line' || key === 'lineNumber' || key.endsWith('Line');
+    // A block's end, or a setting's line, that a module wrote: the last of
+    // the document's own lines before it
+    const toOwn = (n) => {
+      for (let i = n; i >= 1; i--) if (origin[i - 1] != null) return origin[i - 1];
+      return n;
+    };
+    for (const pattern of blocks.patterns.values()) {
+      for (const hit of [...pattern.hits, ...pattern.moves]) if (toDoc(hit.line) == null) hit.after = { own: toOwn(hit.line) };
+    }
+    const seen = new Set();
+    const walk = (v) => {
+      if (!v || typeof v !== 'object' || seen.has(v)) return;
+      seen.add(v);
+      if (v instanceof Map) { for (const x of v.values()) walk(x); return; }
+      for (const key of Object.keys(v)) {
+        // (`made`: written out by a module or a repeat, so not the text's own)
+        if (key === 'line' && Number.isInteger(v.line) && toDoc(v.line) == null) v.made = true;
+        // (which copy of a held note its chords are under: loop.js, sameGroup)
+        if (key === 'groupLine' && Number.isInteger(v.groupLine) && toDoc(v.groupLine) == null) v.group = v.groupLine;
+        if (isLineKey(key) && Number.isInteger(v[key])) v[key] = key === 'line' || key === 'lineNumber' ? toDoc(v[key]) ?? toBlame(v[key]) : toOwn(v[key]);
+        else walk(v[key]);
+      }
+    };
+    walk(blocks);
+    // (a line that uses a module, and its settings, are still the pattern's)
+    for (const { name, line, endLine, made } of blocks.patterns.values()) {
+      if (made) continue;
+      for (let n = line + 1; n <= endLine; n++) {
+        if (!this.context.sourceMap.has(n)) this.context.sourceMap.set(n, { kind: 'pattern', name, line: n, attribute: 'module' });
+      }
+    }
+    // Variables carry their line for write-back; a generated one has none
+    const vars = this.store.variables;
+    for (const table of [vars.global, ...Object.values(vars.triggers || {})]) {
+      for (const [name, meta] of Object.entries(table || {})) {
+        if (!meta || typeof meta !== 'object' || meta.lineNumber == null) continue;
+        meta.lineNumber = toDoc(meta.lineNumber);
+        if (meta.lineNumber == null) this.store.generated.add(name);
+      }
+    }
+  }
+
+  /**
    * Every name the document declares (components, variables), before any
    * line is read: a name the short form gives out must not be one of them
    */
@@ -519,11 +614,18 @@ class Parser {
   }
 
   /** The next name from the pool that nothing else has */
-  _autoName() {
+  _autoName(hint = null) {
     const ctx = this.context;
     const utils = this.schemas.SchemaUtils;
     const taken = (name) => ctx.declaredNames.has(name) || this.store.isNameRegistered(name) ||
       utils.getAllComponentTypes().includes(name) || utils.getAllTriggerTypes().includes(name);
+    // Inside a module: its own name (tape_echo, tape_echo_2...)
+    if (hint) {
+      if (!taken(hint)) return hint;
+      let n = 2;
+      while (taken(`${hint}_${n}`)) n++;
+      return `${hint}_${n}`;
+    }
     while (ctx.autoNameIndex < AUTO_NAMES.length) {
       const name = AUTO_NAMES[ctx.autoNameIndex++];
       if (!taken(name)) return name;
@@ -817,7 +919,7 @@ class Parser {
       this.context.addError(`Attribute "${word}" must be indented inside a component or section`);
       return;
     }
-    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable', 'name'];
+    const known = [...utils.getAllComponentTypes(), ...utils.getAllTriggerTypes(), 'variable', 'name'].filter(k => k !== 'play');
     const close = known
       .map(k => [k, distance(word.toLowerCase(), k)])
       .filter(([k, d]) => d <= Math.max(1, Math.floor(k.length / 4)))
@@ -1071,6 +1173,13 @@ class Parser {
     ctx.currentTrigger = { type: triggerType, key: scopeKey };
     ctx.currentComponent = null;
     this._recordSource({ kind: 'trigger', type: triggerType, scopeKey });
+
+    if (triggerType === 'play') {
+      ctx.addWarning(`"play" is now two sections: write "arp" for an arpeggio or "strum" for a strum, with no mode line. This one still works as it did`);
+    } else if (triggerType === 'arp' || triggerType === 'strum') {
+      // Being there is what turns it on, with no lines of its own too
+      this.store.components.triggers[scopeKey] ??= { type: triggerType, components: {}, attributes: {}, variableOverrides: {} };
+    }
   }
 
   /**
@@ -1106,7 +1215,7 @@ class Parser {
     const inline = header.auto || !!host || (ctx.currentTrigger?.type === 'master' && header.value !== undefined);
     const user = inline ? this._currentOwner() : null;
     const slot = user ? this._slotFor(user, componentType) : null;
-    const componentName = header.auto ? this._autoName() : header.name;
+    const componentName = header.auto ? this._autoName(this.lastModules?.hints?.[ctx.lineNumber - 1]) : header.name;
 
     const currentScope = ctx.getCurrentScope();
     const isGlobal = currentScope.type === 'global' || !!slot;
@@ -1979,23 +2088,39 @@ class Parser {
   }
 
   /**
-   * An oscillator's `play <name>` must name a `play <name>` section
+   * An oscillator's `arp <name>`, `strum <name>` or older `play <name>`
+   * must name a section; and a chord plays one way at a time
    */
   _checkPlayReferences() {
+    const triggers = this.store.components.triggers;
+    const isOn = (type) => {
+      const off = triggers[type]?.attributes?.off;
+      return triggers[type] && (off && typeof off === 'object' ? off.value : off) !== 'on';
+    };
+    if (isOn('arp') && isOn('strum')) {
+      this.context.warnings.push({
+        line: this.context.sectionLines.get('strum') ?? null,
+        message: 'A chord is played one way at a time, and "arp" is on, so this strum isn\'t heard: write "off" under one, and a key or pad can turn it on',
+      });
+    }
+    for (const type of ['arp', 'strum', 'play']) this._checkPlayNames(type);
+  }
+
+  _checkPlayNames(type) {
     const oscillators = this.store.components.global.oscillators || {};
     for (const [name, osc] of Object.entries(oscillators)) {
-      const ref = osc.attributes && osc.attributes.play;
+      const ref = osc.attributes && osc.attributes[type];
       const playName = ref && typeof ref === 'object' ? ref.value : ref;
-      if (!playName || playName === 'main') continue;
-      if (this.store.components.triggers[`play_${playName}`]) continue;
+      if (!playName || ['main', 'on', 'off'].includes(playName)) continue;
+      if (this.store.components.triggers[`${type}_${playName}`]) continue;
       let line = null;
       for (const [n, node] of this.context.sourceMap) {
-        if (node.kind === 'attribute' && node.attribute === 'play' &&
+        if (node.kind === 'attribute' && node.attribute === type &&
             node.owner && node.owner.kind === 'component' && node.owner.name === name) line = n;
       }
       this.context.warnings.push({
         line,
-        message: `No "play ${playName}" section: oscillator "${name}" uses the main play`,
+        message: `No "${type} ${playName}" section: oscillator "${name}" plays as the rest do`,
       });
     }
   }
@@ -2011,18 +2136,14 @@ class Parser {
    */
   _checkPatterns(patterns, scenes) {
     for (const pattern of patterns.values()) {
-      for (const hit of pattern.hits) {
-        if (!hit.values.length) continue;
-        const values = hit.values.map(v => this._checkValue(v)).filter(Boolean);
-        if (!values.length) continue;
-        const lock = { variables: {}, settings: [] };
-        for (const v of values) {
-          if (v.kind === 'variable') lock.variables[v.name] = v.value;
-          else lock.settings.push({ component: v.component, attribute: v.attribute, value: v.value });
-        }
-        lock.key = `${pattern.name}:${hit.index + 1}`;
-        hit.lock = lock;
+      // (a spread note's steps share their values: checked once)
+      const known = new Map();
+      for (const hit of stepsWithValues(pattern)) {
+        if (!known.has(hit.values)) known.set(hit.values, lockOf(hit.values.map(v => this._checkValue(v))));
+        hit.lock = known.get(hit.values);
       }
+      // What a pattern moves is worked out note by note (heldLock)
+      for (const { values } of pattern.moves) for (const v of values) v.checked = this._checkValue(v);
     }
     for (const scene of scenes.values()) {
       scene.resolved = scene.values.map(v => this._checkValue(v)).filter(Boolean);

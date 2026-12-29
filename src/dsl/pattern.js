@@ -15,6 +15,23 @@
  *     4 d#2 slide
  *     5 c3 brightness 6000 chance 50
  *
+ * A pattern can also play others and change what they play, one line for
+ * each idea (src/dsl/pattern-lines.js, src/dsl/pattern-turns.js):
+ *
+ *   pattern groove
+ *     play kick
+ *     play hats
+ *       speed 2x
+ *
+ * Steps that name a value and no note move settings instead: each holds
+ * until the next step that sets the same one, for the notes that start
+ * meanwhile, in this pattern or the one that plays it:
+ *
+ *   pattern opening
+ *     steps 6
+ *     1 cutoff 400
+ *     4 cutoff 3000
+ *
  * A loop's track plays patterns in a row with "pattern acid acid fill".
  *
  * A scene sets many values at once; a pad or key recalls it ("scene verse"):
@@ -26,9 +43,12 @@
 import { CHORD_DEFINITIONS, SEMITONE, semitoneChord } from './chords.js';
 import { noteNameToMidi } from '../engine/voicing.js';
 import { scoreIdentifier } from './loop.js';
+import { isPatternLine, readPatternLine } from './pattern-lines.js';
+import { readStepSize, readSwing, isTriplet, MAX_PATTERN_STEPS, STEP_HELP, SWING_HELP } from './timing.js';
+
+export { MAX_PATTERN_STEPS };
 
 export const DEFAULT_PATTERN_STEPS = 16;
-export const MAX_PATTERN_STEPS = 64;
 export const DEFAULT_PATTERN_STEP = 1 / 16;
 export const DEFAULT_PATTERN_GATE = 80;
 export const DEFAULT_PATTERN_GLIDE = 60;
@@ -79,6 +99,8 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
     steps: DEFAULT_PATTERN_STEPS, step: DEFAULT_PATTERN_STEP,
     gate: DEFAULT_PATTERN_GATE, glide: DEFAULT_PATTERN_GLIDE,
     hits: [],
+    moves: [],
+    changes: [],
   };
   if (getIndent(lines[index])) error(line, 'Start the pattern at the left margin.');
   if (!scoreIdentifier.test(name)) error(line, 'Give the pattern a name, e.g. "pattern acid".');
@@ -86,7 +108,7 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
 
   const { rows, endLine } = blockRows(lines, index, getIndent, sourceMap, { kind: 'pattern', name });
   pattern.endLine = endLine;
-  const seen = new Map();
+  const seen = { hits: new Map(), moves: new Map() };
   const once = new Set();
   const setting = (row, word, test, message, set) => {
     if (once.has(word)) return error(row.line, `Set "${word}" only once per pattern.`);
@@ -97,9 +119,16 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
     pattern[`${word}Line`] = row.line;
   };
   const level = rows[0]?.indent;
-  for (const row of rows) {
+  for (let i = 0; i < rows.length;) {
+    const row = rows[i++];
     const words = row.text.split(/\s+/);
     const first = words[0];
+    if (row.indent === level && isPatternLine(first)) {
+      const { change, next } = readPatternLine(rows, i - 1, error);
+      if (change) pattern.changes.push(change);
+      i = next;
+      continue;
+    }
     if (row.indent !== level) {
       error(row.line, 'Align every line of the pattern at the same indentation.');
       continue;
@@ -108,8 +137,11 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       setting(row, 'steps', v => /^\d+$/.test(v) && +v >= 1 && +v <= MAX_PATTERN_STEPS,
         `Give the number of steps, from 1 to ${MAX_PATTERN_STEPS}, e.g. "steps 16".`, v => { pattern.steps = Number(v); });
     } else if (first === 'step') {
-      setting(row, 'step', v => /^1\/(1|2|4|8|16|32)$/.test(v),
-        'Use a step of 1/1, 1/2, 1/4, 1/8, 1/16 or 1/32.', v => { pattern.step = 1 / Number(v.slice(2)); });
+      setting(row, 'step', v => readStepSize(v) !== null,
+        `Use a step of ${STEP_HELP}.`, v => { pattern.step = readStepSize(v); });
+    } else if (first === 'swing') {
+      setting(row, 'swing', v => readSwing(`swing ${v}`) !== null,
+        `Set ${SWING_HELP}.`, v => Object.assign(pattern, readSwing(`swing ${v}`)));
     } else if (first === 'gate') {
       setting(row, 'gate', v => /^\d+$/.test(v) && +v >= 1 && +v <= 100,
         'Set gate, how much of each step a note lasts, from 1 to 100.', v => { pattern.gate = Number(v); });
@@ -117,29 +149,40 @@ export function parsePattern(lines, index, getIndent, { errors, sourceMap }) {
       setting(row, 'glide', v => /^\d+$/.test(v) && +v <= 2000,
         'Set glide, the time a slide takes, in milliseconds from 0 to 2000.', v => { pattern.glide = Number(v); });
     } else if (/^\d+$/.test(first)) {
-      const hit = readStep(words, row.line, error);
-      if (!hit) continue;
-      if (seen.has(hit.index)) {
-        error(row.line, `Step ${hit.index + 1} is already written on line ${seen.get(hit.index)}.`);
+      if (pattern.changes.length) {
+        error(row.line, 'Write the pattern\'s own steps above the lines that play or change patterns.');
         continue;
       }
-      seen.set(hit.index, row.line);
-      pattern.hits.push(hit);
+      const hit = readStep(words, row.line, error);
+      if (!hit) continue;
+      const kind = hit.moves ? 'moves' : 'hits';
+      if (seen[kind].has(hit.index)) {
+        error(row.line, `Step ${hit.index + 1} is already written on line ${seen[kind].get(hit.index)}.`);
+        continue;
+      }
+      seen[kind].set(hit.index, row.line);
+      pattern[kind].push(hit);
     } else {
-      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", or set steps, step, gate or glide.');
+      error(row.line, 'Write a step as its number and a note, e.g. "5 c3 accent", play another pattern, e.g. "play kick", or set steps, step, swing, gate or glide.');
     }
   }
-  for (const hit of pattern.hits) {
+  if (pattern.swingLine && !pattern.changes.length && isTriplet(pattern.swingStep ?? pattern.step)) {
+    error(pattern.swingLine, 'Triplets have no second step to delay: swing goes with a plain step.');
+    pattern.swing = null;
+  }
+  for (const hit of [...pattern.hits, ...pattern.moves]) {
     if (hit.index >= pattern.steps) {
       error(hit.line, `This pattern has ${pattern.steps} steps; write "steps ${hit.index + 1}" to reach step ${hit.index + 1}.`);
     }
   }
-  pattern.hits = pattern.hits.filter(h => h.index < pattern.steps).sort((a, b) => a.index - b.index);
+  for (const kind of ['hits', 'moves']) {
+    pattern[kind] = pattern[kind].filter(h => h.index < pattern.steps).sort((a, b) => a.index - b.index);
+  }
   return pattern;
 }
 
 /** `5 c3 accent slide chance 50 length 2 brightness 6000` */
-function readStep(words, line, error) {
+export function readStep(words, line, error) {
   const index = Number(words[0]) - 1;
   if (index < 0) {
     error(line, 'Number the steps from 1.');
@@ -150,11 +193,13 @@ function readStep(words, line, error) {
     error(line, `Give step ${index + 1} a note, e.g. "${index + 1} c3", or "${index + 1} rest".`);
     return null;
   }
+  const moves = readMoves(words, line);
+  if (moves) return { index, line, moves: true, values: moves };
   const hit = { index, line, midi: null, pitch: null, chord: null, accent: false, slide: false, values: [] };
   if (pitch !== 'rest') {
     const midi = noteNameToMidi(pitch);
     if (midi === null || midi < 0 || midi > 127) {
-      error(line, `Invalid pitch "${words[1]}". Use a note with an octave, like c3 or f#2.`);
+      error(line, `Invalid pitch "${words[1]}". Use a note with an octave, like c3 or f#2, or a setting and its value, like cutoff 400.`);
       return null;
     }
     hit.midi = midi;
@@ -205,6 +250,27 @@ function readStep(words, line, error) {
     return null;
   }
   return hit;
+}
+
+/** `1 cutoff 400 tone.resonance 8`: values and no note, or null if it isn't one */
+function readMoves(words, line) {
+  // (a step named like a pitch is a note, right or wrong)
+  if (words[1] === 'rest' || /^[a-z][#b]?-?\d+$/i.test(words[1])) return null;
+  if (words.length < 3 || words.length % 2 === 0 || ['accent', 'slide', 'chord'].includes(words[2])) return null;
+  const values = [];
+  for (let i = 1; i < words.length; i += 2) {
+    if (['chance', 'length', 'velocity', 'chord', 'accent', 'slide'].includes(words[i])) return null;
+    const v = valueWord(words[i], words[i + 1], line);
+    if (!v) return null;
+    values.push(v);
+  }
+  return values;
+}
+
+/** Every step that carries values, for checking them against the document */
+export function stepsWithValues(pattern) {
+  const spread = (changes) => changes.flatMap(c => [...(c.hits ?? []), ...spread(c.under)]);
+  return [...pattern.hits, ...spread(pattern.changes)].filter(hit => hit.values.length);
 }
 
 /** Read a `scene <name>` block */
@@ -258,6 +324,10 @@ export function patternEvents(pattern, cursor, scale) {
       velocity: hit.velocity ?? (hit.accent ? ACCENT_VELOCITY : STEP_VELOCITY),
     };
     if (hit.accent) event.accent = true;
+    // (its own swing, from where the pattern starts; else its track's)
+    if (pattern.swing) {
+      event.swing = { swing: pattern.swing, unit: (pattern.swingStep ?? pattern.step) / pattern.step * scale, from: cursor };
+    }
     if (hit.slide) {
       event.slide = true;
       event.glide = pattern.glide;

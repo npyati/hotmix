@@ -4,8 +4,8 @@ An engine is what turns HOT MIX's notes into sound. Everything above it is
 shared and stays HOT MIX's: the document, chords and voicing, envelopes,
 modulation, the sequencer, the bend wheel and pressure. An engine is a
 component: it adds itself to the registry in `src/engine/dsp/next.js`, and
-the app, the engine switch and `?engine=<name>` read the registry. The
-document never names an engine; the same document plays on any of them.
+the app and `?engine=<name>` read the registry. There is no switch or
+preference (Nick, Dec 24): the document never names an engine; the same document plays on any of them.
 
 ## The registry
 
@@ -24,8 +24,8 @@ chooseEngine('acme');
 
 In the running app the same calls are on `window.hotmixEngines`
 (`register`, `choose`, `list`, `chosen`), for trying an engine from the
-console. The choice is saved; an engine saved as chosen but not registered
-yet plays the default until it registers.
+console. A choice lasts for the visit and is never saved; an engine named
+in the address but not registered yet plays the default until it registers.
 
 The built-in engines:
 
@@ -90,6 +90,26 @@ without breaking older engines.
 `src/engine/dsp/synth-commands.js` runs these against HOT MIX's Rust synth
 and is the reference; `src/engine/dsp/worklet.js` (`hotmix-synth`) is a
 complete engine in about forty lines around it.
+
+## What the Rust synth plays
+
+`buildPatch` (`src/engine/synth-patch.js`) returns null for a note the
+synth can't play, and `voice.js` plays that note instead. A note whose
+oscillators go different ways (into different mixes, different sends), or
+with an oscillator's own delay or reverb, is split
+(`src/engine/synth-split.js`): one synth for each way, each playing only
+its oscillators, and an oscillator's own delay or reverb is a chain shared
+by its notes, as on browser voices. A start that lands a block late in one
+of them catches its oscillators' phase up, so the parts stay together.
+
+An oscillator's own distortion, pan, filters and crush run inside the
+synth (`dsp/PATCH.md`, the effects extension). These still play on
+`voice.js`: an oscillator's own chorus, flanger, phaser, eq, tape, shift or
+compressor; an own effect whose setting is modulated; more than 3 own
+effects on an oscillator, or 4 on a note; an oscillator heard on one way
+driving one on another (FM, ring, sync), or a random, noise or random lfo
+modulator read on two ways; harmonics, drawn shapes, and unison above 8;
+a key's or note's own effects.
 
 ## A processor-only engine
 

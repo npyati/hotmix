@@ -127,7 +127,9 @@ describe('Docs site', () => {
       ).parse(text);
       expect({ file, text, errors: result.errors, warnings: result.warnings })
         .toEqual({ file, text, errors: [], warnings: [] });
-      expect(Object.keys(store.components.global.oscillators).length, `${file}: ${text}`).toBeGreaterThan(0);
+      // (a sound of its own on a note, as in a kit, plays too)
+      const onNotes = store.getTriggersByType('note').flatMap(scope => Object.keys(store.getTriggerScopedComponents(scope).oscillators ?? {}));
+      expect(Object.keys(store.components.global.oscillators).length + onNotes.length, `${file}: ${text}`).toBeGreaterThan(0);
     }
   });
 

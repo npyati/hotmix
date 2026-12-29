@@ -1,10 +1,11 @@
+import { commonStep, readStepSize, stepName, stepsPerBar, swingOf } from '../dsl/timing.js';
 import { isolateHistory, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { markLoopLine } from '../editor/editor.js';
 import { addLoop, addPhrase, addSong, addTake, addTrack, appendSteps, changeQuantize, changeTempo, changeTrackInstrument, changeTrackVolume, noteToRest, refineGrid, resizeNote, restToNote, setLength, snapNotes } from '../editor/loop-edits.js';
 import { timing } from '../engine/loop-player.js';
 import { createTake } from './loop-recorder.js';
-import { MAX_LOOP_STEPS, MAX_LOOP_TRACKS } from '../dsl/loop.js';
+import { MAX_LOOP_STEPS, MAX_LOOP_TRACKS, sameGroup } from '../dsl/loop.js';
 import { TrackPlayer } from '../engine/track-player.js';
 import { createTrackList } from './track-list.js';
 import { createSongMap } from './song-map.js';
@@ -63,10 +64,10 @@ function drawTrack(loop) {
   // horizontally without distorting durations or breaking a held root.
   let minStep = 17, compact = 15;
   loop.events.forEach((event, index) => {
-    const { pitch, chord, groupLine } = event;
+    const { pitch, chord } = event;
     const { start, duration, lane } = placed[index];
-    const tied = groupLine != null && loop.events[index - 1]?.groupLine === groupLine;
-    const continues = groupLine != null && loop.events[index + 1]?.groupLine === groupLine;
+    const tied = sameGroup(event, loop.events[index - 1]);
+    const continues = sameGroup(event, loop.events[index + 1]);
     const root = pitch || 'rest';
     const text = [root, chord].filter(Boolean).join(' ');
     const button = make('button', 'loop-event');
@@ -108,7 +109,7 @@ function drawTrack(loop) {
   });
   section.style.setProperty('--step-width', minStep + 'px');
   section.style.setProperty('--compact-step', compact + 'px');
-  const perBar = 1 / loop.step;
+  const perBar = stepsPerBar(loop.step);
   for (let i = 0; i < count; i++) {
     const bar = i % perBar === 0;
     const beat = (i * 4) % perBar === 0;
@@ -165,18 +166,20 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const p = t.phrases.find(item => item.name === name) ?? t.phrases[0];
     const prev = choices.get(t.name);
     if (prev?.events === p.events && prev.phrases === t.phrases) return;
-    choices.set(t.name, { ...t, phraseName: p.name, events: p.events, length: p.length });
+    choices.set(t.name, { ...t, phraseName: p.name, events: p.events, turns: p.turns, length: p.length });
   }
-  function atLine(line) {
+  function atLine(line, wanted = {}) {
     const row = score?.song?.sections.find(s => s.line === line);
     if (row?.phrases) {
       for (const t of score.tracks) if (Object.hasOwn(row.phrases, t.name)) choose(t, row.phrases[t.name]);
       const active = row.tracks.includes(loop?.name) ? loop.name : row.tracks[0];
       return partFor(score.tracks.find(t => t.name === active));
     }
-    const t = score?.tracks?.find(t => t.line <= line && line <= t.endLine);
+    // (the tracks a `for each` line writes share its lines: stay on this one)
+    const here = score?.tracks?.filter(t => t.line <= line && line <= t.endLine) ?? [];
+    const t = here.find(t => t.name === (wanted.track ?? loop?.name)) ?? here[0];
     if (!t) return;
-    const name = sourceMap.lineToNode(line)?.phrase;
+    const name = wanted.phrase ?? sourceMap.lineToNode(line)?.phrase;
     if (name) choose(t, name);
     return partFor(t);
   }
@@ -189,7 +192,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   const cursor = () => doc().lineAt(view.state.selection.main.head).number;
   // (a pattern's step is edited in its pattern, not from the strip)
   const picked = () => selected == null ? null
-    : loop?.events.find(e => !e.pattern && (e.line === selected || e.groupLine === selected));
+    : loop?.events.find(e => !e.pattern && !e.made && (e.line === selected || e.groupLine === selected));
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const picker = el('instrument');
   const phrase = el('phrase');
@@ -220,7 +223,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const full = loop.length >= MAX_LOOP_STEPS;
     const inSong = t => !score.song || score.song.sections.some(s => s.tracks.includes(t.name)
       && (!t.phraseName || s.phrases?.[t.name] === t.phraseName));
-    const sounds = t => t.events.some(e => e.midi != null);
+    const sounds = t => t.events.some(e => e.midi != null) || !!t.turns?.length;
     const hasNotes = tracks().some(t => !score.song ? sounds(partFor(t))
       : t.phrases ? t.phrases.some(p => sounds(p) && inSong({ name: t.name, phraseName: p.name }))
       : inSong(t) && sounds(t));
@@ -235,7 +238,9 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     play.querySelector('path').setAttribute('d', running ? 'M2 2H18V18H2Z' : 'M3 1L19 10 3 19Z');
     el('try').setAttribute('aria-pressed', !writing);
     el('write').setAttribute('aria-pressed', writing);
-    el('write').disabled = !valid;
+    // (its lines are shared with the other tracks written out with it)
+    const own = valid && !loop.made;
+    el('write').disabled = !own;
     el('undo').hidden = !writing || !undoSteps;
     el('extend').hidden = el('rest').hidden = el('shorter').hidden = el('clear').hidden = !writing;
     el('rest').disabled = full;
@@ -243,25 +248,27 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     el('extend').disabled = full || !note;
     el('shorter').disabled = !note || note.duration <= 1;
     el('clear').disabled = !note?.pitch || note.groupLine != null;
-    el('unit').disabled = bpm.disabled = el('volume').disabled = el('quantize').disabled = !valid;
-    el('unit').value = '1/' + Math.round(1 / (noteLength ?? loop.step));
+    bpm.disabled = !valid;
+    el('unit').disabled = el('volume').disabled = el('quantize').disabled = !own;
+    el('unit').value = stepName(noteLength ?? loop.step);
     if (document.activeElement !== el('quantize')) el('quantize').value = loop.quantize ?? 0;
-    el('snap').hidden = !shown.events.some(e => e.late || !Number.isInteger(e.duration));
+    el('snap').hidden = !shown.events.some(e => !e.pattern && !e.made && (e.late || !Number.isInteger(e.duration)));
     el('snap').disabled = !valid;
     el('record').setAttribute('aria-pressed', !!take);
-    el('record').disabled = !valid && !take;
+    el('record').disabled = !own && !take;
     el('click').setAttribute('aria-pressed', clickOn);
     el('takes').hidden = !loop.phrases && !score.tracks;
     el('takes').setAttribute('aria-pressed', takes);
     el('level').hidden = !score.tracks;
     el('sound').hidden = !score.tracks;
-    picker.disabled = el('edit').disabled = !valid;
+    picker.disabled = !own;
+    el('edit').disabled = !valid;
     picker.value = loop.instrument ?? '';
     el('edit').hidden = !loop.instrument;
     el('add').hidden = !score.tracks && !loop.length;
     el('add').disabled = !valid || tracks().length >= MAX_LOOP_TRACKS;
     el('add-phrase').hidden = !score.tracks || !!loop.phrases;
-    el('add-phrase').disabled = !valid;
+    el('add-phrase').disabled = !own;
     phrase.hidden = !loop.phrases;
     if (loop.phrases) {
       if (loop.phrases !== listed) {
@@ -278,7 +285,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const readOnly = !valid || dirty || !changeTempo(doc(), sourceMap, tempo);
     bpm.readOnly = readOnly;
     bpm.title = readOnly ? 'Change tempo in the editor' : 'Set tempo in the score';
-    const bars = shown.length * shown.step;
+    const bars = shown.length / stepsPerBar(shown.step);
     const n = shown.length;
     el('count').textContent = bars && Number.isInteger(bars)
       ? bars + (bars === 1 ? ' bar' : ' bars')
@@ -360,7 +367,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     head.hidden = !pos || !present;
     if (player.running) frame = requestAnimationFrame(paint);
     if (!pos || !present) return;
-    const fraction = (motion.matches ? event.start : pos.step) / shown.length;
+    const fraction = (motion.matches ? event?.start ?? 0 : pos.step) / shown.length;
     head.style.left = fraction * 100 + '%';
     const x = fraction * track.clientWidth;
     if (x < viewport.scrollLeft || x > viewport.scrollLeft + viewport.clientWidth) {
@@ -449,7 +456,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
   function startRecording() {
     flush();
     if (take) return stop();
-    if (!valid || !loop) return;
+    if (!valid || !loop || loop.made) return;
     stop();
     writing = false;
     armedRest = null;
@@ -475,7 +482,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const context = engine.audioContext;
     const beat = 60 / tempo;
     const begin = context.currentTime + 0.1;
-    take = createTake({ origin: begin + 4 * beat, seconds: 240 / tempo * loop.step, length: loop.length });
+    take = createTake({ origin: begin + 4 * beat, seconds: 240 / tempo * loop.step, length: loop.length, swing: swingOf(loop) });
     take.track = loop.name;
     take.counting = true;
     player.start(playbackScore(), tempo, take.origin);
@@ -553,6 +560,20 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     refresh();
   }
 
+  // Show the track a line is in
+  function follow(line, wanted) {
+    const next = valid && !dirty && atLine(line, wanted);
+    if (next && next !== loop) {
+      loop = next;
+      if (player.running && !score.song && loop.phrases) player.queue(playbackScore(), tempo);
+      shown = player.position(loop.name)?.loop ?? loop;
+      drawTrack(shown);
+      viewport.scrollLeft = 0;
+    }
+    selected = line;
+    refresh();
+  }
+
   function selectTrack(name) {
     flush();
     const part = tracks().find(t => t.name === name);
@@ -560,6 +581,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const current = player.position(name)?.loop ?? partFor(part);
     const target = part.phrases?.find(p => p.name === current.phraseName);
     jump(target?.line ?? part.line, true);
+    if (part.made) follow(selected, { track: name });
     if (writing || document.activeElement === keyboard) keyboard.focus({ preventScroll: true });
     else view.focus();
   }
@@ -745,6 +767,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const next = loop?.phrases?.find(p => p.name === name);
     if (!valid || !next) return;
     jump(next.line, true);
+    if (next.made) follow(selected, { phrase: name });
     if (writing) keyboard.focus({ preventScroll: true });
     else view.focus();
   };
@@ -779,15 +802,16 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     q.value = loop.quantize ?? 0;
   };
   el('example').onclick = () => { append(DUSK_PHRASE); mode(false); };
-  // The length of the next note written. Finer than the grid makes the grid
-  // finer first, so every note already there keeps its sound.
+  // The length of the next note written. One that isn't a whole number of
+  // steps (finer, or a triplet on a plain grid) makes the grid finer first, so every note already there keeps its sound.
   el('unit').onchange = () => {
     flush();
-    const length = 1 / Number(el('unit').value.split('/')[1]);
+    const length = readStepSize(el('unit').value);
     noteLength = length;
-    if (valid && length < loop.step - 1e-9) {
+    const grid = commonStep(loop.step, length);
+    if (valid && grid && grid < loop.step - 1e-9) {
       const target = score.tracks ? tracks().find(t => t.name === loop.name) : score;
-      edit(refineGrid(doc(), target, length));
+      edit(refineGrid(doc(), target, grid));
     }
     refresh();
     if (writing) keyboard.focus({ preventScroll: true });
@@ -853,7 +877,8 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
     const button = grip?.closest('button');
     if (!grip || button.disabled || dirty || player.running) return;
     const event = shown.events[Array.from(el('notes').children).indexOf(button)];
-    if (!event) return;
+    // (a pattern's step takes its length from the pattern)
+    if (!event || event.pattern || event.made) return;
     e.preventDefault();
     const x = e.clientX, width = track.clientWidth / shown.length;
     const length = ev => Math.max(1, Math.round(event.duration + (ev.clientX - x) / width));
@@ -894,17 +919,7 @@ export function createSequencer({ engine, view, flush, updateDisplay }) {
       if (!editing) undoSteps = 0;
     },
     select(line) {
-      if (!loop || selected === line) return;
-      const next = valid && !dirty && atLine(line);
-      if (next && next !== loop) {
-        loop = next;
-        if (player.running && !score.song && loop.phrases) player.queue(playbackScore(), tempo);
-        shown = player.position(loop.name)?.loop ?? loop;
-        drawTrack(shown);
-        viewport.scrollLeft = 0;
-      }
-      selected = line;
-      refresh();
+      if (loop && selected !== line) follow(line);
     },
     get events() {
       const song = player.songPosition();

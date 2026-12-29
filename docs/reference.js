@@ -31,7 +31,7 @@ const GUIDE = {
   crush: 'effects.html#crush', eq: 'effects.html#eq', tape: 'effects.html#tape', shift: 'effects.html#shift',
   lowpass: 'filters.html', highpass: 'filters.html', bandpass: 'filters.html', notch: 'filters.html',
   delay: 'effects.html', reverb: 'effects.html', distortion: 'effects.html', pan: 'effects.html', compressor: 'effects.html',
-  master: 'envelopes.html', play: 'arpeggios.html', bass: 'arpeggios.html', display: 'index.html#the-screen',
+  master: 'envelopes.html', arp: 'arpeggios.html', strum: 'arpeggios.html', bass: 'arpeggios.html', display: 'index.html#the-screen',
   note: 'chords.html', key: 'chords.html', pad: 'midi.html', cc: 'midi.html', instrument: 'songs.html',
 };
 
@@ -141,7 +141,7 @@ export function referenceHTML() {
     <p id="components"><strong>Components</strong> make or shape sound. Each has a name of your choosing, unique in the document. <strong>Sections</strong> set up how the instrument plays.</p>
     ${groups.map(([title, types]) => `<h2 class="ref-group" id="group-${title.replace(/\s+/g, '-')}">${title[0].toUpperCase() + title.slice(1)}</h2>${types.map((t) => entry(t, COMPONENT_SCHEMAS[t], true)).join('')}`).join('')}
     <h2 id="sections">Sections</h2>
-    <p>Sections set up the whole instrument (<code>master</code>, <code>play</code>, <code>bass</code>, <code>display</code>), a note or key, a MIDI pad or knob, or a sound for a track.</p>
+    <p>Sections set up the whole instrument (<code>master</code>, <code>arp</code>, <code>strum</code>, <code>bass</code>, <code>display</code>), a note or key, a MIDI pad or knob, or a sound for a track.</p>
     ${Object.entries(TRIGGER_SCHEMAS).map(([t, s]) => entry(t, s, false)).join('')}
     <h2 id="sources">Built-in modulation sources</h2>
     <p>Write these after <code>modulation</code> like the name of an lfo. Each counts as depth 100.</p>
@@ -150,7 +150,7 @@ export function referenceHTML() {
     <dl class="ref-sources">
       <dt>${code('variable name = value [min, max]')}</dt><dd>a value with an optional range. <a href="./variables.html">Variables</a></dd>
       <dt>${code('modulation source * depth')}</dt><dd>under an attribute or a variable, four spaces in. <a href="./modulation.html">Modulation</a></dd>
-      <dt>${code('loop')}, ${code('step')}, ${code('note')}, ${code('rest')}, ${code('chord')}, ${code('for')}, ${code('at')}, ${code('late')}, ${code('velocity')}, ${code('quantize')}, ${code('length')}</dt><dd>a score. <a href="./loops.html">Loops</a></dd>
+      <dt>${code('loop')}, ${code('step')}, ${code('note')}, ${code('rest')}, ${code('chord')}, ${code('for')}, ${code('at')}, ${code('late')}, ${code('velocity')}, ${code('quantize')}, ${code('swing')}, ${code('seed')}, ${code('length')}</dt><dd>a score. <a href="./loops.html">Loops</a></dd>
       <dt>${code('track')}, ${code('volume')}, ${code('instrument')}</dt><dd>parts of a loop. <a href="./loops.html#tracks">Tracks</a></dd>
       <dt>${code('song')}, ${code('phrase')}</dt><dd>an arrangement of tracks. <a href="./songs.html">Songs</a></dd>
       <dt>${code('#')}</dt><dd>a comment, on its own line or after a value</dd>

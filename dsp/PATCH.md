@@ -30,6 +30,12 @@ directly.
     filter: null,          // or { mode: 'lowpass' | 'highpass' | 'bandpass' | 'notch', cutoff: Hz, resonance }
     envelope: { attack: 0.01, decay: 0.1, sustain: 0.8, release: 0.3 },  // seconds; sustain 0..1
     sample: null,          // or { slot: 0..63 | null, loop: false }: play a recording, not the wave
+    effects: [             // its own effects, in order, after the envelope and before the volume (at most 3; 4 a note)
+      { kind: 'distortion', amount: 60, mix: 1 },          // drive.rs's curve; mix 0..1, linear
+      { kind: 'pan', position: -0.5 },                     // -1..1, as a StereoPannerNode
+      { kind: 'filter', mode: 'lowpass', cutoff: 800, resonance: 0.7 },  // a band arrives as centre and Q
+      { kind: 'crush', bits: 8, rate: 0.5, mix: 1 },       // crush.rs
+    ],
   }],
   modulators: [
     { kind: 'lfo', wave: 'sine', rate: 5, depth: 10 },
@@ -75,7 +81,7 @@ All numbers are 32-bit floats. Indices and enums are whole numbers.
 
 | Part | Count | Fields |
 | --- | --- | --- |
-| Header | 8 | version (1), oscillators, modulators, routes, drift, bendRange, modulator extension (1 when it follows the routes, else 0), 0 |
+| Header | 8 | version (1), oscillators, modulators, routes, drift, bendRange, modulator extension (1 when it follows the routes, else 0), effects extension (1 when it follows, else 0) |
 | Oscillator | 16 each | wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 pulse, 5 white noise, 6 pink noise), octave, detune, volume, unison, spread, width, filter mode (0 lowpass, 1 highpass, 2 bandpass, 3 notch, −1 none), cutoff, resonance, attack, decay, sustain, release, field 14 (a sample: its slot + 1, 0 none; a wave: a pulse's duty in percent, 0 reads as 50), sample flags (0 a wave; 1 a sample, +2 looped) |
 | Modulator | 8 each | kind (0 lfo, 1 noise, 2 envelope, 3 velocity, 4 key, 5 bend, 6 pressure, 7 random, 8 steps, 9 control), lfo wave (0 sine, 1 square, 2 sawtooth, 3 triangle, 4 down, 5 random) or a control's index (cc 0..127 at its number, pad n at 127 + n, knob n at 191 + n, slider n at 255 + n, wheel 320), rate (steps: steps a second), depth, attack, decay, sustain, release |
 | Route | 8 each | source, target kind (0 oscillator, 1 modulator), target index, param (oscillator: 0 detune, 1 volume, 2 cutoff, 3 resonance, 6 duty, 7 sync; modulator: 0 rate, 1 depth), unit (0 absolute, 1 cents, 2 percentage, 3 frequency, 4 steps), amount, source kind (0 a modulator, 1 an oscillator: see below), 0 |
@@ -86,6 +92,16 @@ When the header's field 6 is 1, the modulator extension follows all the routes (
 | --- | --- | --- |
 | Modulator extension | 8 each modulator | slew (seconds), phase (an lfo's, in cycles), retrigger (1, or 0 for an lfo that runs freely), delay, hold (an envelope's, seconds), curve (−100..100), repeat (1 on), steps (a steps modulator's number of values, 1..64) |
 | Step values | each steps modulator's, in order | its values, as written (read /100 x depth) |
+
+When the header's field 7 is 1, the effects extension follows (after the modulator extension, if there is one):
+
+| Part | Count | Fields |
+| --- | --- | --- |
+| Effects | each oscillator, in order | its number of effects (0..3), then 4 for each: kind (0 distortion, 1 pan, 2 filter, 3 crush), then distortion: amount, mix, 0; pan: position, 0, 0; filter: mode (as an oscillator's), cutoff, resonance; crush: bits, rate, mix |
+
+A mono oscillator (one copy) stays mono through a distortion, filter or
+crush and becomes stereo at a pan, as a StereoPannerNode makes it. A
+voice holds 4 effects' state in all; the host never sends a note more.
 
 A steps modulator without the extension is refused. A free-running lfo's
 phase counts from the synth's clock (`synth_set_frame`); a knob or pad is

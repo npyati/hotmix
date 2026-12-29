@@ -23,7 +23,6 @@
  */
 import { workletTransport } from '../synth-transport.js';
 
-import { getPref, setPref } from '../../prefs.js';
 
 /** The engines' names, in the order they were added (kept up to date) */
 export const ENGINES = [];
@@ -123,10 +122,10 @@ function readChoice() {
   try {
     const fromUrl = new URLSearchParams(globalThis.location?.search || '').get('engine');
     if (registry.has(fromUrl)) return fromUrl;
-    // (a 'new' saved before Dec 20 meant the default; src/prefs.js drops it)
-    const saved = getPref('engine');
-    // An engine added later (one loaded from a URL) is chosen when it registers
-    if (saved) return saved;
+    // Only ?engine= chooses another engine for a visit (Dec 24: the engine
+    // is not a preference); an engine registered later is chosen when it
+    // registers, if the address names it
+    if (fromUrl) return fromUrl;
   } catch (e) { /* no storage: the default */ }
   return DEFAULT_ENGINE;
 }
@@ -141,11 +140,10 @@ function current() {
   return registry.get(state.chosen) ?? registry.get(DEFAULT_ENGINE);
 }
 
-/** Choose an engine; saved for next time. Listeners rebuild the sound. */
+/** Choose an engine for this visit. Listeners rebuild the sound. */
 export function chooseEngine(name) {
   if (!registry.has(name) || name === state.chosen) return;
   state.chosen = name;
-  setPref('engine', name);
   const engine = registry.get(name);
   // A module of its own loads into every context that has the built-in one
   if (engine.module && engine.module !== 'builtin') {

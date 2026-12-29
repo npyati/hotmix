@@ -23,6 +23,8 @@ fn osc(wave: Wave, volume: f64) -> OscPatch {
         envelope: Adsr { attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.05 },
         duty: 50.0,
         sample: None,
+        fx_n: 0,
+        fx: [FxPatch::NONE; MAX_FX],
     }
 }
 

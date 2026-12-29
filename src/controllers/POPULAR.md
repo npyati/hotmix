@@ -15,17 +15,31 @@ Read but not drawn, because the maker publishes no factory numbers for them:
 Akai MPK Mini IV (its guide gives the layout and the port name, "MPK Mini IV
 MIDI Port", but no notes or CCs), Korg nanoKONTROL2 (only its Native KORG
 mode numbers are published), Novation Launch Control XL mk2 (the templates
-"output a fixed set of MIDI CCs" that no document lists).
+"output a fixed set of MIDI CCs" that no document lists), Arturia BeatStep Pro
+(its manual lists the controller defaults only as "Varies"), Novation FLkey
+Mini (its Custom modes' defaults aren't listed), Akai MPK Mini Play MK3 (no
+numbers in its guide), Novation Launchpad Pro MK3 (only Programmer mode is
+documented), Korg nanoPAD2 (no defaults table in the guide read), Elektron
+Digitakt II (its knobs change numbers with the page and send nothing unless
+Encoder Dest is set to INT + EXT; the default isn't stated), Teenage
+Engineering OP-XY and OP-1 Field (the guides list the CCs they receive, not
+what their knobs send), M-Audio Oxygen 49 MKV (preset
+contents not listed), Studiologic SL88 mk2 (stick and pedal functions are
+settings without stated defaults). Alesis V25 MKII: its MKII guide wasn't
+found, and the V-series guides give no knob or pad defaults, so only the
+V49 MKII's keys and wheels are drawn. Roland SP-404MKII: its chart gives
+pad notes by MIDI mode, but the note map wasn't read yet. Nektar SE25/SE49/SE61:
+Nektar's guides return 404 and weren't found elsewhere.
 
 Every drawing's layout was checked against the maker's or a dealer's
-top-down product photo on 2026-12-24, cited in its header. Photos can't
+top-down product photo on 2026-12-24 or 2026-12-25, cited in its header. Photos can't
 show note numbers: where a manual doesn't give a keyboard's default range,
 the file says the range is a convention.
 
 Read but not yet drawn, for want of a source: Akai MPK Mini Plus (the guide
 gives no knob or pad defaults, and dealers now picture only the Plus II,
-which is laid out differently); Arturia MicroLab mk3 (its manual wasn't read
-yet).
+which is laid out differently); Arturia KeyLab 88 mk3 (its manual wasn't
+found; the KeyLab 61 mk3 is drawn from the shared mk3 manual).
 
 Compiled 2026-12-23.
 
@@ -82,7 +96,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 10 | Native Instruments Kontrol S88 MK3 | 88 weighted keys + knobs/screen |  | TH-K Top #1, cat #1 |
 | 11 | Novation Launchpad Mini MK3 | 8×8 pad grid | `novation-launchpad-mini-mk3` | AMZ #10; TH-C Top #6 |
 | 12 | Akai Professional MPK Mini Play MK3 | 25 mini keys + pads + speaker |  | AMZ #9; ASI 300/mo; TH-K pop #18 |
-| 13 | Novation Launch Control XL 3 | knobs + faders |  | TH-C Top #1, pop #1; AMZ #33 |
+| 13 | Novation Launch Control XL 3 | knobs + faders | `novation-launch-control-xl-3` | TH-C Top #1, pop #1; AMZ #33 |
 | 14 | Ableton Push 2 | 8×8 pad grid + encoders | `ableton-push-2` | RV25 DSC #1; RV26 #2 (mostly used sales) |
 | 15 | Arturia MicroFreak | synth, 25-key touch keyboard, MIDI out | `arturia-microfreak` | RV25 SY #1; AMZ-BSR #10 Synthesizer & Workstation Keyboards |
 | 16 | Teenage Engineering EP-133 K.O. II | groovebox/sampler, 12 pads | `teenage-engineering-ep-133` | RV25 DSC #5; RV26 #3 (MusicRadar); AMZ-BSR #3 Audio Samplers |
@@ -90,9 +104,9 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 18 | Akai Professional MPD218 | 16 pads + knobs | `akai-mpd218` | AMZ #8 |
 | 19 | Roland SP-404MKII | sampler, 16 pads (MIDI out) |  | RV26 #1; RV25 DSC #2; TH-S pop #10 |
 | 20 | Donner DMK-25 Pro | 25 mini keys + 8 pads + OLED |  | AMZ #5; Walmart best seller |
-| 21 | Arturia KeyStep Pro | 37 keys + 4-track sequencer, CV |  | MR "best overall"; RV25 DSC #13; TH-K cat #15 |
+| 21 | Arturia KeyStep Pro | 37 keys + 4-track sequencer, CV | `arturia-keystep-pro` | MR "best overall"; RV25 DSC #13; TH-K cat #15 |
 | 22 | Native Instruments Kontrol S49 MK3 | 49 keys + knobs/screen |  | TH-K Top #6, cat #10 |
-| 23 | Arturia KeyLab 61 mk3 | 61 keys + pads/faders/knobs |  | TH-K Top #7 (white), pop #7/#8 (Ultra/black); AMZ #31 |
+| 23 | Arturia KeyLab 61 mk3 | 61 keys + pads/faders/knobs | `arturia-keylab-61-mk3` | TH-K Top #7 (white), pop #7/#8 (Ultra/black); AMZ #31 |
 | 24 | Novation Launchpad X | 8×8 pressure pads | `novation-launchpad-x` | MR pad guide #1; TH-C pop #23; AMZ-BSR #10 (Launchpad family) |
 | 25 | Elektron Digitakt / Digitakt II | groovebox/sampler, MIDI sequencer |  | RV25 DSC #3 and #6; RV26 top 5; TH-S Top #2 (II) |
 | 26 | **M-VAVE FM-1** | pocket FM synth, 27 keys, USB/BT/TRS MIDI | `m-vave-fm-1` | RV26 joint #6; Amazon Tabletop Synthesizers #2 (+ #4, #7, #8, #16 colour listings) |
@@ -109,7 +123,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 37 | Synido TempoPad P16 | 16 pads |  | AMZ #11 |
 | 38 | Donner N-25 | 25 mini keys |  | AMZ #12 |
 | 39 | Umelody wireless 16-pad controller | 16 RGB pads, BT |  | AMZ #13 |
-| 40 | Arturia MiniFreak | 37-key synth, MIDI out |  | RV25 SY #3; AMZ-BSR #12 Synth & Workstation Keyboards; TH-S pop #14 |
+| 40 | Arturia MiniFreak | 37-key synth, MIDI out | `arturia-minifreak` | RV25 SY #3; AMZ-BSR #12 Synth & Workstation Keyboards; TH-S pop #14 |
 | 41 | **M-VAVE SMK-37** (original, 16 pads) | 37 mini keys + 16 pads, BT |  | AMZ #22 (model SMK37; #4,315 in Musical Instruments) |
 | 42 | M-VAVE Chocolate Plus | 4-button wireless foot controller |  | AMZ #17 (+ #23, #56, #88 variant listings) |
 | 43 | Korg nanoKONTROL2 | 8 faders + 8 knobs |  | AMZ #35 (black), #38 (white); TH-C pop #24 |
@@ -118,11 +132,11 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 46 | Ableton Push 3 | 8×8 pads, standalone option |  | TH-G #18; AMZ-BSR #15 DAW Controllers |
 | 47 | Ableton Move | 32 pads, standalone |  | RV25 DSC #12; TH-G #13 |
 | 48 | Akai Professional APC40 MKII | 5×8 clip grid + faders |  | TH-C Top #9; AMZ-BSR #3 DAW Controllers |
-| 49 | PreSonus ATOM | 16 pads + knobs |  | AMZ #34 |
+| 49 | PreSonus ATOM | 16 pads + knobs | `presonus-atom` | AMZ #34 |
 | 50 | Umelody JP-1 | 16 RGB pads, wireless |  | AMZ #20 |
 | 51 | Umelody JK-25 | 25 keys + 8 pads, wireless |  | AMZ #25 |
 | 52 | M-VAVE SMC-PAD | 16 pads + knobs, BT |  | AMZ #26 (+ #42 and #93 newer listings) |
-| 53 | Arturia MicroLab mk3 | 25 mini keys |  | AMZ #30; TH-K cat #43 |
+| 53 | Arturia MicroLab mk3 | 25 mini keys | `arturia-microlab-mk3` | AMZ #30; TH-K cat #43 |
 | 54 | Arturia MiniLab 37 | 37 mini keys + pads | `arturia-minilab-37` | TH-K cat #17; AMZ-BSR #3 (MiniLab family) |
 | 55 | midiplus AKM320 | 32 mini keys |  | AMZ #32 (black), #48 (white) |
 | 56 | M-VAVE SMK-25 (8 or 16 pads) | 25 mini keys + pads, BT |  | AMZ #36, #92; an older snapshot showed #13 |
@@ -143,10 +157,10 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 71 | Novation Launchkey 37 MK4 | 37 keys + pads | `novation-launchkey-37-mk4` | TH-K pop #10, cat #39 |
 | 72 | Donner STARRYCTRL | wireless fader/knob mixer controller |  | AMZ #58 |
 | 73 | M-VAVE SMC-Mixer | 8 faders + 43 buttons, BT |  | AMZ #68 |
-| 74 | Korg nanoKEY Fold | 25 foldable keys |  | AMZ #66 |
+| 74 | Korg nanoKEY Fold | 25 foldable keys | `korg-nanokey-fold` | AMZ #66 |
 | 75 | Korg nanoPAD2 | 16 pads + XY pad |  | AMZ #72 |
 | 76 | Donner STARRYKEY-37 PLAY | 37 keys + sounds |  | AMZ #74 |
-| 77 | Arturia BeatStep | 16 pads + 16 encoders, sequencer |  | AMZ #76 |
+| 77 | Arturia BeatStep | 16 pads + 16 encoders, sequencer | `arturia-beatstep` | AMZ #76 |
 | 78 | Behringer FCB1010 | MIDI foot controller |  | AMZ #63 |
 | 79 | Akai Professional MPX8 | 8 sample pads |  | AMZ #84 |
 | 80 | ESI Xkey 25 / 37 | slim keys, poly aftertouch |  | AMZ #85; TH bargains (Xkey 37) |
@@ -156,20 +170,20 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 84 | Nektar Pacer | MIDI footswitch controller |  | AMZ #100 |
 | 85 | Expressive E Osmose (49/61) | MPE keyboard |  | TH-K pop #20, cat #9; Thomann Top Sellers #1 in an earlier snapshot |
 | 86 | Studiologic SL88 mk2 | 88 weighted keys |  | TH-K cat #5 |
-| 87 | M-Audio Keystation 61 / 88 MK3 | 61/88 keys |  | TH-K cat #21 / #23 |
+| 87 | M-Audio Keystation 61 / 88 MK3 | 61/88 keys | `m-audio-keystation-61-mk3`, `m-audio-keystation-88-mk3` | TH-K cat #21 / #23 |
 | 88 | M-Audio Oxygen Pro 49/61/Mini | keys + pads |  | TH-K pop #24, cat #29 / #38 |
 | 89 | Behringer Swing | 32 keys + sequencer, CV |  | TH-K pop #16, cat #25 |
 | 90 | Intuitive Instruments Exquis | hex MPE pad grid |  | TH-K hot deals; cat #27 (Exquis+) |
-| 91 | Novation Launch Control 3 | knobs + faders |  | TH-C pop #14 |
-| 92 | Novation Circuit Tracks | groovebox, 32 pads |  | TH-G #15; AMZ-BSR #18 Tabletop Synthesizers |
-| 93 | Korg Minilogue XD | 37-key synth, MIDI out |  | RV25 SY #6 |
+| 91 | Novation Launch Control 3 | knobs + faders | `novation-launch-control-3` | TH-C pop #14 |
+| 92 | Novation Circuit Tracks | groovebox, 32 pads | `novation-circuit-tracks` | TH-G #15; AMZ-BSR #18 Tabletop Synthesizers |
+| 93 | Korg Minilogue XD | 37-key synth, MIDI out | `korg-minilogue-xd` | RV25 SY #6 |
 | 94 | Teenage Engineering OP-XY | groovebox/synth, MIDI sequencer |  | TH-G #12 |
-| 95 | Roland TR-8S | drum machine, MIDI out |  | RV25 DSC #7; RV26 joint #6 |
+| 95 | Roland TR-8S | drum machine, MIDI out | `roland-tr-8s` | RV25 DSC #7; RV26 joint #6 |
 | 96 | Akai Professional MPC Key 37 (G2) | 37-key MPC |  | TH-S pop #6 |
 | 97 | Nektar Impact GX49 mk3 / LX25 | keys + pads/knobs |  | TH-K cat #33 (GX49 mk3); Hip-hop Makers' Amazon best-seller roundup (LX25+, undated) |
 | 98 | Arturia KeyLab 88 mk3 | 88 keys + controls |  | TH-K cat #47 |
-| 99 | Novation Launchkey 88 MK4 | 88 keys + controls |  | TH bargains; AMZ-BSR #4 (MK4 family) |
-| 100 | Alesis V25 / V49 | keys + pads |  | Hip-hop Makers' Amazon best-seller roundup (undated); widely owned older line |
+| 99 | Novation Launchkey 88 MK4 | 88 keys + controls | `novation-launchkey-88-mk4` | TH bargains; AMZ-BSR #4 (MK4 family) |
+| 100 | Alesis V25 / V49 | keys + pads | `alesis-v49-mkii` (V49 only) | Hip-hop Makers' Amazon best-seller roundup (undated); widely owned older line |
 
 ## Sources (all read 2026-12-23 unless noted)
 

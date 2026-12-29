@@ -1,3 +1,4 @@
+import { stepName } from '../dsl/timing.js';
 import { sectionInk } from './section-colors.js';
 
 // The small scores each span one repeat of their own track. The selected
@@ -98,11 +99,11 @@ export function createTrackList(container, player, select, mute) {
       if (track !== item.shown) {
         item.shown = track;
         item.svg.firstChild.setAttribute('d', rhythm(track));
-        item.button.title = [track.name, track.instrument, track.length + ' steps', '1/' + 1 / track.step].filter(Boolean).join(' · ');
+        item.button.title = [track.name, track.instrument, track.length + ' steps', stepName(track.step), track.swing && 'swing ' + track.swing].filter(Boolean).join(' · ');
       }
       item.marker.hidden = !pos;
       if (pos) {
-        const at = reducedMotion ? pos.event.start : pos.step;
+        const at = reducedMotion ? pos.event?.start ?? 0 : pos.step;
         item.marker.style.left = at / track.length * 100 + '%';
       }
     }

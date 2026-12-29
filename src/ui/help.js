@@ -46,10 +46,20 @@ export function content() {
     <p>Type <kbd>/</kbd> on an empty line, or press <kbd>Cmd/Ctrl + P</kbd> anywhere, for every command:
     new sections, starters, saving (to the browser or a <code>.hot</code> file), share links, recording.
     The top bar has the common ones, and beside the wordmark it shows the instrument's name, with a dot when it has unsaved changes.
-    Drop a <code>.hot</code> file on the page to open it, or a sound file to add it as a <code>sample</code> (kept in this browser). The column left of the text offers what can be written where the cursor is:
+    Drop a <code>.hot</code> file on the page to open it, or a sound file to add it as a <code>sample</code> (kept in this browser). A zip or folder of sounds is kept as a pack: <strong>Samples</strong> in the commands plays them and adds them, one by one or as a kit. The column left of the text offers what can be written where the cursor is:
     outside a section, each kind of component; in a section, the settings it hasn't written, the components it could name
     and, on a number, what could move it; after a setting's name, the variables or choices that fit.
     Click one to write it at the cursor, or drag it into place (a component onto master attaches it).</p>
+
+    <p>A <code>list kit = kick snare hat</code> names some words, and <code>for each drum in kit</code> writes the lines under it once for each.
+    <code>repeat 4 as n</code> does the same with a number.</p>
+
+    <p>A <code>module</code> is a named block of components with settings, written once and used like a built-in:
+    its name under an oscillator or master, its settings on the lines below. A <code>use</code> line at the top brings one in without pasting it,
+    from hotmix.studio (<code>use nick/tape-echo</code>, pinned to the version it found) or from an instrument saved here (<code>use tape-echo.hot</code>).
+    A module can also hold a pattern's lines, such as <code>every 4th time</code>, and is then used inside a pattern.
+    The <em>Modules</em> command finds them; publish one by publishing a text with a module in it.
+    Write <code>locked</code> under any section to keep its lines from being edited by accident.</p>
 
     <p class="help-more"><a href="./docs/" target="_blank" rel="noopener">The docs: a guide, every attribute, every command</a>
     · <button class="help-link" data-action="syntax">Syntax reference and shortcuts</button>
