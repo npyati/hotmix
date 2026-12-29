@@ -22,49 +22,28 @@
  * The cursor's place is kept when focus moves here; after a change, focus
  * goes back to the text. Tapping on a touch screen clicks.
  */
-import { componentKinds, blockFor, findSection, sectionInsertion } from '../editor/palette.js';
+import { blockFor, findSection } from '../editor/palette.js';
+import { hints, hintChange, kindGroups } from '../editor/hints.js';
 import {
   dropGaps, insertBlockAt, masterBlock, masterSlot, attachToMaster,
 } from '../editor/component-drop.js';
-import { paletteContext, actChange, dropPlace, acceptsOn } from '../editor/palette-context.js';
+import { actChange, dropPlace, acceptsOn } from '../editor/palette-context.js';
 import { colorValue } from './section-colors.js';
-import { KIND_INK, componentGroup } from './kinds.js';
 import { waveIcon } from './icons.js';
-import { TRIGGER_SCHEMAS } from '../dsl/schemas.js';
 import { sectionsOf } from '../remix.js';
 
-// Outside a block, kinds sit in groups by what they do, read from the
-// schemas: what makes sound, what moves other values, and what shapes
-// the sound (split, as master's own lines split it, into filters and
-// effects).
-const SCORE_TITLES = {
-  loop: 'A repeating pattern of notes, in tracks that each play an instrument',
-  song: 'The order the loop\'s tracks play in, once through',
-};
-
-export function kindGroups() {
-  const groups = ['sound', 'motion', 'filters', 'effects'].map(name => ({ name, ink: KIND_INK[name], items: [] }));
-  for (const kind of componentKinds()) {
-    const item = { label: kind, act: { type: 'kind', kind }, title: `Drag a new ${kind} into the document, or click to add one at the cursor` };
-    groups.find(g => g.name === componentGroup(kind)).items.push(item);
-  }
-  // Sections (how the keys play, master, the bass...) and variables
-  const sections = { name: 'sections', ink: KIND_INK.sections, items: [] };
-  for (const kind of [...Object.keys(TRIGGER_SCHEMAS), 'loop', 'song']) {
-    sections.items.push({ label: kind, act: { type: 'kind', kind }, title: TRIGGER_SCHEMAS[kind]?.description || SCORE_TITLES[kind] });
-  }
-  sections.items.push({ label: 'variable', act: { type: 'kind', kind: 'variable' }, title: 'A named number to use in settings: drag it into the document, or click to add one at the cursor' });
-  groups.unshift(sections);
-  return groups.filter(g => g.items.length);
-}
+export { kindGroups };
 
 const GROUP_INK = { settings: 'blue', link: 'orange', variables: 'yellow', choices: 'pink', components: 'orange', sources: 'green', instruments: 'orange', notes: 'pink', add: 'blue', tracks: 'orange', rows: 'green' };
-const inkOf = (name) => GROUP_INK[name] || (name.startsWith('move ') ? 'green' : 'blue');
+const inkOf = (name) => GROUP_INK[name] || (name.startsWith('move ') ? 'green' : name.startsWith('add a') ? 'orange' : 'blue');
 
 function titleOf(item, ctx) {
   const where = ctx.owner?.name || ctx.owner?.type || 'here';
+  const about = item.detail ? `${item.detail}. ` : '';
   switch (item.act.type) {
-    case 'line': return `Add "${item.act.content.trim()}" to ${where}: click to put it after the cursor's line, or drag it into place`;
+    case 'append': return `${about}Click to write it on the line`;
+    case 'modulate-new': return `${about}Click to write both, or drag it onto a number`;
+    case 'line': return `${about}Add "${item.act.content.trim()}" to ${where}: click to put it after the cursor's line, or drag it into place`;
     case 'replace': return `Make it ${item.label}: click, or drag it onto a line that takes it`;
     case 'modulate': return `Move it with ${item.act.source}: click, or drag it onto a number`;
     default: return item.label;
@@ -76,23 +55,17 @@ function titleOf(item, ctx) {
  * (or, for a section there can be only one of, go to it), any other item
  * by its change. The phone's write bar (src/ui/write-bar.js) uses it too.
  */
-export function writeItem(view, item) {
+export function writeItem(view, item, typed = null) {
   const text = view.state.doc.toString();
-  if (item.act.type === 'kind') {
-    const block = blockFor(item.act.kind, text);
-    if (block && !goToSingle(view, block)) {
-      const { from, insert, caret } = sectionInsertion(text, view.state.selection.main.head, block.lines);
-      apply(view, { changes: { from, insert }, caret });
-    }
-  } else {
-    apply(view, actChange(text, item.act));
-  }
+  const change = hintChange(text, view.state.selection.main.head, item.act, typed);
+  if (change) apply(view, { changes: { from: change.from, to: change.to, insert: change.insert }, caret: change.caret });
 }
 
 // A section there can only be one of: go to it rather than add a copy
 function goToSingle(view, block) {
   if (!block.single) return false;
-  const at = findSection(view.state.doc.toString().split('\n'), block.lines[0]);
+  const lines = view.state.doc.toString().split('\n');
+  const at = block.already ? lines.findIndex(l => block.already.test(l)) : findSection(lines, block.lines[0]);
   if (at < 0) return false;
   view.dispatch({ selection: { anchor: view.state.doc.line(at + 1).to }, scrollIntoView: true });
   view.focus();
@@ -141,7 +114,7 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
 
   function render() {
     groups = [...sourceGroup(), ...(ctx.kind === 'top'
-      ? kindGroups()
+      ? ctx.groups ?? kindGroups()
       : ctx.groups.map(g => ({ ...g, ink: inkOf(g.name), items: g.items.map(i => ({ ...i, title: titleOf(i, ctx) })) })))];
     const key = JSON.stringify([ctx.heading || '', groups.map(g => [g.name, g.items.map(i => i.label)])]);
     if (key === shown) return;
@@ -184,7 +157,7 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
   function update() {
     const view = getView();
     if (!view || press?.dragging) return;
-    ctx = paletteContext(view.state.doc.toString(), view.state.selection.main.head);
+    ctx = hints(view.state.doc.toString(), view.state.selection.main.head);
     render();
   }
   function refresh() {
@@ -284,7 +257,7 @@ export function initTray(root, getView, { onTake = () => {}, onCloseSource = () 
     if (!item || !view) return;
     if (item.act.type === 'close-source') { setSource(null); onCloseSource(); return; }
     if (item.act.type === 'take') { onTake(item.act.key, { head: view.state.selection.main.head }); return; }
-    writeItem(view, item);
+    writeItem(view, item, ctx.typed);
   });
 
   /** Where a drop at (x, y) would go, for this press; or null */

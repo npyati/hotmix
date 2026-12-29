@@ -140,10 +140,10 @@ describe('Palette context: the changes', () => {
   it('a setting with no default leaves the caret after its name', () => {
     const text = 'master\n  volume 80\n';
     const ctx = paletteContext(text, 3);
-    const c = actChange(text, item(ctx, 'filter').act);
+    const c = actChange(text, item(ctx, 'key').act);
     const out = apply(text, c);
-    expect(out).toBe('master\n  filter \n  volume 80\n');
-    expect(out.slice(0, c.caret)).toBe('master\n  filter ');
+    expect(out).toBe('master\n  key \n  volume 80\n');
+    expect(out.slice(0, c.caret)).toBe('master\n  key ');
   });
 
   it('a setting on an indented blank line takes that line', () => {
