@@ -1,5 +1,5 @@
 import { CHORD_DEFINITIONS } from './chords.js';
-import { SCALE_NAMES, keyRule } from './scales.js';
+import { SCALE_NAMES, isNumeral, keyRule } from './scales.js';
 import { waveRule } from './wave-shape.js';
 import { outputRule } from './output.js';
 /**
@@ -78,6 +78,10 @@ const integerIn = (min, max) => (text) => {
 };
 
 const CUSTOM_CHORD = /^-?\d+(\s+-?\d+)*$/;
+// On a pad, key or button, a chord may also be a step of the key (chord IV)
+const heldChordRule = (value) => (isNumeral(value) || !chordRule(value) ? null
+  : isNumeral(value.toUpperCase()) ? `capitals: "chord ${value.toUpperCase()}" (the key decides whether it is major or minor)`
+  : `${chordRule(value)}, or a step of the key, I to VII or V7`);
 const chordRule = (value) => (value === 'none' || CUSTOM_CHORD.test(value) ||
   CHORD_DEFINITIONS.some(c => c.name === value)
   ? null
@@ -1435,11 +1439,18 @@ const TRIGGER_SCHEMAS = {
       key: {
         type: AttributeType.ENUM,
         values: ['none', ...SCALE_NAMES.map(scale => `c ${scale}`)],
-        default: undefined, // unset: no key, the number keys play as they always have
-        description: 'A key, a note and a scale (key d minor): the number keys 1-7 play the chord on each step of the scale, 8 plays V7',
+        default: undefined, // unset: no key
+        description: 'A key, a note and a scale (key d minor), for chords on, snap on and pads with chord IV',
         ui: { control: 'select' },
         allowCustom: true,
         validate: keyRule
+      },
+      chords: {
+        type: AttributeType.ENUM,
+        values: ['off', 'on'],
+        default: undefined, // unset: off
+        description: 'With a key set, chords on makes every note you play the chord of the key built on it (in d minor, d plays d minor and e plays e diminished), moving smoothly from one to the next unless leading is off',
+        ui: { control: 'select' }
       },
       snap: {
         type: AttributeType.ENUM,
@@ -1743,7 +1754,7 @@ const TRIGGER_SCHEMAS = {
       key: {
         type: AttributeType.ENUM,
         values: ['none', ...SCALE_NAMES.map(scale => `c ${scale}`)],
-        default: undefined, // unset: no key, the number keys play as they always have
+        default: undefined, // unset: no key
         description: 'Key while this note is held, a note and a scale (key g major)',
         ui: { control: 'select' },
         allowCustom: true,
@@ -1790,16 +1801,16 @@ const TRIGGER_SCHEMAS = {
         type: AttributeType.ENUM,
         values: ['none'], // Populated from chords.js via initializeChordValues()
         default: undefined, // no template line: a new key isn't a chord key
-        description: 'Chord played while this key is held (a chord key plays no note itself)',
+        description: 'Chord for the notes played while this key is held (minor); or a step of the key (IV), which plays that chord by itself',
         ui: { control: 'select' },
         allowCustom: true,
-        validate: chordRule
+        validate: heldChordRule
       },
       key: {
         type: AttributeType.ENUM,
         values: ['none', ...SCALE_NAMES.map(scale => `c ${scale}`)],
-        default: undefined, // unset: no key, the number keys play as they always have
-        description: 'Key while this is held, a note and a scale (key g major): the number keys play its chords',
+        default: undefined, // unset: no key
+        description: 'Key while this is held, a note and a scale (key g major). With latch on it stays until another such pad or key is pressed',
         ui: { control: 'select' },
         allowCustom: true,
         validate: keyRule
@@ -1998,7 +2009,7 @@ TRIGGER_SCHEMAS.pad = {
   attributes: Object.fromEntries(Object.entries(TRIGGER_SCHEMAS.key.attributes)
     .map(([name, attr]) => [name, { ...attr }])),
 };
-TRIGGER_SCHEMAS.pad.attributes.chord.description = 'Chord played while this pad is held';
+TRIGGER_SCHEMAS.pad.attributes.chord.description = 'Chord for the notes played while this pad is held (minor); or a step of the key (IV), which plays that chord by itself';
 TRIGGER_SCHEMAS.pad.attributes.from = FROM_ATTRIBUTE;
 
 // A controller button that sends a CC (127 pressed, 0 let go) can be a
@@ -2007,7 +2018,7 @@ for (const name of ['chord', 'mode', 'arp', 'strum', 'cycles', 'sets', 'latch', 
   'octave', 'voicing', 'register', 'adds']) {
   TRIGGER_SCHEMAS.cc.attributes[name] = { ...TRIGGER_SCHEMAS.key.attributes[name] };
 }
-TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord played while this button is held (it sends the CC at 64 or more)';
+TRIGGER_SCHEMAS.cc.attributes.chord.description = 'Chord for the notes played while this button is held (it sends the CC at 64 or more); or a step of the key (IV), which plays that chord by itself';
 TRIGGER_SCHEMAS.cc.attributes.mode.description = 'Play mode while this button is held';
 TRIGGER_SCHEMAS.cc.description = 'MIDI CC: a knob drives a variable (controls), or a button acts like a pad (chord, mode, scene, starts...)';
 
