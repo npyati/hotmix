@@ -101,7 +101,7 @@
   text-align: right;
   font-size: var(--text-md);
 }
-.loop-tools { gap: 12px; }
+.loop-tools { gap: 3px 12px; flex-wrap: wrap; }
 .loop-tools > button, #loop-example { padding: 7px 2px; }
 .loop-mode { gap: 0; border: 1px solid var(--text); }
 #sequencer .loop-mode button { padding: 6px 14px; }
