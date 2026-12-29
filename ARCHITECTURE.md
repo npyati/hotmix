@@ -195,6 +195,7 @@ heard; the native engine will run the same synth with no nodes at all.
 
 | File | What it does |
 | --- | --- |
+| `menus.js` | The top bar's file, view and help menus. |
 | `panel.js`, `panel-layout.js` | The instrument panel, generated from the store and schemas. |
 | `write-back.js` | Pure functions for panel-to-text edits. |
 | `filter.js` | The panel filter field. |

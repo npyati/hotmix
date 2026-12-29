@@ -1326,3 +1326,63 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 .write-bar-items::-webkit-scrollbar { display: none; }
+
+/* --------------------------------------------------------------------------
+   The top bar (CL-124): play, save and share with their icons, publish in a
+   ruled box, then file, view and help, each a ruled list (src/ui/menus.js)
+   -------------------------------------------------------------------------- */
+:root[data-theme="ruled"] .topbar-links { align-items: center; }
+:root[data-theme="ruled"] .topbar-links :is(button, a) { gap: 7px; min-height: 28px; }
+.topbar-links .icon { flex: none; }
+.topbar-links button:focus-visible,
+.topbar-links a:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+:root[data-theme="ruled"]:not([data-layout="player"]) .topbar-links .topbar-publish { padding: 0 10px; border: var(--rule); }
+.topbar-menu { position: relative; }
+:root[data-theme="ruled"] .topbar-menu-name::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: -3px 2px 0 0;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+:root[data-theme="ruled"]:not([data-layout="player"]) .topbar-publish + .topbar-menu { padding-left: 18px; border-left: var(--rule); }
+:root:not([data-layout="player"]) .topbar-menu-list {
+  display: none;
+  position: absolute;
+  z-index: 1000;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  background: var(--paper);
+  border: var(--rule);
+}
+:root:not([data-layout="player"]) .topbar-menu.open .topbar-menu-list { display: block; }
+:root[data-theme="ruled"]:not([data-layout="player"]) .topbar-menu-list :is(button, a) {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 10px;
+  text-align: left;
+  border-top: 1px solid var(--edge);
+}
+:root[data-theme="ruled"]:not([data-layout="player"]) .topbar-menu-list > :first-child { border-top: 0; }
+.topbar-menu-list kbd { margin-left: auto; padding: 0; background: none; border: 0; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+
+/* the phone: one list, every menu's lines in it */
+:root[data-layout="player"] :is(.topbar-menu, .topbar-menu-list) { display: contents; }
+:root[data-layout="player"] .topbar-links :is(.topbar-menu-name, kbd) { display: none; }
+:root[data-theme="ruled"][data-layout="player"][data-links="open"] .topbar-links .topbar-menu-name { display: none; }
+.topbar-more .icon { width: 20px; height: 20px; }
+/* a narrow window: the icons alone (their titles name them), so the
+   instrument's name keeps its place and nothing wraps */
+:root[data-theme="ruled"][data-layout="tabs"] .topbar-links { gap: 14px; flex-wrap: nowrap; }
+:root[data-layout="tabs"] .topbar-links > button .label { display: none; }
+@media (max-width: 1180px) {
+  /* (the logo's column only as wide as the logo: there's no room to line it up) */
+  :root[data-theme="ruled"][data-layout="wide"] .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  :root[data-theme="ruled"][data-layout="wide"] .topbar-links { gap: 14px; flex-wrap: nowrap; }
+  :root[data-layout="wide"] .topbar-links > button .label { display: none; }
+}
