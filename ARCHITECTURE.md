@@ -161,8 +161,9 @@ a few cents) when the new engine is chosen and loaded, and the browser's
 built-in nodes otherwise. Their params are AudioParams either way, so
 modulation, write-back and live edits don't know the difference. A
 processor's signature names its engine, so switching rebuilds the master
-chain; notes started after the switch use the new choice. The switch sits
-beside "playing" above the keyboard.
+chain; notes started after the switch use the new choice. There is no switch
+on screen: `?engine=` in the address or `window.hotmixEngines` in the console
+chooses one for a visit ([ENGINES.md](ENGINES.md)).
 The visualizer and recorder tap the master gain.
 
 In the browser, each AudioWorklet node carries a fixed cost that the
@@ -173,8 +174,8 @@ with its filter, envelope and level) is no faster than the browser's
 nodes, and the web app doesn't use it yet. The way to a faster engine is
 one node that plays many notes at once: the `synth` engine (Dec 20), which
 renders 32 notes with vibrato and a filter envelope in about 55% of the
-browser nodes' time. It is chosen with `?engine=synth` until it has been
-heard; the native engine will run the same synth with no nodes at all.
+browser nodes' time. It is now the default ([ENGINES.md](ENGINES.md)), and
+the iPhone app runs the same synth natively, with no nodes at all.
 
 ### `src/editor/` — the text
 
@@ -190,12 +191,20 @@ heard; the native engine will run the same synth with no nodes at all.
 | `variable-links.js` | A variable's name links to its definition (Cmd/Ctrl-click or F12). |
 | `section-colors.js`, `appearance.js` | Section colour dots; text size and line spacing. |
 | `loop-edits.js` | Text edits the sequencer makes: add a loop, track, phrase or song, append and extend steps. |
+| `palette-context.js`, `component-drop.js` | What the component palette (`src/ui/tray.js`) offers at the cursor, and where a dragged component lands. Pure functions of the text. |
+| `auto-names.js` | Shows, faintly, the name the parser gave a component written without one. |
+| `fold.js` | Folding by indentation. |
+| `locked.js` | `locked` under a section keeps typing and the panel from changing it. |
 
 ### `src/ui/` — everything around the text
 
 | File | What it does |
 | --- | --- |
 | `menus.js` | The top bar's file, view and help menus. |
+| `status.js` | The instrument's name beside the wordmark, its unsaved dot, and short messages. |
+| `search-dialog.js` | Search: instruments and modules, saved here, published or among the starters, to open, copy or use. |
+| `tray.js`, `write-bar.js` | The component palette left of the text, and its counterpart on a phone, above the on-screen keyboard. |
+| `play-mode.js`, `touch-controls.js` | Play mode, and the document's knobs, pads and keys as controls to click or touch. |
 | `panel.js`, `panel-layout.js` | The instrument panel, generated from the store and schemas. |
 | `write-back.js` | Pure functions for panel-to-text edits. |
 | `filter.js` | The panel filter field. |
