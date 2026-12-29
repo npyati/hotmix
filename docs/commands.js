@@ -52,7 +52,7 @@ export const APP_COMMANDS = [
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
     ['Night', 'Light ink on dark paper, or back to day. Also the day/night button in the top bar.'],
     ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
-    ['Modules', 'Find a module saved in this browser or published on hotmix.studio: use it (one line at the top, pinned to its version) or copy the block in.'],
+    ['Search', 'Find an instrument or a module, saved in this browser, published on hotmix.studio, or among the starters. Open an instrument or take a copy of it; use a module (one line at the top, pinned to its version) or copy the block in.'],
     ['Samples', 'The sample packs kept in this browser: find a sound, hear it, add it, or tick up to 16 and add them as a kit. See <a href="./oscillators.html#packs">sample packs</a>.'],
     ['Load Sample Pack…', 'Keep a zip of sounds in this browser to pick from. You can also drop one on the page.'],
     ['Load Sample Folder…', 'Keep a folder of sounds in this browser to pick from. You can also drop one on the page.'],

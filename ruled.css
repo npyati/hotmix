@@ -1174,7 +1174,7 @@
 /* Preferences (src/ui/preferences.js): a label, then its choices as words,
    the chosen one underlined in ink */
 #preferences { width: min(560px, calc(100vw - 40px)); }
-/* Modules (src/ui/modules-dialog.js): the same rows, with a search line */
+/* Search (src/ui/search-dialog.js): the same rows, with a search line */
 .samples-load.prefs-controls { margin: 10px 16px 0; justify-content: flex-start; font-size: 13px; }
 .samples-open {
   padding: 0;

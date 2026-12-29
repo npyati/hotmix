@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker from '../home/worker/index.js';
-import { moduleNames, usesIn, moduleIndex } from '../home/worker/modules.js';
+import { moduleNames, usesIn, moduleIndex, searchPublished } from '../home/worker/modules.js';
 import { listPage } from '../home/worker/pages.js';
 
 function fakeD1() {
@@ -84,7 +84,36 @@ describe('the module API', () => {
     expect(page.data).toContain('used in 1 instrument');
   });
 
-  it('the list page says when there are none', () => {
-    expect(listPage({ starters: [], published: [], modules: [] })).toContain('No modules published yet.');
+  it('finds instruments and modules with one search (CL-125)', async () => {
+    const both = await get('/api/search?q=echo');
+    expect(both).toMatchObject({ status: 200, cors: '*' });
+    expect(both.data.results.map((r) => `${r.kind} ${r.handle}/${r.name}`).sort()).toEqual([
+      'instrument ana/with echo', 'instrument nick/echoes', 'instrument nick/echoes', 'module nick/tape-echo',
+    ]);
+    expect(both.data.results.every((r) => !('row' in r) && !('text' in r))).toBe(true);
+    expect((await get('/api/search?q=tape module')).data.results).toEqual([expect.objectContaining({ kind: 'module', name: 'tape-echo', uses: 1 })]);
+    expect((await get('/api/search?q=zzz')).data.results).toEqual([]);
+    expect((await get('/api/search')).data.results).toHaveLength(4);
+
+    const found = (await get('/i/?q=tape')).data;
+    expect(found).toContain('nick/tape-echo');
+    expect(found).not.toContain('with echo');
+    expect(found).toContain('value="tape"');
+    const none = (await get(`/i/?q=${encodeURIComponent('<b>zz')}`)).data;
+    expect(none).toContain('Nothing published matches “&lt;b&gt;zz”.');
+    expect(none).not.toContain('<b>zz');
+  });
+
+  it('puts both kinds in one list, newest first, each marked', () => {
+    const rows = [
+      { id: 'b000000000', name: 'keys', handle: 'ana', text: 'device pad = MiniLab\n', created: 2 },
+      { id: 'a000000000', name: 'echoes', handle: 'nick', text: ECHO, created: 1 },
+    ];
+    expect(searchPublished(rows).map((r) => r.kind)).toEqual(['instrument', 'instrument', 'module']);
+    expect(searchPublished(rows, 'minilab').map((r) => r.name)).toEqual(['keys']);
+    const page = listPage({ starters: [], published: searchPublished(rows) });
+    expect(page).toContain('<span class="device">instrument, MiniLab</span>');
+    expect(page).toContain('<span class="device">module</span>');
+    expect(listPage({ starters: [], published: [] })).toContain('Nothing published yet.');
   });
 });

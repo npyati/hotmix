@@ -18,7 +18,7 @@ import { listPage, instrumentPage, publishPage, reportsPage, messagePage, descen
 import { STARTERS } from './starters.js';
 import { encodeShare } from './share.js';
 import { readName, writeName } from './doc-name.js';
-import { moduleIndex, moduleNames } from './modules.js';
+import { moduleIndex, moduleNames, searchPublished } from './modules.js';
 
 const SESSION_COOKIE = 'hm_session';
 const SESSION_DAYS = 90;
@@ -279,6 +279,11 @@ async function moduleApi(env, path, params) {
     if (!v || v.hidden) return json({ error: `Nothing is published at hotmix.studio/i/${version[1]}.` }, 404, OPEN);
     return json({ text: v.text, version: v.id, name: v.name, handle: v.handle }, 200, { ...OPEN, 'cache-control': 'public, max-age=31536000, immutable' });
   }
+  if (path === '/api/search') {
+    const rows = await publishedRows(env);
+    const found = searchPublished(rows, params.get('q'), descendantCounts(rows));
+    return json({ results: found.slice(0, 100).map(({ row, ...entry }) => entry) }, 200, { ...OPEN, 'cache-control': 'public, max-age=60' });
+  }
   if (path === '/api/modules') {
     const q = String(params.get('q') || '').trim().toLowerCase();
     const all = moduleIndex(await publishedRows(env));
@@ -298,10 +303,10 @@ async function moduleApi(env, path, params) {
 
 async function listInstruments(request, env) {
   try {
-    const { results } = await env.DB.prepare(
-      `SELECT ${VERSION_COLUMNS} FROM versions JOIN accounts ON accounts.id = versions.account_id WHERE versions.hidden = 0 ORDER BY versions.created DESC LIMIT 200`
-    ).all();
-    return html(listPage({ starters: STARTERS, published: results, counts: await familyCounts(env), modules: moduleIndex(await publishedRows(env)) }));
+    const rows = await publishedRows(env);
+    const counts = descendantCounts(rows);
+    const query = String(new URL(request.url).searchParams.get('q') || '').trim().slice(0, 100);
+    return html(listPage({ starters: STARTERS, published: searchPublished(rows, query, counts).slice(0, 200), counts, query }));
   } catch (e) {
     console.error('listing failed', e);
     return env.ASSETS.fetch(request); // the static list of starters
@@ -414,12 +419,12 @@ async function route(request, env) {
   if (path === '/reports') return reports(request, env, await currentAccount(request, env));
 
   if (path.startsWith('/api/')) {
-    // Modules and published texts, read by the instrument at
+    // Search, modules and published texts, read by the instrument at
     // play.hotmix.studio (src/module-store.js): public, from anywhere
-    if (method === 'GET' && (path === '/api/modules' || path.startsWith('/api/modules/') || path.startsWith('/api/versions/'))) {
+    if (method === 'GET' && (path === '/api/search' || path === '/api/modules' || path.startsWith('/api/modules/') || path.startsWith('/api/versions/'))) {
       return moduleApi(env, path, url.searchParams);
     }
-    if (method === 'OPTIONS' && (path.startsWith('/api/modules') || path.startsWith('/api/versions/'))) {
+    if (method === 'OPTIONS' && (path === '/api/search' || path.startsWith('/api/modules') || path.startsWith('/api/versions/'))) {
       return new Response(null, { status: 204, headers: OPEN });
     }
     if (path === '/api/children' && method === 'GET') {
