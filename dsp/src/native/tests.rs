@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::oscillator::Wave;
-use crate::synth::patch::{Adsr, OscPatch};
+use crate::synth::patch::{Adsr, FxPatch, OscPatch, MAX_FX};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::Arc;
@@ -40,6 +40,8 @@ const SR: f64 = 48000.0;
 
 fn saw_patch(release: f64) -> Patch {
     let osc = OscPatch {
+        fx_n: 0,
+        fx: [FxPatch::NONE; MAX_FX],
         wave: Wave::Sawtooth,
         octave: 0,
         detune: 0.0,
