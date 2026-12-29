@@ -17,7 +17,7 @@ import { instanceStore } from '../dsl/instance-store.js';
 import { variable_names } from '../dsl/name-pool.js';
 import { newInstrument } from '../track-instruments.js';
 
-const TRIGGER_DEFAULT_NAMES = { note: 'c4', key: 'f', pad: '1', cc: '74' };
+const TRIGGER_DEFAULT_NAMES = { note: 'c4', key: 'f', pad: '1', cc: '74', knob: '1', slider: '1' };
 
 function pickUnusedName() {
   const used = new Set(instanceStore.nameRegistry ? instanceStore.nameRegistry.keys() : []);
@@ -161,7 +161,7 @@ export function blockFor(kind, docText = '') {
   if (kind === 'loop') {
     // A track playing the document's first instrument, if it has one
     const instrument = /^instrument\s+([A-Za-z_][\w-]*)/m.exec(docText)?.[1];
-    return { lines: [`loop ${pickUnusedName()}`, `  track ${pickUnusedName()}`, ...(instrument ? [`    instrument ${instrument}`] : []), '    note c4', '    note e4', '    note g4', '    rest'], single: false };
+    return { already: /^loop(\s|$)/, lines: [`loop ${pickUnusedName()}`, `  track ${pickUnusedName()}`, ...(instrument ? [`    instrument ${instrument}`] : []), '    note c4', '    note e4', '    note g4', '    rest'], single: true };
   }
   if (kind === 'song') {
     // A song's rows name the loop's tracks
@@ -169,10 +169,29 @@ export function blockFor(kind, docText = '') {
     return { lines: ['song', `  2 bars ${tracks.join(' ') || 'keys'}`], single: true };
   }
   if (kind === 'variable') return { lines: [`variable ${pickUnusedName()} = 50`], single: false };
+  if (kind === 'pattern') return { lines: [`pattern ${pickUnusedName()}`, '  steps 8', '  1 c3', '  3 e3', '  5 g3', '  7 e3'], single: false };
+  if (kind === 'scene') {
+    // The document's first number, to start from
+    const v = /^variable\s+([A-Za-z_]\w*)\s*=\s*(-?\d*\.?\d+)/m.exec(docText);
+    return { lines: [`scene ${pickUnusedName()}`, `  ${v ? `${v[1]} ${v[2]}` : 'master.volume 50'}`], single: false };
+  }
+  if (kind === 'module') return { lines: [`module ${pickUnusedName()}`, '  input', '  setting amount = 40 [0, 100]', '  delay 300', '    mix amount'], single: false };
+  if (kind === 'list') return { lines: [`list ${pickUnusedName()} = one two three`], single: false };
+  if (kind === 'device') return { lines: ['device keys = minilab'], single: true, already: /^device\s+keys\b/ };
+  if (kind === 'name') return { lines: ['name untitled'], single: true, already: /^name\s/, top: true };
   if (kind === 'instrument') return { lines: newInstrument('felt', instanceStore).definition.split('\n'), single: false };
   const schema = TRIGGER_SCHEMAS[kind];
   if (!schema) return null;
-  const name = TRIGGER_DEFAULT_NAMES[kind];
+  let name = TRIGGER_DEFAULT_NAMES[kind];
+  if (['pad', 'knob', 'slider'].includes(kind)) {
+    // The next one not written yet
+    const used = new Set([...docText.matchAll(new RegExp(`^${kind}\\s+(\\d+)`, 'gm'))].map(m => Number(m[1])));
+    let n = 1;
+    while (used.has(n)) n++;
+    name = String(n);
+  }
+  const moved = ['knob', 'slider', 'wheel'].includes(kind) && /^variable\s+([A-Za-z_]\w*)\s*=\s*-?[\d.]+\s*\[/m.exec(docText)?.[1];
+  if (moved) return { lines: [...templateLines(name ? `${kind} ${name}` : kind, schema.attributes), `  controls ${moved}`], single: true };
   return { lines: templateLines(name ? `${kind} ${name}` : kind, schema.attributes), single: true };
 }
 
