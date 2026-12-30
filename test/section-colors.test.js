@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS,
@@ -48,5 +49,23 @@ describe('Section colours', () => {
   it('offers the least used colour for a new section', () => {
     const { colors } = colorsOf(['oscillator a', '  color yellow', 'oscillator b', '  color blue']);
     expect(['yellow', 'blue']).not.toContain(nextColor(colors));
+  });
+});
+
+describe("Ruled's palette", () => {
+  it('gives each colour name a colour that looks like its name', () => {
+    const css = readFileSync(new URL('../ruled.css', import.meta.url), 'utf8');
+    const hue = (hex) => {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const max = Math.max(r, g, b); const d = max - Math.min(r, g, b);
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    const ranges = { red: [0, 14], orange: [15, 44], yellow: [45, 69], green: [80, 160], blue: [200, 250], pink: [290, 345] };
+    for (const name of PALETTE) {
+      const h = hue(css.match(new RegExp(`--spray-${name}: (#[0-9A-Fa-f]{6})`))[1]);
+      expect(h, name).toBeGreaterThanOrEqual(ranges[name][0]);
+      expect(h, name).toBeLessThanOrEqual(ranges[name][1]);
+    }
   });
 });

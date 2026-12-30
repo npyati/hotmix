@@ -15,6 +15,7 @@ import { parser, initializeParser } from './dsl/parser.js';
 import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
+import { createChordLift } from './engine/chord-lift.js';
 import { Transport } from './engine/transport.js';
 import { loadNewEngine, chosenEngine, chooseEngine, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
 import workletUrl from './engine/dsp/worklet.js?worker&url';
@@ -755,6 +756,7 @@ function setSustain(down) {
   if (!down) {
     for (const inputId of sustainedNotes) stopNote(inputId);
     sustainedNotes.clear();
+    chordLift.pedalUp();
   }
 }
 
@@ -812,8 +814,8 @@ function midiKeyScope(note, portName = '') {
 }
 
 // Press or lift a modifier (a chord key, pad or button). Pressing a chord
-// changes the chord of held notes; lifting leaves it: a chord, once it has
-// sounded, lasts as long as its note
+// changes the chord of held notes; lifting it takes the chord away again,
+// and the held notes sound on (src/engine/chord-lift.js)
 function holdModifier(scope, down, velocity = 127) {
   // `latch on`: one press holds it, the next lets it go; lifting does nothing
   const latch = isLatch(scope);
@@ -837,7 +839,7 @@ function holdModifier(scope, down, velocity = 127) {
       else writeVariable(write.name, write.value);
     }
     activeModifierScopes.add(scope);
-    if (isChordScope(scope)) revoiceHeldNotes();
+    if (isChordScope(scope)) chordLift.pressed();
     playNumeral(scope, velocity);
   } else {
     activeModifierScopes.delete(scope);
@@ -855,6 +857,12 @@ function holdModifier(scope, down, velocity = 127) {
   else if (instanceStore.holdsSettings(scope) || instanceStore.getTriggerAttribute(scope, 'turns')) audioEngine?.applySnapshot();
   // A section that changes key relabels the keys that play its steps
   if (setsKey) markDefinedKeys();
+  if (!down && isChordScope(scope)) liftChord({ pedal: sustainDown && !latch });
+}
+
+const chordLift = createChordLift(() => revoiceHeldNotes());
+function liftChord({ pedal = sustainDown } = {}) {
+  chordLift.lifted({ pedal, others: [...activeModifierScopes].some(s => isChordScope(s) && !isLatch(s)) });
 }
 
 // `chord IV` on a pad, key or button plays that step of the key by itself
@@ -1072,8 +1080,13 @@ function releaseMIDIState() {
   for (const inputId of [...noteHandles.keys()]) {
     if (inputId.startsWith('midi-') || (inputId.startsWith('step-') && (!inputId.startsWith('step-key_') || MIDI_KEY_SCOPE.test(inputId.slice(5))))) stopNote(inputId);
   }
+  const before = activeModifierScopes.size;
   for (const scope of [...activeModifierScopes]) {
     if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) activeModifierScopes.delete(scope);
+  }
+  if (activeModifierScopes.size < before) {
+    instanceStore.setHeldScopes(activeModifierScopes);
+    liftChord();
   }
   if (audioEngine) {
     audioEngine.setBend(0);
@@ -1360,8 +1373,7 @@ function activeMusicalKey() {
 
 // A chord key (key scope with chord or play) changes what held notes sound:
 // re-voice them so pressing it acts immediately, like a chord instrument
-// where one hand picks the chord and the other the root. Lifting it
-// changes nothing: the chord latches for the life of the note
+// where one hand picks the chord and the other the root
 function isChordKey(key) {
   return isChordScope(`key_${key}`);
 }
@@ -1616,12 +1628,21 @@ document.addEventListener('blur', (e) => {
       if (keyElement) keyElement.classList.remove('active');
     });
     activeKeys.clear();
+    const before = activeModifierScopes.size;
     // (computer keys only: a MIDI key section, `key c1`, ends in a digit
     // and stays held, like the MIDI notes)
     for (const scope of [...activeModifierScopes]) {
       if (!scope.startsWith('key_') || MIDI_KEY_SCOPE.test(scope)) continue;
+      // (a latched chord stays until its key is pressed again)
+      if (isLatch(scope) && !numeralOf(scope)) continue;
       activeModifierScopes.delete(scope);
+      markLatched(scope, false);
       stopNote(`step-${scope}`);
+    }
+    // A MIDI note still held gives up a chord let go of here
+    if (activeModifierScopes.size < before) {
+      instanceStore.setHeldScopes(activeModifierScopes);
+      liftChord();
     }
   }
 }, true);

@@ -51,6 +51,8 @@ class UIGenerator {
     const color = this.sectionColors.get(key);
     if (!color) return;
     section.classList.add('has-section-color');
+    // A colour the text sets is on the controls too, not only the square
+    section.classList.toggle('has-set-color', color.explicit);
     section.style.setProperty('--sec', color.css);
   }
 
@@ -239,9 +241,13 @@ class UIGenerator {
     };
     // The card's own colour square follows at once (the text is re-read
     // without rebuilding the panel, so it would otherwise wait)
+    let own = null; // the colour the card had, for a drag that is dropped
     const preview = (css) => {
       const c = el.closest('.has-section-color');
-      if (c && css) c.style.setProperty('--sec', css);
+      if (!c) return;
+      own ??= c.style.getPropertyValue('--sec');
+      c.style.setProperty('--sec', css || own);
+      c.classList.toggle('has-set-color', !!css);
     };
     const buttons = values.map(name => {
       const b = document.createElement('button');
@@ -772,6 +778,7 @@ class UIGenerator {
         control.classList.add('compact-row');
         if (color) {
           control.classList.add('has-section-color');
+          control.classList.toggle('has-set-color', color.explicit);
           control.style.setProperty('--sec', color.css);
         }
         section.appendChild(control);

@@ -9,6 +9,7 @@ import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
 import { AudioEngine } from '../src/engine/engine.js';
 import { combineChords, walkStep } from '../src/engine/voicing.js';
+import { createChordLift, LIFT_TOGETHER_MS } from '../src/engine/chord-lift.js';
 import { fakeContext, manualTransport } from './helpers/fake-audio.js';
 
 initializeChordValues();
@@ -268,5 +269,61 @@ describe('with one note at a time', () => {
     second.off();
     expect(engine.handles.size).toBe(0);
     expect(live(engine, second)).toHaveLength(0);
+  });
+});
+
+describe('letting go of a chord key', () => {
+  const held = lines(...BASE.filter(l => !/chord major/.test(l)), 'key 1', '  chord minor', 'key 2', '  chord dominant7');
+  const tones = (engine, handle) => live(engine, handle).filter(v => v.part === 'chord').map(midiOf).sort();
+
+  it('the added notes go and the held note sounds on, not struck again', () => {
+    const { engine, ctx } = setup(held);
+    const chord = engine.noteOn(60, { keyScope: 'key_1', chordScopes: ['key_1'] });
+    const root = live(engine, chord).find(v => midiOf(v) === 60);
+    ctx.currentTime = 0.5;
+    const alone = engine.noteOn(60, { from: chord });
+    expect(tones(engine, alone)).toEqual([60]);
+    expect(live(engine, alone)[0]).toBe(root);
+    expect([...engine.voices.values()].filter(v => v.startTime >= 0.5)).toHaveLength(0);
+    expect([...engine.voices.values()].filter(v => !v.released)).toHaveLength(1);
+  });
+
+  it('another key still down takes over', () => {
+    const { engine, ctx } = setup(held);
+    const both = engine.noteOn(60, { keyScope: 'key_2', chordScopes: ['key_1', 'key_2'] });
+    const kept = live(engine, both).find(v => midiOf(v) === 63);
+    ctx.currentTime = 0.5;
+    const one = engine.noteOn(60, { keyScope: 'key_1', chordScopes: ['key_1'], from: both });
+    expect(tones(engine, one)).toEqual([60, 63, 67]);
+    expect(live(engine, one)).toContain(kept);
+  });
+
+  it('waits for the pedal, and for a second key let go with it', () => {
+    vi.useFakeTimers();
+    const revoice = vi.fn();
+    const lift = createChordLift(revoice);
+    lift.lifted();
+    expect(revoice).toHaveBeenCalledTimes(1);
+    lift.lifted({ pedal: true });
+    expect(revoice).toHaveBeenCalledTimes(1);
+    lift.pedalUp();
+    lift.pedalUp();
+    expect(revoice).toHaveBeenCalledTimes(2);
+    // two keys, the second up 20 ms after the first: one change
+    lift.lifted({ others: true });
+    vi.advanceTimersByTime(20);
+    lift.lifted();
+    vi.advanceTimersByTime(200);
+    expect(revoice).toHaveBeenCalledTimes(3);
+    // one key up while the other stays: its chord, a moment later
+    lift.lifted({ others: true });
+    vi.advanceTimersByTime(LIFT_TOGETHER_MS);
+    expect(revoice).toHaveBeenCalledTimes(4);
+    // a new chord pressed meanwhile is the only change
+    lift.lifted({ others: true });
+    lift.pressed();
+    vi.advanceTimersByTime(200);
+    expect(revoice).toHaveBeenCalledTimes(5);
+    vi.useRealTimers();
   });
 });

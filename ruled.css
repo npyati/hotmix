@@ -12,6 +12,8 @@
 
 :root[data-theme="ruled"] {
   --paper: #faf9f6;
+  --ruler-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0.5 8V0M10 8V5M20 8V5M30 8V5M40 8V5M50 8V3M60 8V5M70 8V5M80 8V5M90 8V5M100 8V0M110 8V5M120 8V5M130 8V5M140 8V5M150 8V3M160 8V5M170 8V5M180 8V5M190 8V5M199.5 8V0' stroke='%23000' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' fill='none'/%3E%3C/svg%3E");
   --ink: #000000;
   --spot: #ec008c;
   --spot-blend: multiply;
@@ -54,6 +56,8 @@
 /* Night: the same look with paper and ink swapped (src/ui/themes.js,
    NIGHT_TOKENS, sets these inline; here for the first paint) */
 :root[data-theme="ruled"][data-night] {
+  --ruler-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0.5 8V0M10 8V5M20 8V5M30 8V5M40 8V5M50 8V3M60 8V5M70 8V5M80 8V5M90 8V5M100 8V0M110 8V5M120 8V5M130 8V5M140 8V5M150 8V3M160 8V5M170 8V5M180 8V5M190 8V5M199.5 8V0' stroke='%23ece9e2' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23ece9e2' fill='none'/%3E%3C/svg%3E");
   --paper: #161513;
   --ink: #ece9e2;
   --spot-blend: screen;
@@ -123,15 +127,16 @@
 }
 /* Each section keeps its colour dot (in the document and beside its name
    in the panel). By default the six section colours are the logo's: its
-   cyan, magenta and yellow, and the red, green and blue where they
-   overlap. A section's own `color` line still wins. */
+   magenta and yellow, the red, green and blue where the inks overlap,
+   and orange, which looks like its name (Nick, Dec 29; it was the cyan).
+   A section's own `color` line still wins. */
 :root[data-theme="ruled"] {
   --spray-yellow: #FFFF00;
   --spray-blue: #0000FF;
   --spray-green: #00FF00;
   --spray-red: #FF0000;
   --spray-pink: #FF00FF;
-  --spray-orange: #00FFFF;
+  --spray-orange: #FF8000;
 }
 
 /* --------------------------------------------------------------------------
@@ -496,8 +501,13 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A narrow cell has room for its label only: the range would sit on top of it */
+@container (max-width: 100px) {
+  :root[data-theme="ruled"] .slider-container .value-range { display: none; }
 }
 :root[data-theme="ruled"] .slider-container .slider-value {
   grid-area: value;
@@ -542,8 +552,8 @@
   height: 52px;
   margin: -40px 0 0;
   background:
-    linear-gradient(var(--bar, var(--ink)), var(--bar, var(--ink))) left bottom / var(--fill) 2px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0.5 8V0M10 8V5M20 8V5M30 8V5M40 8V5M50 8V3M60 8V5M70 8V5M80 8V5M90 8V5M100 8V0M110 8V5M120 8V5M130 8V5M140 8V5M150 8V3M160 8V5M170 8V5M180 8V5M190 8V5M199.5 8V0' stroke='%23000' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E") left bottom / 100% 10px no-repeat;
+    linear-gradient(var(--bar, var(--ink)), var(--bar, var(--ink))) left bottom / var(--fill) var(--bar-weight, 2px) no-repeat,
+    var(--ruler-ticks) left bottom / 100% 10px no-repeat;
   cursor: ew-resize;
 }
 :root[data-theme="ruled"] .slider-container input[type="range"]::-webkit-slider-thumb {
@@ -566,6 +576,14 @@
 :root[data-theme="ruled"] .slider-container:has(input[type="range"]:active),
 :root[data-theme="ruled"] .slider-container.is-changing,
 :root[data-theme="ruled"] .slider-container.is-modulated { --bar: var(--magenta); }
+
+/* A section with a `color` of its own: its controls take it. The bar and
+   the underlines are heavier, so a light colour still shows on paper */
+:root[data-theme="ruled"] .has-set-color .slider-container,
+:root[data-theme="ruled"] .slider-container.has-set-color { --bar: var(--sec); --bar-weight: 5px; }
+:root[data-theme="ruled"] .has-set-color .choice-words button[aria-pressed="true"],
+:root[data-theme="ruled"] .has-set-color .slider-container select,
+:root[data-theme="ruled"] .slider-container.has-set-color :is(select, .choice-words button[aria-pressed="true"]) { border-bottom: 4px solid var(--sec); }
 
 :root[data-theme="ruled"] .slider-container .slider-source {
   grid-area: source;
@@ -759,7 +777,7 @@
   -webkit-appearance: none;
   appearance: none;
   padding: 0 22px 2px 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' fill='none'/%3E%3C/svg%3E") right 2px center / 10px 6px no-repeat;
+  background: var(--select-arrow) right 2px center / 10px 6px no-repeat;
   border: 0;
   border-bottom: 2px solid var(--ink);
   font-family: var(--font-ui);

@@ -36,6 +36,8 @@ async function run() {
   keyboard.dispatchEvent(new win.KeyboardEvent('keydown', { key: ',', bubbles: true }));
   const both = engine.handles.size === 2;
   view.focus();
+  // (a page that isn't in front gets no blur event of its own)
+  if (!win.document.hasFocus()) keyboard.dispatchEvent(new win.FocusEvent('blur'));
   report('keyboard blur releases only its own G3',
     both && engine.handles.size === 1 && engine.handles.has(held.id));
   held.off();
