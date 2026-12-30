@@ -3,11 +3,12 @@
 //! callback. Notes are scheduled to the sample; render() allocates nothing.
 
 pub mod audio;
+pub mod effects;
 pub mod modulator;
 pub mod patch;
 pub mod voice;
 
-use patch::{Patch, CONTROLS, MAX_FX, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
+use patch::{Patch, CONTROLS, FX_VALUES, MAX_FX, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
 use voice::{Globals, Voice};
 
 /// Notes at once: the engine's 64, plus room for the ones it steals to
@@ -60,8 +61,9 @@ pub struct Live {
     pub osc: [[Smooth; OSC_LIVE]; MAX_OSCS],
     pub mods: [[Smooth; 2]; MAX_MODS],
     pub amounts: [Smooth; MAX_ROUTES],
-    /// Each oscillator's own effects' three values
-    pub fx: [[[Smooth; 3]; MAX_FX]; MAX_OSCS],
+    /// Each oscillator's own effects' values, and how many effects it has
+    pub fx: [[[Smooth; FX_VALUES]; MAX_FX]; MAX_OSCS],
+    fx_n: [usize; MAX_OSCS],
 }
 
 impl Live {
@@ -106,8 +108,8 @@ impl Live {
         self.amounts[r].now
     }
     #[inline]
-    pub fn fx(&self, i: usize, k: usize, v: usize) -> f64 {
-        self.fx[i][k][v].now
+    pub fn fx(&self, i: usize, k: usize) -> [f64; FX_VALUES] {
+        self.fx[i][k].map(|v| v.now)
     }
 
     fn set(&mut self, patch: &Patch, glide: bool) {
@@ -117,6 +119,7 @@ impl Live {
             for (k, v) in values.iter().enumerate() {
                 put(&mut self.osc[i][k], *v);
             }
+            self.fx_n[i] = o.fx_n;
             for (k, fx) in o.fx.iter().enumerate().take(o.fx_n) {
                 for (v, value) in fx.values.iter().enumerate() {
                     put(&mut self.fx[i][k][v], *value);
@@ -149,8 +152,8 @@ impl Live {
         for s in self.amounts.iter_mut() {
             s.step(k);
         }
-        for o in self.fx.iter_mut() {
-            for fx in o.iter_mut() {
+        for (o, n) in self.fx.iter_mut().zip(self.fx_n) {
+            for fx in o.iter_mut().take(n) {
                 for s in fx.iter_mut() {
                     s.step(k);
                 }
@@ -225,7 +228,8 @@ impl Synth {
                     osc: [[Smooth::default(); OSC_LIVE]; MAX_OSCS],
                     mods: [[Smooth::default(); 2]; MAX_MODS],
                     amounts: [Smooth::default(); MAX_ROUTES],
-                    fx: [[[Smooth::default(); 3]; MAX_FX]; MAX_OSCS],
+                    fx: [[[Smooth::default(); FX_VALUES]; MAX_FX]; MAX_OSCS],
+                    fx_n: [0; MAX_OSCS],
                 })
                 .collect(),
             voices: (0..MAX_VOICES).map(|i| Voice::new(sample_rate, (seed ^ 0x9E37_79B9_7F4A_7C15).wrapping_mul(i as u64 + 1) | 1)).collect(),
@@ -263,13 +267,33 @@ impl Synth {
     /// (waves, octaves, envelope times, unison); the live values (detune,
     /// volume, cutoff, resonance, spread, width, rates, depths, amounts)
     /// glide to the new ones when the patch has the same parts, else jump.
+    /// Allocates the memory its effects need, when no patch before needed as much.
     pub fn set_patch(&mut self, slot: usize, mut patch: Patch) {
+        let kinds = patch.oscs.iter().flat_map(|o| o.fx.iter().take(o.fx_n)).map(|e| e.kind);
+        for (at, kind) in kinds.enumerate().take(effects::VOICE_FX) {
+            let n = effects::memory(kind, self.sample_rate);
+            for voice in self.voices.iter_mut() {
+                voice.reserve_effect(at, n);
+            }
+        }
         self.swap_patch(slot, &mut patch);
+    }
+
+    /// Memory for every effect any patch could have, so that swap_patch
+    /// never needs more: a native host calls this once, before it plays
+    pub fn reserve_effects(&mut self) {
+        let n = effects::most_memory(self.sample_rate);
+        for voice in self.voices.iter_mut() {
+            for at in 0..effects::VOICE_FX {
+                voice.reserve_effect(at, n);
+            }
+        }
     }
 
     /// As set_patch, but the old patch comes back in `patch` instead of
     /// being dropped here: a native host swaps on the audio thread and
-    /// frees the old one elsewhere, so rendering never frees memory
+    /// frees the old one elsewhere, so rendering never frees memory. An
+    /// effect that wasn't given memory (reserve_effects) passes the sound by
     pub fn swap_patch(&mut self, slot: usize, patch: &mut Patch) {
         if slot >= MAX_PATCHES {
             return;

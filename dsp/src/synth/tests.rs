@@ -849,7 +849,9 @@ fn with_fx(mut o: OscPatch, fx: &[FxPatch]) -> OscPatch {
     o
 }
 
-fn fx(kind: FxKind, values: [f64; 3]) -> FxPatch {
+fn fx<const N: usize>(kind: FxKind, some: [f64; N]) -> FxPatch {
+    let mut values = [0.0; FX_VALUES];
+    values[..N].copy_from_slice(&some);
     FxPatch { kind, mode: Mode::Lowpass, values }
 }
 
@@ -958,6 +960,77 @@ fn effects_decode_from_the_flat_form_and_a_changed_kind_starts_over() {
     let mut short = data.clone();
     short.truncate(30);
     assert!(Patch::decode(&short).is_none());
+}
+
+const HELD_FX: [(FxKind, [f64; FX_VALUES]); 7] = [
+    (FxKind::Chorus, [10.0, 100.0, 100.0, 0.0, 0.0]),
+    (FxKind::Flanger, [100.0, 100.0, 100.0, 0.0, 0.0]),
+    (FxKind::Phaser, [100.0, 100.0, 50.0, 0.0, 0.0]),
+    (FxKind::Eq, [24.0, 24.0, 24.0, 12.0, 0.0]),
+    (FxKind::Tape, [100.0, 100.0, 100.0, 100.0, 0.0]),
+    (FxKind::Shift, [4800.0, 100.0, 0.0, 0.0, 0.0]),
+    (FxKind::Compressor, [-100.0, 20.0, 0.0, 0.0, 0.0]),
+];
+
+#[test]
+fn effects_that_hold_the_sound_stay_finite_at_their_furthest_and_end() {
+    for rate in [22050.0, 44100.0, 48000.0, 96000.0, 192000.0] {
+        for (a, first) in HELD_FX.iter().enumerate() {
+            let second = HELD_FX[(a + 3) % HELD_FX.len()];
+            for unison in [1, 3] {
+                let mut o = with_fx(osc(Wave::Sawtooth), &[fx(first.0, first.1), fx(second.0, second.1)]);
+                o.unison = unison;
+                o.envelope = Adsr { attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.0 };
+                let mut s = Synth::new(rate, 1);
+                s.set_patch(0, patch(vec![o]));
+                s.note_on(1, 0, 110.0, 1.0, 100.0, 45.0, 0, Overrides::none());
+                let n = (rate * 0.2) as usize;
+                s.note_off(1, n as u64, f64::INFINITY);
+                let (l, r) = render(&mut s, n);
+                assert!(l.iter().chain(&r).all(|v| v.is_finite()), "{:?} at {rate}", first.0);
+                assert!(peak(&l[n / 2..]) > 1e-4, "{:?} is heard", first.0);
+                // Both tails and the fade, and no longer
+                render(&mut s, (rate * 0.14) as usize);
+                assert_eq!(s.active_voices(), 0, "{:?} ends", first.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_effect_without_memory_passes_the_sound_by_and_reserved_memory_is_enough_for_any() {
+    for (kind, values) in HELD_FX {
+        let o = with_fx(osc(Wave::Sine), &[fx(kind, values)]);
+        let play = |ready: &dyn Fn(&mut Synth)| {
+            let mut s = Synth::new(SR, 1);
+            ready(&mut s);
+            let mut p = patch(vec![o]);
+            s.swap_patch(0, &mut p); // as a native host's audio thread does: never allocates
+            s.note_on(1, 0, 220.0, 1.0, 100.0, 57.0, 0, Overrides::none());
+            render(&mut s, 4800).0
+        };
+        let bare = play(&|_| {});
+        assert!(bare.iter().all(|v| v.is_finite()));
+        let reserved = play(&|s| s.reserve_effects());
+        let mut web = Synth::new(SR, 1);
+        web.set_patch(0, patch(vec![o]));
+        web.note_on(1, 0, 220.0, 1.0, 100.0, 57.0, 0, Overrides::none());
+        assert_eq!(reserved, render(&mut web, 4800).0, "{kind:?}");
+    }
+}
+
+#[test]
+fn the_wider_effects_decode_beside_the_first_ones() {
+    let mut data = vec![1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    data.extend([0.0, 0.0, 0.0, 100.0, 1.0, 20.0, 100.0, -1.0, 20000.0, 0.0, 0.0, 0.0, 1.0, 0.05, 50.0, 0.0]);
+    data.extend([3.0, 0.0, 30.0, 80.0, 0.0, 10.0, -20.0, 12.0, 30.0, 3.0, 250.0, 1.0, 40.0, 0.0, 0.0]);
+    let p = Patch::decode(&data).unwrap();
+    let kinds: Vec<FxKind> = p.oscs[0].fx.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [FxKind::Distortion, FxKind::Compressor, FxKind::Pan]);
+    assert_eq!(p.oscs[0].fx[1].values, [-20.0, 12.0, 30.0, 3.0, 250.0]);
+    assert_eq!(p.oscs[0].fx[2].values[0], 40.0);
+    data.truncate(33); // the compressor cut short
+    assert!(Patch::decode(&data).is_none());
 }
 
 #[test]

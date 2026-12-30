@@ -15,6 +15,19 @@ const MOD_EXT_FIELDS = 8;
 export const SYNTH_MAX_FX = 3;
 const FX_FIELDS = 4;
 const FX_KINDS = { distortion: 0, pan: 1, filter: 2, crush: 3 };
+/** The kinds with room for five values: each one's number, and its settings as the language names them, in the order the synth reads them */
+const FX_WIDE_FIELDS = 6;
+const FX_WIDE = {
+  chorus: [4, ['rate', 'depth', 'mix']],
+  flanger: [5, ['rate', 'depth', 'mix']],
+  phaser: [6, ['rate', 'depth', 'mix']],
+  eq: [7, ['low', 'mid', 'high', 'tilt']],
+  tape: [8, ['wobble', 'flutter', 'hiss', 'saturation']],
+  shift: [9, ['pitch', 'mix']],
+  compressor: [10, ['threshold', 'ratio', 'knee', 'attack', 'release']],
+};
+/** The settings the synth reads of one of those effects, or null for another kind */
+export const effectSettings = (kind) => (Object.hasOwn(FX_WIDE, kind) ? FX_WIDE[kind][1] : null);
 /** Values a steps modulator holds at most */
 export const SYNTH_MAX_STEPS = 64;
 
@@ -77,8 +90,9 @@ export function encodePatch(patch) {
   const steps = ext ? mods.filter(m => m.kind === 'steps').reduce((n, m) => n + Math.min(SYNTH_MAX_STEPS, (m.values || []).length), 0) : 0;
   // The effects extension follows when any oscillator has effects of its own
   const fx = oscs.some(o => o.effects?.length);
-  const fxCount = (o) => Math.min(SYNTH_MAX_FX, o.effects?.length ?? 0);
-  const fxLength = fx ? oscs.reduce((n, o) => n + 1 + fxCount(o) * FX_FIELDS, 0) : 0;
+  const fxOf = (o) => (o.effects || []).slice(0, SYNTH_MAX_FX);
+  const fxFields = (e) => (effectSettings(e.kind) ? FX_WIDE_FIELDS : FX_FIELDS);
+  const fxLength = fx ? oscs.reduce((n, o) => n + 1 + fxOf(o).reduce((m, e) => m + fxFields(e), 0), 0) : 0;
   const data = new Float32Array(PATCH_HEADER + oscs.length * OSC_FIELDS + mods.length * MOD_FIELDS + routes.length * ROUTE_FIELDS
     + (ext ? mods.length * MOD_EXT_FIELDS + steps : 0) + fxLength);
   data.set([1, oscs.length, mods.length, routes.length, patch.drift ?? 0, patch.bendRange ?? 0, ext ? 1 : 0, fx ? 1 : 0]);
@@ -130,10 +144,17 @@ export function encodePatch(patch) {
   }
   if (fx) {
     // Each oscillator: how many, then each [kind, three values]:
-    // distortion [amount, mix %], pan [position], filter [mode, cutoff, resonance], crush [bits, rate, mix %]
+    // distortion [amount, mix %], pan [position], filter [mode, cutoff, resonance], crush [bits, rate, mix %];
+    // or, for the wide kinds, [kind, five values]
     for (const o of oscs) {
-      data[at++] = fxCount(o);
-      for (const e of (o.effects || []).slice(0, SYNTH_MAX_FX)) {
+      data[at++] = fxOf(o).length;
+      for (const e of fxOf(o)) {
+        const settings = effectSettings(e.kind);
+        if (settings) {
+          data.set([FX_WIDE[e.kind][0], ...settings.map(name => e[name] ?? 0)], at);
+          at += FX_WIDE_FIELDS;
+          continue;
+        }
         const values = e.kind === 'filter' ? [MODES[e.mode] ?? 0, e.cutoff ?? 20000, e.resonance ?? 0]
           : e.kind === 'pan' ? [e.position ?? 0, 0, 0]
             : e.kind === 'crush' ? [e.bits ?? 8, e.rate ?? 12000, e.mix ?? 100]

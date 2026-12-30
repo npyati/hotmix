@@ -15,8 +15,8 @@
  *  - no oscillator sounds for this note
  *  - an oscillator plays `wave harmonics` or `wave shape` (a PeriodicWave)
  *  - an oscillator has effects of its own (`effect` under it) the synth
- *    hasn't got, or whose settings are modulated; its distortion, pan,
- *    filters and crush it runs per note (dsp/src/synth/voice.rs), and a
+ *    hasn't got, or whose settings are modulated; the rest it runs
+ *    per note (dsp/src/synth/effects.rs), and a
  *    delay or reverb (and what follows) is where the synth plays into when
  *    `note.chained` says so (osc-effects.js, synth-split.js)
  *  - more than three such effects on one oscillator, or four on a note
@@ -41,25 +41,28 @@ import {
 import { envelopeOf, playGroupOf, sampleOf } from './voice.js';
 import { readWave } from '../dsl/wave-shape.js';
 import { oscillatorEffects, splitEffects } from './osc-effects.js';
-import { SYNTH_MAX_FX } from './dsp/patch-format.js';
+import { SYNTH_MAX_FX, effectSettings } from './dsp/patch-format.js';
 
-/** Effects of their own one note's oscillators hold together (dsp/src/synth/voice.rs VOICE_FX) */
+/** Effects of their own one note's oscillators hold together (dsp/src/synth/effects.rs VOICE_FX) */
 export const VOICE_FX = 4;
 
 /**
  * One of an oscillator's own per-note effects as the synth runs it, or
- * null when it can't yet: a kind it hasn't got (chorus, flanger, phaser,
- * eq, tape, shift, a compressor), or one whose settings are modulated
+ * null when it can't yet: a kind it hasn't got, or one whose settings are
+ * modulated
  */
 function ownEffect(store, effect, scopeKey, num) {
   const attrs = currentComponent(store, effect).attributes || {};
   if (Object.values(attrs).some(v => modulationRefs(store, v).length)) return null;
-  const n = (attr) => num(effect, attr);
+  // (a setting with no default of its own says what it is while unset)
+  const n = (attr) => num(effect, attr) ?? COMPONENT_SCHEMAS[effect.type].attributes[attr].unset;
   switch (effect.type) {
     case 'distortion': return { kind: 'distortion', amount: n('amount'), mix: n('mix') };
     case 'pan': return { kind: 'pan', position: Math.max(-100, Math.min(100, n('position'))) };
     case 'crush': return { kind: 'crush', bits: n('bits'), rate: n('rate'), mix: n('mix') };
     default: {
+      const settings = effectSettings(effect.type);
+      if (settings) return { kind: effect.type, ...Object.fromEntries(settings.map(name => [name, n(name)])) };
       if (!FILTER_TYPES.has(effect.type)) return null;
       const band = bandOf(effect.type, (attr) => attrs[attr] !== undefined, (attr) => n(attr));
       return { kind: 'filter', mode: effect.type, cutoff: band.frequency, resonance: band.q };

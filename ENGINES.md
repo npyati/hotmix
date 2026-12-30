@@ -102,10 +102,9 @@ its oscillators, and an oscillator's own delay or reverb is a chain shared
 by its notes, as on browser voices. A start that lands a block late in one
 of them catches its oscillators' phase up, so the parts stay together.
 
-An oscillator's own distortion, pan, filters and crush run inside the
-synth (`dsp/PATCH.md`, the effects extension). These still play on
-`voice.js`: an oscillator's own chorus, flanger, phaser, eq, tape, shift or
-compressor; an own effect whose setting is modulated; more than 3 own
+An oscillator's own effects run inside the synth (`dsp/PATCH.md`, the
+effects extension), but for a delay or reverb, as above. These still play on
+`voice.js`: an own effect whose setting is modulated; more than 3 own
 effects on an oscillator, or 4 on a note; an oscillator heard on one way
 driving one on another (FM, ring, sync), or a random, noise or random lfo
 modulator read on two ways; harmonics, drawn shapes, and unison above 8;

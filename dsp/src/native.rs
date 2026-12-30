@@ -422,6 +422,8 @@ unsafe impl Send for NativeEngine {}
 
 impl NativeEngine {
     pub fn new(sample_rate: f64, seed: u64) -> NativeEngine {
+        let mut synth = Synth::new(sample_rate, seed);
+        synth.reserve_effects();
         NativeEngine {
             sample_rate,
             commands: Spsc::new(4096),
@@ -431,7 +433,7 @@ impl NativeEngine {
             active: AtomicU32::new(0),
             peak: AtomicU32::new(0),
             dropped: AtomicU32::new(0),
-            audio: UnsafeCell::new(Audio { synth: Synth::new(sample_rate, seed), master: Master::new(sample_rate), ended: [0; 128] }),
+            audio: UnsafeCell::new(Audio { synth, master: Master::new(sample_rate), ended: [0; 128] }),
         }
     }
 

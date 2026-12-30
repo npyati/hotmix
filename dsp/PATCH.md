@@ -35,6 +35,12 @@ directly.
       { kind: 'pan', position: -0.5 },                     // -1..1, as a StereoPannerNode
       { kind: 'filter', mode: 'lowpass', cutoff: 800, resonance: 0.7 },  // a band arrives as centre and Q
       { kind: 'crush', bits: 8, rate: 0.5, mix: 1 },       // crush.rs
+      // These take their settings as the language writes them (percent, dB, ms):
+      { kind: 'chorus', rate: 0.8, depth: 30, mix: 50 },   // and flanger, phaser: Hz, percent, percent
+      { kind: 'eq', low: 0, mid: 0, high: 0, tilt: 0 },    // dB
+      { kind: 'tape', wobble: 20, flutter: 10, hiss: 5, saturation: 30 },
+      { kind: 'shift', pitch: 1200, mix: 50 },             // cents
+      { kind: 'compressor', threshold: -20, ratio: 12, knee: 30, attack: 3, release: 250 },
     ],
   }],
   modulators: [
@@ -97,11 +103,24 @@ When the header's field 7 is 1, the effects extension follows (after the modulat
 
 | Part | Count | Fields |
 | --- | --- | --- |
-| Effects | each oscillator, in order | its number of effects (0..3), then 4 for each: kind (0 distortion, 1 pan, 2 filter, 3 crush), then distortion: amount, mix, 0; pan: position, 0, 0; filter: mode (as an oscillator's), cutoff, resonance; crush: bits, rate, mix |
+| Effects | each oscillator, in order | its number of effects (0..3), then for each its kind and values. Kinds 0 to 3 take 4 numbers: kind (0 distortion, 1 pan, 2 filter, 3 crush), then distortion: amount, mix, 0; pan: position, 0, 0; filter: mode (as an oscillator's), cutoff, resonance; crush: bits, rate, mix. Kinds 4 to 10 take 6: kind (4 chorus, 5 flanger, 6 phaser, 7 eq, 8 tape, 9 shift, 10 compressor), then chorus, flanger, phaser: rate (Hz), depth, mix (percent), 0, 0; eq: low, mid, high, tilt (dB), 0; tape: wobble, flutter, hiss, saturation (percent), 0; shift: pitch (cents), mix (percent), 0, 0, 0; compressor: threshold (dB), ratio, knee (dB), attack, release (ms) |
 
 A mono oscillator (one copy) stays mono through a distortion, filter or
-crush and becomes stereo at a pan, as a StereoPannerNode makes it. A
+crush, and through a phaser, eq, tape or shift. It becomes stereo at a pan,
+as a StereoPannerNode makes it, and at a chorus, flanger or compressor. A
 voice holds 4 effects' state in all; the host never sends a note more.
+
+Kinds 4 to 10 (`dsp/src/synth/effects.rs`) sound as the browser's nodes make
+them in `component-factory.js`; `scripts/own-effects-reference.mjs` renders
+those in a real browser for `test/synth-own-effects.test.js` to compare. Their
+sweeps start at 0 with the note. They hold the sound for a moment, so a note
+ends once its envelope has and that moment has passed (at most 60 ms for each
+effect, and a 5 ms fade); tape hiss lasts as long as the note is held.
+
+The memory they hold the sound in is allocated by `Synth::set_patch`, for the
+effects a patch names. A native host swaps patches on its audio thread, where
+nothing may allocate, so `NativeEngine::new` reserves it all at the start
+(`Synth::reserve_effects`: about 7.5 MB at 48 kHz).
 
 A steps modulator without the extension is refused. A free-running lfo's
 phase counts from the synth's clock (`synth_set_frame`); a knob or pad is

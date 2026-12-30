@@ -7,50 +7,81 @@ use std::f64::consts::PI;
 
 const WINDOW_MS: f64 = 60.0;
 
-pub struct Shift {
-    buffer: Vec<f32>,
+/// The read heads, over a delay line their owner keeps (`line_len` samples,
+/// silent to begin with, the same one each tick)
+#[derive(Clone, Copy, Debug)]
+pub struct Heads {
     write: usize,
     window: f64, // samples
     phase: f64,  // 0..1, the first head's place in its window
+    /// What the ratio was worked out from
+    cents: f64,
+    ratio: f64,
 }
 
-impl Shift {
-    pub fn new(sample_rate: f64) -> Shift {
+impl Heads {
+    pub fn new(sample_rate: f64) -> Heads {
         let window = (WINDOW_MS * sample_rate.max(1.0) / 1000.0).round().max(16.0);
-        Shift { buffer: vec![0.0; window as usize + 8], write: 0, window, phase: 0.0 }
+        Heads { write: 0, window, phase: 0.0, cents: 0.0, ratio: 1.0 }
+    }
+
+    /// How long a line they need
+    pub fn line_len(sample_rate: f64) -> usize {
+        Heads::new(sample_rate).window as usize + 8
     }
 
     #[inline]
-    fn read(&self, delay: f64) -> f64 {
-        let size = self.buffer.len();
+    fn read(&self, line: &[f32], delay: f64) -> f64 {
+        let size = line.len();
         let mut pos = self.write as f64 - 1.0 - delay;
         while pos < 0.0 {
             pos += size as f64;
         }
         let i = pos as usize % size;
         let frac = pos - pos.floor();
-        let a = self.buffer[i] as f64;
-        let b = self.buffer[if i + 1 == size { 0 } else { i + 1 }] as f64;
+        let a = line[i] as f64;
+        let b = line[if i + 1 == size { 0 } else { i + 1 }] as f64;
         a + (b - a) * frac
     }
 
     /// One sample, shifted by `cents`
     #[inline]
-    pub fn tick(&mut self, x: f64, cents: f64) -> f64 {
+    pub fn tick(&mut self, line: &mut [f32], x: f64, cents: f64) -> f64 {
         let cents = if cents.is_finite() { cents.clamp(-4800.0, 4800.0) } else { 0.0 };
-        let ratio = 2f64.powf(cents / 1200.0);
-        self.buffer[self.write] = if x.is_finite() { x as f32 } else { 0.0 };
-        self.write = if self.write + 1 == self.buffer.len() { 0 } else { self.write + 1 };
+        if cents != self.cents {
+            self.cents = cents;
+            self.ratio = 2f64.powf(cents / 1200.0);
+        }
+        line[self.write] = if x.is_finite() { x as f32 } else { 0.0 };
+        self.write = if self.write + 1 == line.len() { 0 } else { self.write + 1 };
         // The delay shrinks (higher) or grows (lower) by 1 - ratio a sample
-        self.phase += (1.0 - ratio) / self.window;
+        self.phase += (1.0 - self.ratio) / self.window;
         self.phase -= self.phase.floor();
         let mut out = 0.0;
         for head in 0..2 {
             let p = (self.phase + head as f64 * 0.5).fract();
             let gain = 0.5 - 0.5 * (2.0 * PI * p).cos();
-            out += self.read(p * (self.window - 1.0)) * gain;
+            out += self.read(line, p * (self.window - 1.0)) * gain;
         }
         out
+    }
+}
+
+/// One channel, with a line of its own
+pub struct Shift {
+    line: Vec<f32>,
+    heads: Heads,
+}
+
+impl Shift {
+    pub fn new(sample_rate: f64) -> Shift {
+        Shift { line: vec![0.0; Heads::line_len(sample_rate)], heads: Heads::new(sample_rate) }
+    }
+
+    /// One sample, shifted by `cents`
+    #[inline]
+    pub fn tick(&mut self, x: f64, cents: f64) -> f64 {
+        self.heads.tick(&mut self.line, x, cents)
     }
 
     pub fn process(&mut self, input: &[f32], output: &mut [f32], cents: &[f32]) {

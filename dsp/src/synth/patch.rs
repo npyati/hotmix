@@ -13,7 +13,12 @@ pub const MAX_MODS: usize = 16;
 pub const MAX_ROUTES: usize = 32;
 /// Effects an oscillator holds of its own (the effects extension)
 pub const MAX_FX: usize = 3;
+/// Fields for each: its kind, then its values. The first kinds have three
+/// values, those from WIDE_FX on five
 pub const FX_FIELDS: usize = 4;
+pub const FX_WIDE_FIELDS: usize = 6;
+const WIDE_FX: i32 = 4;
+pub const FX_VALUES: usize = 5;
 /// Recordings one synth holds at once
 pub const MAX_SAMPLES: usize = 64;
 /// A sample plays at its recorded speed when its oscillator sounds this (c4)
@@ -76,7 +81,7 @@ pub struct Adsr {
 }
 
 /// An effect of an oscillator's own, heard per note after its envelope
-/// (osc-effects.js): what kind, and its three values
+/// (osc-effects.js): what kind, and its values
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FxKind {
     /// amount, mix (percent)
@@ -87,17 +92,31 @@ pub enum FxKind {
     Filter,
     /// bits, rate (Hz), mix (percent)
     Crush,
+    /// rate (Hz), depth, mix (percent)
+    Chorus,
+    /// rate (Hz), depth, mix (percent)
+    Flanger,
+    /// rate (Hz), depth, mix (percent)
+    Phaser,
+    /// low, mid, high, tilt (dB)
+    Eq,
+    /// wobble, flutter, hiss, saturation (percent)
+    Tape,
+    /// pitch (cents), mix (percent)
+    Shift,
+    /// threshold (dB), ratio, knee (dB), attack, release (ms)
+    Compressor,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct FxPatch {
     pub kind: FxKind,
     pub mode: Mode,
-    pub values: [f64; 3],
+    pub values: [f64; FX_VALUES],
 }
 
 impl FxPatch {
-    pub const NONE: FxPatch = FxPatch { kind: FxKind::Pan, mode: Mode::Lowpass, values: [0.0; 3] };
+    pub const NONE: FxPatch = FxPatch { kind: FxKind::Pan, mode: Mode::Lowpass, values: [0.0; FX_VALUES] };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -441,23 +460,31 @@ impl Patch {
     }
 
     /// The effects extension, from `at`: for each oscillator, how many
-    /// effects, then each one's [kind, three values]
+    /// effects, then each one's [kind, three values, or five]
     fn decode_fx(data: &[f32], mut at: usize, oscs: &mut [OscPatch]) -> Option<()> {
         for o in oscs.iter_mut() {
             let n = *data.get(at)? as usize;
             at += 1;
-            if n > MAX_FX || data.len() < at + n * FX_FIELDS {
+            if n > MAX_FX {
                 return None;
             }
             for k in 0..n {
-                let f = &data[at..at + FX_FIELDS];
-                at += FX_FIELDS;
+                let fields = if *data.get(at)? as i32 >= WIDE_FX { FX_WIDE_FIELDS } else { FX_FIELDS };
+                let f = data.get(at..at + fields)?;
+                at += fields;
                 let finite = |v: f32| if v.is_finite() { v as f64 } else { 0.0 };
                 let kind = match f[0] as i32 {
                     0 => FxKind::Distortion,
                     1 => FxKind::Pan,
                     2 => FxKind::Filter,
                     3 => FxKind::Crush,
+                    4 => FxKind::Chorus,
+                    5 => FxKind::Flanger,
+                    6 => FxKind::Phaser,
+                    7 => FxKind::Eq,
+                    8 => FxKind::Tape,
+                    9 => FxKind::Shift,
+                    10 => FxKind::Compressor,
                     _ => return None,
                 };
                 let mode = if kind == FxKind::Filter {
@@ -469,7 +496,11 @@ impl Patch {
                 } else {
                     Mode::Lowpass
                 };
-                let values = if kind == FxKind::Filter { [finite(f[2]), finite(f[3]), 0.0] } else { [finite(f[1]), finite(f[2]), finite(f[3])] };
+                let mut values = [0.0; FX_VALUES];
+                let from = if kind == FxKind::Filter { 2 } else { 1 };
+                for (value, v) in values.iter_mut().zip(&f[from..]) {
+                    *value = finite(*v);
+                }
                 o.fx[k] = FxPatch { kind, mode, values };
             }
             o.fx_n = n;

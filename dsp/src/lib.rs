@@ -8,6 +8,7 @@
 //!   saturating band state
 //! - `reverb`: an eight-line feedback delay network with input diffusion
 //! - `drive`: the distortion curve at four times the sample rate
+//! - `compressor`: the browsers' own compressor, for a note's oscillator
 //! - `crush`: fewer bits and a lower sample rate
 //! - `shift`: pitch shift by two crossfaded read heads
 //! - `limiter`: a stereo-linked lookahead limiter for master peaks
@@ -21,6 +22,7 @@
 //! Everything is allocated when a processor is made; processing a block
 //! allocates nothing.
 
+pub mod compressor;
 pub mod crush;
 pub mod drive;
 pub mod ffi;

@@ -374,8 +374,8 @@ describe('1: notes routed into a mix or to a send play on the Rust synth', async
     expect(chain.users.size).toBe(0);
   });
 
-  it('an oscillator with a distortion of its own plays on the synth (CL-46); a chorus still on browser voices', () => {
+  it('an oscillator with a distortion of its own or a chorus of its own plays on the synth (CL-46)', () => {
     expect(play(['oscillator', '  wave sawtooth', '  distortion 30'])).toMatchObject({ synth: 1, browser: 0 });
-    expect(play(['oscillator', '  wave sawtooth', '  chorus 0.8'])).toMatchObject({ synth: 0, browser: 1 });
+    expect(play(['oscillator', '  wave sawtooth', '  chorus 0.8'])).toMatchObject({ synth: 1, browser: 0 });
   });
 });

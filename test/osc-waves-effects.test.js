@@ -263,13 +263,16 @@ describe('effects on an oscillator', () => {
     expect(downstream(b1).has(chains[0].input)).toBe(false);
   });
 
-  it('an oscillator with a distortion of its own plays on the synth; a chorus of its own on browser nodes', () => {
+  it('an oscillator with a distortion of its own plays on the synth, and so does a chorus; a modulated one on browser nodes', () => {
     const { engine, store } = setup(DOC, { engine: 'synth' });
     expect(patchFor(engine, store)).not.toBeNull();
     expect(voicesOf(engine, engine.noteOn(60))[0]).toBeInstanceOf(SynthVoice);
     const chorus = setup(lines('oscillator a', '  wave sawtooth', '  effect wob', 'chorus wob'), { engine: 'synth' });
-    expect(patchFor(chorus.engine, chorus.store)).toBeNull();
-    expect(voicesOf(chorus.engine, chorus.engine.noteOn(60))[0]).toBeInstanceOf(Voice);
+    expect(patchFor(chorus.engine, chorus.store)).not.toBeNull();
+    expect(voicesOf(chorus.engine, chorus.engine.noteOn(60))[0]).toBeInstanceOf(SynthVoice);
+    const moved = setup(lines('lfo slow', 'oscillator a', '  wave sawtooth', '  effect wob', 'chorus wob', '  depth 30', '    modulation slow'), { engine: 'synth' });
+    expect(patchFor(moved.engine, moved.store)).toBeNull();
+    expect(voicesOf(moved.engine, moved.engine.noteOn(60))[0]).toBeInstanceOf(Voice);
   });
 
   it('nothing is inherited: no effect line, no effects', () => {

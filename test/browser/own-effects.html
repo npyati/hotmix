@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- An oscillator's own effects through the browser's own nodes, for
+     comparison with the Rust synth. Opened by scripts/own-effects-reference.mjs,
+     which collects what it renders. No speaker output. -->
+<meta charset="utf-8">
+<title>HOT MIX own effects</title>
+<script type="module">
+import {
+  AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
+} from '../../src/dsl/schemas.js';
+import { InstanceStore } from '../../src/dsl/instance-store.js';
+import { Parser } from '../../src/dsl/parser.js';
+import { AudioEngine } from '../../src/engine/engine.js';
+import { buildPatch } from '../../src/engine/synth-patch.js';
+import { createProcessor } from '../../src/engine/component-factory.js';
+import { oscillatorEffects } from '../../src/engine/osc-effects.js';
+import { loadNewEngine, _setChosen } from '../../src/engine/dsp/next.js';
+import { Synth } from '../../src/engine/dsp/kernel.js';
+import workletUrl from '../../src/engine/dsp/worklet.js?worker&url';
+import { CASES, SAMPLE_RATE } from './own-effects-cases.js';
+
+initializeChordValues();
+const SCHEMAS = { AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils };
+
+function parse(doc) {
+  const store = new InstanceStore();
+  const { errors } = new Parser(SCHEMAS, store).parse(doc.join('\n'));
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  return store;
+}
+
+/** The note without its effects, at full volume: what reaches them */
+function plainNote(ctx, c) {
+  const store = parse(c.doc.filter(l => !/^ {2}effect /.test(l)));
+  const { components } = new AudioEngine(ctx, store)._componentsForNote('note_a3', null);
+  const { patch } = buildPatch({ store, components, scopeKey: 'note_a3', env: { velocity: 127, midi: 57 } });
+  const volume = patch.oscillators[0].volume / 100;
+  patch.oscillators[0].volume = 100;
+  const synth = new Synth(SAMPLE_RATE, 1);
+  synth.setPatch({ ...patch, drift: 0 }, 0);
+  synth.noteOn(1, c.freq, { frame: 0 });
+  synth.noteOff(1, Math.round(c.hold * SAMPLE_RATE));
+  const n = Math.round(c.length * SAMPLE_RATE);
+  const l = new Float32Array(n);
+  const r = new Float32Array(n);
+  synth.render(l, r);
+  synth.free();
+  return { l, r, stereo: patch.oscillators[0].unison > 1, volume };
+}
+
+const post = (name, l, r) => fetch(`/own-effects-result?name=${encodeURIComponent(name)}`, {
+  method: 'POST', body: new Blob([l, r]),
+});
+
+/** The plain note through the effects' own browser nodes */
+async function throughNodes(c) {
+  const ctx = new OfflineAudioContext(2, Math.round(c.length * SAMPLE_RATE), SAMPLE_RATE);
+  await loadNewEngine(ctx, workletUrl);
+  const { l, r, stereo, volume } = plainNote(ctx, c);
+  const buffer = ctx.createBuffer(stereo ? 2 : 1, l.length, SAMPLE_RATE);
+  buffer.copyToChannel(l, 0);
+  if (stereo) buffer.copyToChannel(r, 1);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const store = parse(c.doc);
+  let head = source;
+  for (const effect of oscillatorEffects(store, store.getComponent('tone'))) {
+    const proc = createProcessor(ctx, store, effect, 'note_a3', { when: 0 });
+    head.connect(proc.input);
+    head = proc.output;
+  }
+  const level = ctx.createGain();
+  level.gain.value = volume;
+  head.connect(level).connect(ctx.destination);
+  source.start(0);
+  const out = await ctx.startRendering();
+  await post(`nodes/${c.name}`, out.getChannelData(0), out.getChannelData(1));
+}
+
+/** A whole note in the engine, from START: on browser voices ('new'), and on the synth */
+const START = 0.128;
+async function whole(c, engineName) {
+  _setChosen(engineName);
+  const ctx = new OfflineAudioContext(2, Math.round((START + c.length) * SAMPLE_RATE), SAMPLE_RATE);
+  await loadNewEngine(ctx, workletUrl);
+  const engine = new AudioEngine(ctx, parse(c.doc));
+  engine.applySnapshot();
+  const note = engine.noteOn(57, { when: START });
+  const kind = [...engine.voices.values()][0]?.constructor.name;
+  note.off({ when: START + c.hold });
+  engine._synthHost?.flush();
+  // (rendering waits while the synth's messages reach the audio thread)
+  ctx.suspend(START / 2).then(async () => {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    ctx.resume();
+  });
+  const out = await ctx.startRendering();
+  await post(`${engineName}/${c.name}/${kind}`, out.getChannelData(0), out.getChannelData(1));
+}
+
+try {
+  _setChosen('new');
+  for (const c of CASES) await throughNodes(c);
+  if (location.search.includes('whole')) {
+    for (const c of CASES) for (const name of ['new', 'synth']) await whole(c, name);
+  }
+  await fetch('/own-effects-result?done=1', { method: 'POST' });
+} catch (e) {
+  await fetch(`/own-effects-result?error=${encodeURIComponent(e?.stack || e)}`, { method: 'POST' });
+}
+</script>
