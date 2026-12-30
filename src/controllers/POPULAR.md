@@ -27,12 +27,37 @@ what their knobs send), M-Audio Oxygen 49 MKV (preset
 contents not listed), Studiologic SL88 mk2 (stick and pedal functions are
 settings without stated defaults). Alesis V25 MKII: its MKII guide wasn't
 found, and the V-series guides give no knob or pad defaults, so only the
-V49 MKII's keys and wheels are drawn. Roland SP-404MKII: its chart gives
-pad notes by MIDI mode, but the note map wasn't read yet. Nektar SE25/SE49/SE61:
+V49 MKII's keys and wheels are drawn. Nektar SE25/SE49/SE61:
 Nektar's guides return 404 and weren't found elsewhere.
 
+Also read (2026-12-29) and not drawn, for the same reason: Native Instruments
+Maschine MK3 (its MIDI template is made in Controller Editor, whose manual
+doesn't list the factory one), Akai MPC Sample, MPC One and MPC Live (their
+guides describe the MIDI settings and pad note maps to choose from, not the
+numbers they start with), Akai MPX8 (its chart gives channel 10, but a pad's
+note is set per kit), Behringer FCB1010 (the guide gives the default channel
+and no CC table), Donner N-25 (the guide calls its range "C3-C5" without
+saying which C is 60, and lists a modulation default of 64 with no control
+named), Ableton Push 3 and Move (no note or CC table found), Melbourne
+Instruments Roto-Control (no default numbers found). Nektar Pacer: its default
+preset sends program changes, which a drawing can't hold.
+
+Maker's numbers not found or not reachable on 2026-12-29, only other people's
+copies or nothing: Synido TempoPad P16 and TempoKEY, M-VAVE SMK-37 (original),
+SMK-25, SMC-PAD and SMC-Mixer, midiplus AKM320, Behringer X-Touch (its
+MIDI-mode document returns a server error), Akai MIDImix, Native Instruments
+Maschine Mikro MK3, ESI Xkey, Intuitive Instruments Exquis, Nektar Impact
+GX49 mk3. Not looked for yet: the Umelody controllers, M-VAVE Chocolate Plus,
+Rockville M25, DaierTek, RockJam RJMK25, Donner STARRYCTRL and STARRYKEY-37
+PLAY, Akai MPC Key 37.
+
+Drawn in part, because the guide lists only some numbers: Donner STARRYPAD
+(pads), Novation FLkey 2, M-Audio Oxygen Pro, Alesis Vortex Wireless 2 and
+Behringer Swing (keys, wheels or strips, pedal or volume). Each file says what
+it leaves out.
+
 Every drawing's layout was checked against the maker's or a dealer's
-top-down product photo on 2026-12-24 or 2026-12-25, cited in its header. Photos can't
+product photo on 2026-12-24, 2026-12-25 or 2026-12-29, cited in its header. Photos can't
 show note numbers: where a manual doesn't give a keyboard's default range,
 the file says the range is a convention.
 
@@ -93,19 +118,19 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 7 | Akai Professional APC mini MK2 | 8×8 pad grid + 9 faders | `akai-apc-mini-mk2` | AMZ #7; TH-C Top #2 |
 | 8 | Novation Launchkey 61 MK4 | 61 keys + pads + knobs/faders | `novation-launchkey-61-mk4` | TH-K Top #5, pop #3; AMZ-BSR #4 (MK4 family) |
 | 9 | M-Audio Keystation 49 MK3 | 49 keys, minimal controls | `m-audio-keystation-49-mk3` | AMZ #6; TH-K Top #9 |
-| 10 | Native Instruments Kontrol S88 MK3 | 88 weighted keys + knobs/screen |  | TH-K Top #1, cat #1 |
+| 10 | Native Instruments Kontrol S88 MK3 | 88 weighted keys + knobs/screen | `native-instruments-kontrol-s88-mk3` | TH-K Top #1, cat #1 |
 | 11 | Novation Launchpad Mini MK3 | 8×8 pad grid | `novation-launchpad-mini-mk3` | AMZ #10; TH-C Top #6 |
 | 12 | Akai Professional MPK Mini Play MK3 | 25 mini keys + pads + speaker |  | AMZ #9; ASI 300/mo; TH-K pop #18 |
 | 13 | Novation Launch Control XL 3 | knobs + faders | `novation-launch-control-xl-3` | TH-C Top #1, pop #1; AMZ #33 |
 | 14 | Ableton Push 2 | 8×8 pad grid + encoders | `ableton-push-2` | RV25 DSC #1; RV26 #2 (mostly used sales) |
 | 15 | Arturia MicroFreak | synth, 25-key touch keyboard, MIDI out | `arturia-microfreak` | RV25 SY #1; AMZ-BSR #10 Synthesizer & Workstation Keyboards |
 | 16 | Teenage Engineering EP-133 K.O. II | groovebox/sampler, 12 pads | `teenage-engineering-ep-133` | RV25 DSC #5; RV26 #3 (MusicRadar); AMZ-BSR #3 Audio Samplers |
-| 17 | Donner STARRYPAD (16 pads, 2 faders) | 16 pads + faders/knobs |  | AMZ #2 (+ other Donner pad listings at #19, #29) |
+| 17 | Donner STARRYPAD (16 pads, 2 faders) | 16 pads + faders/knobs | `donner-starrypad` | AMZ #2 (+ other Donner pad listings at #19, #29) |
 | 18 | Akai Professional MPD218 | 16 pads + knobs | `akai-mpd218` | AMZ #8 |
-| 19 | Roland SP-404MKII | sampler, 16 pads (MIDI out) |  | RV26 #1; RV25 DSC #2; TH-S pop #10 |
-| 20 | Donner DMK-25 Pro | 25 mini keys + 8 pads + OLED |  | AMZ #5; Walmart best seller |
+| 19 | Roland SP-404MKII | sampler, 16 pads (MIDI out) | `roland-sp-404mkii` | RV26 #1; RV25 DSC #2; TH-S pop #10 |
+| 20 | Donner DMK-25 Pro | 25 mini keys + 8 pads + OLED | `donner-dmk-25-pro` | AMZ #5; Walmart best seller |
 | 21 | Arturia KeyStep Pro | 37 keys + 4-track sequencer, CV | `arturia-keystep-pro` | MR "best overall"; RV25 DSC #13; TH-K cat #15 |
-| 22 | Native Instruments Kontrol S49 MK3 | 49 keys + knobs/screen |  | TH-K Top #6, cat #10 |
+| 22 | Native Instruments Kontrol S49 MK3 | 49 keys + knobs/screen | `native-instruments-kontrol-s49-mk3` | TH-K Top #6, cat #10 |
 | 23 | Arturia KeyLab 61 mk3 | 61 keys + pads/faders/knobs | `arturia-keylab-61-mk3` | TH-K Top #7 (white), pop #7/#8 (Ultra/black); AMZ #31 |
 | 24 | Novation Launchpad X | 8×8 pressure pads | `novation-launchpad-x` | MR pad guide #1; TH-C pop #23; AMZ-BSR #10 (Launchpad family) |
 | 25 | Elektron Digitakt / Digitakt II | groovebox/sampler, MIDI sequencer |  | RV25 DSC #3 and #6; RV26 top 5; TH-S Top #2 (II) |
@@ -131,7 +156,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 45 | Novation FLkey Mini / FLkey 2 Mini | 25 mini keys + 16 pads |  | AMZ #73; AMZ-BSR #21 MIDI Keyboards (FLkey 2 Mini); MR "best for FL Studio"; TH-K pop #12 |
 | 46 | Ableton Push 3 | 8×8 pads, standalone option |  | TH-G #18; AMZ-BSR #15 DAW Controllers |
 | 47 | Ableton Move | 32 pads, standalone |  | RV25 DSC #12; TH-G #13 |
-| 48 | Akai Professional APC40 MKII | 5×8 clip grid + faders |  | TH-C Top #9; AMZ-BSR #3 DAW Controllers |
+| 48 | Akai Professional APC40 MKII | 5×8 clip grid + faders | `akai-apc40-mkii` | TH-C Top #9; AMZ-BSR #3 DAW Controllers |
 | 49 | PreSonus ATOM | 16 pads + knobs | `presonus-atom` | AMZ #34 |
 | 50 | Umelody JP-1 | 16 RGB pads, wireless |  | AMZ #20 |
 | 51 | Umelody JK-25 | 25 keys + 8 pads, wireless |  | AMZ #25 |
@@ -145,7 +170,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 59 | Behringer X-Touch | motorised-fader DAW surface |  | TH-C Top #5; TH-DAW #1 |
 | 60 | Akai Professional MIDImix | faders + knobs |  | TH-C pop #6; TH-DAW #13 |
 | 61 | Rockville M25 | 25 keys, BT |  | AMZ #40 |
-| 62 | Alesis Vortex Wireless 2 | keytar controller |  | AMZ #41; TH bargains |
+| 62 | Alesis Vortex Wireless 2 | keytar controller | `alesis-vortex-wireless-2` | AMZ #41; TH bargains |
 | 63 | DaierTek 25-key mini | 25 mini keys + 8 pads, BT |  | AMZ #39 |
 | 64 | RockJam RJMK25 | 25 keys + pads |  | AMZ #44 |
 | 65 | Native Instruments Maschine Mikro MK3 | 16 pads |  | TH-DAW #26; AMZ-BSR #39 DJ Controllers |
@@ -153,7 +178,7 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 67 | **M-VAVE SMK-37 Pro / Elite** | 37 keys + 16 pads, FM synth (Pro) | `m-vave-smk-37-pro` | AMZ #47 (Pro/Elite share one rank); another Pro listing #75 |
 | 68 | Korg nanoKEY2 | 25 slim keys | `korg-nanokey2` | AMZ #51 |
 | 69 | Native Instruments Komplete Kontrol M32 | 32 mini keys | `native-instruments-komplete-kontrol-m32` | AMZ #55; TH-K cat #18 |
-| 70 | Novation FLkey 2 49/61 | 49/61 keys + pads |  | TH-K pop #14 (61), cat #30 (49) |
+| 70 | Novation FLkey 2 49/61 | 49/61 keys + pads | `novation-flkey-2-49`, `novation-flkey-2-61` | TH-K pop #14 (61), cat #30 (49) |
 | 71 | Novation Launchkey 37 MK4 | 37 keys + pads | `novation-launchkey-37-mk4` | TH-K pop #10, cat #39 |
 | 72 | Donner STARRYCTRL | wireless fader/knob mixer controller |  | AMZ #58 |
 | 73 | M-VAVE SMC-Mixer | 8 faders + 43 buttons, BT |  | AMZ #68 |
@@ -168,11 +193,11 @@ Sweetwater, Reverb's live 90-day pages and Amazon UK/DE refused automated access
 | 82 | Melbourne Instruments Roto-Control | 8 motorised knobs |  | AMZ #95; TH-DAW #27 |
 | 83 | Korg microKEY Air 25 | 25 keys, BT | `korg-microkey-25` | AMZ #98 |
 | 84 | Nektar Pacer | MIDI footswitch controller |  | AMZ #100 |
-| 85 | Expressive E Osmose (49/61) | MPE keyboard |  | TH-K pop #20, cat #9; Thomann Top Sellers #1 in an earlier snapshot |
+| 85 | Expressive E Osmose (49/61) | MPE keyboard | `expressive-e-osmose-49` (the 49) | TH-K pop #20, cat #9; Thomann Top Sellers #1 in an earlier snapshot |
 | 86 | Studiologic SL88 mk2 | 88 weighted keys |  | TH-K cat #5 |
 | 87 | M-Audio Keystation 61 / 88 MK3 | 61/88 keys | `m-audio-keystation-61-mk3`, `m-audio-keystation-88-mk3` | TH-K cat #21 / #23 |
-| 88 | M-Audio Oxygen Pro 49/61/Mini | keys + pads |  | TH-K pop #24, cat #29 / #38 |
-| 89 | Behringer Swing | 32 keys + sequencer, CV |  | TH-K pop #16, cat #25 |
+| 88 | M-Audio Oxygen Pro 49/61/Mini | keys + pads | `m-audio-oxygen-pro-49`, `m-audio-oxygen-pro-61` (not the Mini) | TH-K pop #24, cat #29 / #38 |
+| 89 | Behringer Swing | 32 keys + sequencer, CV | `behringer-swing` | TH-K pop #16, cat #25 |
 | 90 | Intuitive Instruments Exquis | hex MPE pad grid |  | TH-K hot deals; cat #27 (Exquis+) |
 | 91 | Novation Launch Control 3 | knobs + faders | `novation-launch-control-3` | TH-C pop #14 |
 | 92 | Novation Circuit Tracks | groovebox, 32 pads | `novation-circuit-tracks` | TH-G #15; AMZ-BSR #18 Tabletop Synthesizers |
