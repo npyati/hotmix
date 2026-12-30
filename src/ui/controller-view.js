@@ -160,6 +160,9 @@ function knobAngle(binding) {
   return -135 + f * 270;
 }
 
+/** How much bigger than usual the drawing's lettering is, set by drawingSVG */
+let lettering = 1;
+
 function drawControl(k) {
   const cls = (extra = '') => `ctl ctl-${k.kind}${extra}${picker?.controlId === k.id && picker.note === undefined ? ' picked' : ''}${lit.has(k.id) ? ' lit' : ''}`;
   if (k.kind === 'keys') return drawKeys(k);
@@ -181,19 +184,19 @@ function drawControl(k) {
     return `<g class="${cls(bound)}" ${attrs}>
       <circle class="ctl-hit" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}"/>
       <line class="ctl-mark" x1="${r1(cx + Math.cos(a) * r * 0.35)}" y1="${r1(cy + Math.sin(a) * r * 0.35)}" x2="${r1(cx + Math.cos(a) * r * 0.9)}" y2="${r1(cy + Math.sin(a) * r * 0.9)}"/>
-      ${k.label ? `<text class="ctl-num" x="${r1(cx)}" y="${r1(cy + 1.4)}">${esc(k.label)}</text>` : ''}
-      <text class="ctl-caption" x="${r1(cx)}" y="${r1(y + h + 5)}">${esc(caption)}</text>
+      ${k.label ? `<text class="ctl-num" x="${r1(cx)}" y="${r1(cy + 1.4 * lettering)}">${esc(k.label)}</text>` : ''}
+      <text class="ctl-caption" x="${r1(cx)}" y="${r1(y + h + 5 * lettering)}">${esc(caption)}</text>
     </g>`;
   }
   if (k.kind === 'strip' || k.kind === 'fader') {
     const vertical = h >= w;
     const inner = vertical
-      ? `<text class="ctl-caption" transform="translate(${r1(cx + 1.4)} ${r1(cy)}) rotate(-90)">${esc(binding.label || name)}</text>`
-      : `<text class="ctl-caption" x="${r1(cx)}" y="${r1(cy + 1.4)}">${esc(binding.label || name)}</text>`;
+      ? `<text class="ctl-caption" transform="translate(${r1(cx + 1.4 * lettering)} ${r1(cy)}) rotate(-90)">${esc(binding.label || name)}</text>`
+      : `<text class="ctl-caption" x="${r1(cx)}" y="${r1(cy + 1.4 * lettering)}">${esc(binding.label || name)}</text>`;
     return `<g class="${cls(bound)}" ${attrs}>
       <rect class="ctl-hit" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}"/>
       ${inner}
-      ${k.label ? `<text class="ctl-name" x="${r1(cx)}" y="${r1(y + h + 5)}">${esc(k.label)}</text>` : ''}
+      ${k.label ? `<text class="ctl-name" x="${r1(cx)}" y="${r1(y + h + 5 * lettering)}">${esc(k.label)}</text>` : ''}
     </g>`;
   }
   // pad, button, pedal: a box, its name in the corner, what it does in the middle
@@ -201,8 +204,8 @@ function drawControl(k) {
   return `<g class="${cls(bound)}" ${attrs}>
     <rect class="ctl-hit" x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}"/>
     ${k.label ? (corner
-      ? `<text class="ctl-num ctl-corner" x="${r1(x + 2)}" y="${r1(y + 5)}">${esc(k.label)}</text>`
-      : `<text class="ctl-name" x="${r1(cx)}" y="${r1(cy + (binding.bound ? -0.6 : 1.4))}">${esc(k.label)}</text>`) : ''}
+      ? `<text class="ctl-num ctl-corner" x="${r1(x + 2)}" y="${r1(y + 5 * lettering)}">${esc(k.label)}</text>`
+      : `<text class="ctl-name" x="${r1(cx)}" y="${r1(cy + (binding.bound ? -0.6 : 1.4) * lettering)}">${esc(k.label)}</text>`) : ''}
     ${corner && binding.label ? `<text class="ctl-caption" x="${r1(cx)}" y="${r1(cy + 2.5)}">${esc(abbr(binding.label))}</text>` : ''}
     ${!corner && binding.bound ? `<text class="ctl-caption" x="${r1(cx)}" y="${r1(cy + 4)}">${esc(binding.label)}</text>` : ''}
   </g>`;
@@ -232,8 +235,11 @@ export function drawingSVG(controller) {
   const shown = controller.controls.filter(k => !k.bank || k.bank === (bank || controller.banks?.[0]?.id));
   // Lettering is sized in millimetres for a 355 mm controller; a wider one
   // is drawn smaller, so its lettering grows to stay the same size on screen
-  const scale = Math.max(1, controller.width / 355);
-  return `<svg class="ctl-svg" style="--ctl-scale:${scale.toFixed(2)}" viewBox="-2 -2 ${controller.width + 4} ${controller.height + 4}" xmlns="http://www.w3.org/2000/svg">
+  const scale = lettering = Math.max(1, controller.width / 355);
+  // A name under a control at the bottom edge gets room below the outline
+  const under = shown.filter(k => k.label && ['knob', 'strip', 'fader'].includes(k.kind)).map(k => k.y + k.h + 6 * scale);
+  const bottom = Math.max(controller.height + 2, ...under);
+  return `<svg class="ctl-svg" style="--ctl-scale:${scale.toFixed(2)}" viewBox="-2 -2 ${controller.width + 4} ${r1(bottom + 2)}" xmlns="http://www.w3.org/2000/svg">
     <rect class="ctl-body" x="0" y="0" width="${controller.width}" height="${controller.height}"/>
     ${shown.map(drawControl).join('')}
   </svg>`;
