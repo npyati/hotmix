@@ -15,6 +15,10 @@
  *   {type:'assistant', message:{content:[{type:'tool_use', id, name, input}]}}
  *   {type:'result', is_error, result, session_id}
  *
+ * A turn with `ask: true` is a question from the docs search: the docs'
+ * note instead of the panel's, and nothing may be written (Claude gets
+ * only Read, Codex its read-only sandbox, Gemini no approval to edit).
+ *
  * Every adapter runs in the chat's own folder. Claude and Gemini are kept
  * to their file tools there; Codex runs in its workspace-write sandbox,
  * which writes only there.
@@ -32,9 +36,18 @@ Your working directory holds exactly two files:
 The user may attach screenshots as "[Attached image: <path>]" — Read that path to see it.
 Ground rules: keep the document parseable at every step (2-space indent for attributes, 4-space for modulation lines); component names must be unique; be conservative with volumes (keep master volume <= 80). After editing, confirm what changed in one short sentence — long answers do not fit the panel.`;
 
+// The docs search's "ask" (a turn with ask: true): one question, one answer, nothing to edit
+export const DOCS_NOTE = `You answer questions about HOT MIX, a text-based synthesizer, inside the search box of its documentation.
+Your working directory holds the whole documentation, one text file per page. The sections most likely to answer come with the question; read a page's file only if they don't. You cannot change anything.
+Answer only from the documentation. If it doesn't say, say so plainly and name the closest thing it does cover; never invent syntax.
+Be brief: the answer first, in one to four sentences. When a few lines of HOT MIX text would show it, add one short example in a \`\`\`hotmix block: a complete instrument that makes a sound, using only syntax the documentation shows.
+Link the sections you used as [title](link), with each section's own "link:" line copied exactly. Use no headings and no tables.`;
+
+const noteFor = (ask) => (ask ? DOCS_NOTE : SYSTEM_NOTE);
+
 // CLIs without a system-prompt flag get the note at the top of a new chat's first message
-function withNote(message, resumed) {
-  return resumed ? message : `[From HOT MIX, not the user:\n${SYSTEM_NOTE}]\n\n${message}`;
+function withNote(message, resumed, ask) {
+  return resumed ? message : `[From HOT MIX, not the user:\n${noteFor(ask)}]\n\n${message}`;
 }
 
 /** The first executable called `name` on PATH or in the extra places */
@@ -89,7 +102,21 @@ export const claude = {
     '/usr/local/bin/claude',
   ]),
   /** The CLI's arguments for one turn; the message goes on stdin */
-  args({ model, workspace, uploads, sessionId }) {
+  args({ model, workspace, uploads, sessionId, ask }) {
+    if (ask) {
+      return [
+        '-p',
+        '--output-format', 'stream-json', '--verbose',
+        '--include-partial-messages',
+        '--model', model,
+        '--tools', 'Read',
+        '--strict-mcp-config',
+        '--permission-mode', 'dontAsk',
+        '--allowedTools', `Read(${ruleAbs(workspace)}/**)`,
+        '--append-system-prompt', DOCS_NOTE,
+        '--no-session-persistence', // a search isn't a chat to come back to
+      ];
+    }
     const args = [
       '-p',
       '--output-format', 'stream-json', '--verbose',
@@ -129,7 +156,7 @@ export const codex = {
   bin: 'codex',
   models: null,
   findBin: () => findBin('codex', ['/opt/homebrew/bin/codex', '/usr/local/bin/codex']),
-  args({ workspace, sessionId, agentModel }) {
+  args({ workspace, sessionId, agentModel, ask }) {
     const args = [
       'exec',
       '--json',
@@ -137,7 +164,7 @@ export const codex = {
       '--cd', workspace,
       '--skip-git-repo-check', // the chat's folder is not a git repository
       // Writes only inside the chat's folder, no network for its commands
-      '--sandbox', 'workspace-write',
+      '--sandbox', ask ? 'read-only' : 'workspace-write',
       // None of the person's own MCP servers load
       '-c', 'mcp_servers={}',
     ];
@@ -146,7 +173,7 @@ export const codex = {
     args.push('-'); // the prompt comes on stdin
     return args;
   },
-  stdin: (message, resumed) => withNote(message, resumed),
+  stdin: (message, resumed, ask) => withNote(message, resumed, ask),
   parser() {
     let thread = null;
     const seen = new Set();
@@ -210,19 +237,19 @@ export const gemini = {
   bin: 'gemini',
   models: null,
   findBin: () => findBin('gemini', ['/opt/homebrew/bin/gemini', '/usr/local/bin/gemini']),
-  args({ uploads, sessionId, agentModel, message, resumed }) {
+  args({ uploads, sessionId, agentModel, message, resumed, ask }) {
     const args = [
       // `=` keeps a message that starts with "-" from reading as a flag
-      `--prompt=${withNote(message, resumed)}`,
+      `--prompt=${withNote(message, resumed, ask)}`,
       '--output-format', 'stream-json',
       // File edits run without asking; anything that would ask (shell
       // commands) is refused, since nobody is there to answer. Its file
       // tools stay inside the workspace: the chat's folder, plus uploads
-      '--approval-mode', 'auto_edit',
+      '--approval-mode', ask ? 'default' : 'auto_edit',
       // Untrusted folders force the approval mode back to default, which
       // refuses every edit headless; this trusts the chat's folder for this run only
       '--skip-trust',
-      `--include-directories=${uploads}`, // pasted screenshots
+      ...(ask ? [] : [`--include-directories=${uploads}`]), // pasted screenshots
       // Only MCP servers with this name load: none of the person's own
       '--allowed-mcp-server-names=hotmix-none',
     ];
@@ -276,7 +303,8 @@ export const gemini = {
 // (when resuming) and HOTMIX_SYSTEM_NOTE. It edits instrument.mix; plain
 // lines it prints show as its reply. Lines of Claude stream-json pass
 // through as they are, so it may send {"type":"system","subtype":"init",
-// "session_id":"<uuid>"} to be resumed next turn.
+// "session_id":"<uuid>"} to be resumed next turn. For a question from the
+// docs search HOTMIX_DOC is empty: there is nothing to edit, only to answer.
 
 const PANEL_TYPES = new Set(['system', 'stream_event', 'assistant', 'result', 'server_error']);
 
@@ -287,12 +315,12 @@ export const custom = {
   models: null,
   findBin: () => (process.env.HOTMIX_AGENT_COMMAND || '').trim() ? '/bin/sh' : null,
   args: () => ['-c', process.env.HOTMIX_AGENT_COMMAND || ''],
-  env: ({ workspace, uploads, sessionId, docFile }) => ({
+  env: ({ workspace, uploads, sessionId, docFile, ask }) => ({
     HOTMIX_WORKSPACE: workspace,
-    HOTMIX_DOC: docFile,
-    HOTMIX_UPLOADS: uploads,
+    HOTMIX_DOC: docFile || '',
+    HOTMIX_UPLOADS: uploads || '',
     HOTMIX_SESSION_ID: sessionId || '',
-    HOTMIX_SYSTEM_NOTE: SYSTEM_NOTE,
+    HOTMIX_SYSTEM_NOTE: noteFor(ask),
   }),
   stdin: (message) => message,
   parser() {

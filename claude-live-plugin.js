@@ -16,6 +16,10 @@
  * pushed into the stream as a {type:'doc_update', text} event so the
  * editor updates live mid-turn.
  *
+ * POST /api/claude/ask is the docs search's question: the docs' pages go
+ * into .claude-live/docs-search/ and the agent answers from them in the
+ * same stream, able to read that folder and to write nothing.
+ *
  * POST /api/claude/upload stores a pasted image in the OS temp dir (never
  * the repo) and GET /api/claude/uploads/<name> serves it back; the CLI is
  * granted read access to that folder.
@@ -180,6 +184,111 @@ function readBody(req) {
   });
 }
 
+/** A POST's JSON object; answers the request itself and returns null when it isn't one */
+async function readPayload(req, res) {
+  const refuse = (status, reason) => {
+    res.statusCode = status;
+    res.end(reason);
+    return null;
+  };
+  if (req.method !== 'POST') return refuse(405, 'POST only');
+  let payload;
+  try {
+    payload = JSON.parse(await readBody(req));
+  } catch (e) {
+    return refuse(400, 'invalid JSON');
+  }
+  return payload && typeof payload === 'object' ? payload : refuse(400, 'send a JSON object');
+}
+
+/** The agent wired up and its command; answers the request itself when there is none */
+function readyAgent(res) {
+  const adapter = pickAdapter();
+  const bin = adapter?.findBin();
+  if (adapter && bin) return { adapter, bin };
+  res.statusCode = 500;
+  if (!adapter) res.end('HOTMIX_AGENT must be claude, codex, gemini or custom');
+  else {
+    res.end(adapter.id === 'custom'
+      ? 'HOTMIX_AGENT_COMMAND is not set — see "Wire your code agent" in the README'
+      : `${adapter.bin} command not found — install ${adapter.label} first (see "Wire your code agent" in the README)`);
+  }
+  return null;
+}
+
+/** Start one turn of the agent and open the stream the page reads */
+function start(res, adapter, bin, turn) {
+  let proc;
+  try {
+    proc = spawn(bin, adapter.args(turn), {
+      cwd: turn.workspace,
+      env: { ...process.env, ...(adapter.env ? adapter.env(turn) : {}) },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      detached: true, // own process group -> clean kill
+    });
+  } catch (e) {
+    res.statusCode = 500;
+    res.end(`could not start ${adapter.label}: ${e.message}`);
+    return null;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-cache',
+  });
+  return proc;
+}
+
+/** Pass the agent's output to the page until it finishes, or the page goes away */
+function relay(res, adapter, bin, proc, { onLine, onClose, onEnd } = {}) {
+  const parse = adapter.parser();
+  const kill = () => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return; // done
+    try { process.kill(-proc.pid, 'SIGTERM'); } catch (e) { /* already gone */ }
+  };
+  // Stop, or the tab closing, aborts the fetch: the response closes
+  // (the request's own 'close' already fired once its body was read)
+  res.on('close', kill);
+
+  let stderrBuf = '';
+  proc.stderr.on('data', d => { stderrBuf += d; });
+
+  const rl = readline.createInterface({ input: proc.stdout });
+  rl.on('line', line => {
+    if (res.destroyed || res.writableEnded) return;
+    for (const ev of parse(line)) res.write(JSON.stringify(ev) + '\n');
+    onLine?.();
+  });
+
+  proc.on('close', (code) => {
+    onClose?.();
+    if (res.writableEnded || res.destroyed) return;
+    onEnd?.();
+    if (code !== 0) {
+      res.write(JSON.stringify({
+        type: 'server_error',
+        error: stderrBuf.trim() || `${adapter.bin || 'the command'} exited with code ${code}`,
+      }) + '\n');
+    }
+    res.end();
+  });
+
+  proc.stdin.on('error', () => { /* a CLI that never reads stdin */ });
+}
+
+/** The docs' pages as files for the agent: { 'filters.md': text }. Only plain page names are written */
+export function writeDocs(workspace, pages) {
+  fs.mkdirSync(workspace, { recursive: true });
+  for (const [name, text] of Object.entries(pages && typeof pages === 'object' ? pages : {})) {
+    if (/^[a-z0-9-]+\.md$/.test(name) && typeof text === 'string') fs.writeFileSync(path.join(workspace, name), text);
+  }
+}
+
+/** The question as the agent gets it, after the sections the search found */
+export function askMessage(question, passages) {
+  const found = typeof passages === 'string' ? passages.trim().slice(0, 40000) : '';
+  return `${found ? `Sections of the documentation that may answer:\n\n${found}\n\n----\n\n` : ''}Question: ${question}`;
+}
+
 export function claudeLivePlugin() {
   return {
     name: 'hotmix-claude-live',
@@ -233,25 +342,8 @@ export function claudeLivePlugin() {
       });
 
       server.middlewares.use('/api/claude/chat', async (req, res) => {
-        if (req.method !== 'POST') {
-          res.statusCode = 405;
-          res.end('POST only');
-          return;
-        }
-
-        let payload;
-        try {
-          payload = JSON.parse(await readBody(req));
-        } catch (e) {
-          res.statusCode = 400;
-          res.end('invalid JSON');
-          return;
-        }
-        if (!payload || typeof payload !== 'object') {
-          res.statusCode = 400;
-          res.end('send a JSON object');
-          return;
-        }
+        const payload = await readPayload(req, res);
+        if (!payload) return;
         if (payload.session_id != null && !isSessionId(payload.session_id)) {
           res.statusCode = 400;
           res.end('session_id must be a session UUID');
@@ -264,12 +356,9 @@ export function claudeLivePlugin() {
           res.end('message is required');
           return;
         }
-        const adapter = pickAdapter();
-        if (!adapter) {
-          res.statusCode = 500;
-          res.end('HOTMIX_AGENT must be claude, codex, gemini or custom');
-          return;
-        }
+        const found = readyAgent(res);
+        if (!found) return;
+        const { adapter, bin } = found;
         // The panel's model menu is Claude's; the others use HOTMIX_AGENT_MODEL
         const model = payload.model || 'sonnet';
         if (adapter.models && !adapter.models.includes(model)) {
@@ -277,15 +366,6 @@ export function claudeLivePlugin() {
           res.end(`model must be one of: ${adapter.models.join(', ')}`);
           return;
         }
-        const bin = adapter.findBin();
-        if (!bin) {
-          res.statusCode = 500;
-          res.end(adapter.id === 'custom'
-            ? 'HOTMIX_AGENT_COMMAND is not set — see "Wire your code agent" in the README'
-            : `${adapter.bin} command not found — install ${adapter.label} first (see "Wire your code agent" in the README)`);
-          return;
-        }
-
         // One folder per chat tab; fresh document state for this turn
         const chatId = String(payload.chat_id || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'default';
         const WORKSPACE = path.join(WORKSPACE_ROOT, chatId);
@@ -299,27 +379,8 @@ export function claudeLivePlugin() {
           agentModel: (process.env.HOTMIX_AGENT_MODEL || '').trim() || null,
           message: text, resumed,
         };
-        const args = adapter.args(turn);
-        const parse = adapter.parser();
-
-        let proc;
-        try {
-          proc = spawn(bin, args, {
-            cwd: WORKSPACE,
-            env: { ...process.env, ...(adapter.env ? adapter.env(turn) : {}) },
-            stdio: ['pipe', 'pipe', 'pipe'],
-            detached: true, // own process group -> clean kill
-          });
-        } catch (e) {
-          res.statusCode = 500;
-          res.end(`could not start ${adapter.label}: ${e.message}`);
-          return;
-        }
-
-        res.writeHead(200, {
-          'Content-Type': 'application/x-ndjson; charset=utf-8',
-          'Cache-Control': 'no-cache',
-        });
+        const proc = start(res, adapter, bin, turn);
+        if (!proc) return;
 
         // Live document mirror: any change to instrument.mix flows
         // into the stream immediately
@@ -342,39 +403,38 @@ export function claudeLivePlugin() {
           watcher = fs.watch(WORKSPACE, () => pushDoc()); // dir watch survives atomic renames
         } catch (e) { /* fall back to per-event checks */ }
 
-        const kill = () => {
-          if (proc.exitCode !== null || proc.signalCode !== null) return; // done
-          try { process.kill(-proc.pid, 'SIGTERM'); } catch (e) { /* already gone */ }
-        };
-        // Stop, or the tab closing, aborts the fetch: the response closes
-        // (the request's own 'close' already fired once its body was read)
-        res.on('close', kill);
-
-        let stderrBuf = '';
-        proc.stderr.on('data', d => { stderrBuf += d; });
-
-        const rl = readline.createInterface({ input: proc.stdout });
-        rl.on('line', line => {
-          if (res.destroyed || res.writableEnded) return;
-          for (const ev of parse(line)) res.write(JSON.stringify(ev) + '\n');
-          pushDoc(); // belt-and-braces alongside the watcher
+        relay(res, adapter, bin, proc, {
+          onLine: () => pushDoc(), // belt-and-braces alongside the watcher
+          onClose: () => { if (watcher) watcher.close(); },
+          onEnd: () => pushDoc(true),
         });
-
-        proc.on('close', (code) => {
-          if (watcher) watcher.close();
-          if (res.writableEnded || res.destroyed) return;
-          pushDoc(true);
-          if (code !== 0) {
-            res.write(JSON.stringify({
-              type: 'server_error',
-              error: stderrBuf.trim() || `${adapter.bin || 'the command'} exited with code ${code}`,
-            }) + '\n');
-          }
-          res.end();
-        });
-
-        proc.stdin.on('error', () => { /* a CLI that never reads stdin */ });
         proc.stdin.end(adapter.stdin(text, resumed));
+      });
+
+      server.middlewares.use('/api/claude/ask', async (req, res) => {
+        const payload = await readPayload(req, res);
+        if (!payload) return;
+        const question = (typeof payload.question === 'string' ? payload.question : '').trim().slice(0, 2000);
+        if (!question) {
+          res.statusCode = 400;
+          res.end('question is required');
+          return;
+        }
+        const found = readyAgent(res);
+        if (!found) return;
+        const { adapter, bin } = found;
+        const workspace = path.join(WORKSPACE_ROOT, 'docs-search');
+        writeDocs(workspace, payload.pages);
+        const turn = {
+          ask: true,
+          model: 'sonnet', workspace, sessionId: null, resumed: false,
+          agentModel: (process.env.HOTMIX_AGENT_MODEL || '').trim() || null,
+          message: askMessage(question, payload.passages),
+        };
+        const proc = start(res, adapter, bin, turn);
+        if (!proc) return;
+        relay(res, adapter, bin, proc);
+        proc.stdin.end(adapter.stdin(turn.message, false, true));
       });
     },
   };

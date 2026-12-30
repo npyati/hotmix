@@ -140,6 +140,11 @@ as its reply. To be resumed next turn, print
 `{"type":"system","subtype":"init","session_id":"<a uuid>"}`. HOT MIX does
 not sandbox a custom command, so keep it to the folder yourself.
 
+The docs' search asks the same agent: open `localhost:5173/docs/`, press
+`/`, type a question and choose *Ask*. It answers from the docs, with
+links, and cannot change anything. (A custom command gets the question on
+stdin with `HOTMIX_DOC` empty.)
+
 If the panel says it is not connected, the dev server could not find the
 command. Check that it runs in the same terminal, then restart `npm run dev`.
 

@@ -77,9 +77,14 @@ const noteName = (midi) => `${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}
 
 const esc = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function table(rows, head) {
+// An address for a command (#cmd-save-to-file) or a group of them. Never
+// the bare name: the app's stylesheet, loaded here too, has #help and #samples
+export const slug = (text) => text.replace(/<[^>]+>|&\w+;/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// A row that names a command has its own anchor, so search can land on it
+function table(rows, head, cell = esc) {
   return `<table class="docs-table"><thead><tr><th>${head[0]}</th><th>${head[1]}</th></tr></thead><tbody>${
-    rows.map(([a, b]) => `<tr><td>${a}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`;
+    rows.map(([a, b]) => `<tr${a.startsWith('<strong>') ? ` id="cmd-${slug(a)}"` : ''}><td>${a}</td><td>${cell(b)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 export function shortcutsHTML() {
@@ -100,7 +105,7 @@ export function keyboardHTML() {
 export function commandsHTML() {
   const fromSchemas = buildCommands([]);
   const groups = APP_COMMANDS.map(([title, rows]) =>
-    `<h3>${title}</h3>${table(rows.map(([n, d]) => [`<strong>${esc(n)}</strong>`, d]), ['command', 'what it does'])}`).join('');
+    `<h3 id="group-${slug(title)}">${title}</h3>${table(rows.map(([n, d]) => [`<strong>${esc(n)}</strong>`, d]), ['command', 'what it does'], (html) => html)}`).join(''); // written above, links and all
   const starters = table(PRESETS.map((p) => [`<strong>Open Starter: ${esc(p.name)}</strong>`, p.description || '']), ['command', 'what it opens']);
   const inserts = table(fromSchemas.map((c) => [`<strong>${esc(c.name)}</strong>`, c.description || '']), ['command', 'what it adds']);
   return `

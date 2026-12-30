@@ -1,7 +1,7 @@
 /**
  * Every docs page runs this: the theme the app uses, the top line, the
- * list of pages (a column on wide screens, a menu on phones), and the
- * examples. Each `<pre class="hotmix">` becomes an example with a play
+ * list of pages (a column on wide screens, a menu on phones), the search
+ * (search.js), and the examples. Each `<pre class="hotmix">` becomes an example with a play
  * button (HOT MIX's own engine, in the page) and an "open in HOT MIX"
  * link made by the app's share-link encoder.
  *
@@ -14,6 +14,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import { initTheme } from '../src/ui/themes.js';
 import { encodeShare } from '../src/share.js';
 import { PAGES, REPO_URL } from './pages.js';
+import { setupSearch } from './search.js';
 
 const GROUPS = { start: 'start', guide: 'the language', playing: 'playing', reference: 'reference' };
 
@@ -34,8 +35,9 @@ function buildChrome() {
   header.innerHTML = `
     <a class="docs-mark" href="./" aria-label="HOT MIX docs, start"><img src="../hotmix-line-level-flat.svg" alt="HOT MIX" width="518" height="102"></a>
     <span class="docs-title">docs</span>
+    <button class="docs-find" aria-haspopup="dialog" title="Search the docs ( / or Cmd/Ctrl + K )">search</button>
     <button class="docs-menu" aria-expanded="false" aria-controls="docs-nav">pages</button>
-    <a class="docs-app" href="../">open HOT MIX</a>`;
+    <a class="docs-app" href="../" aria-label="open HOT MIX"><span class="docs-wide">open HOT MIX</span><span class="docs-narrow">app</span></a>`;
 
   const nav = document.createElement('nav');
   nav.id = 'docs-nav';
@@ -58,6 +60,8 @@ function buildChrome() {
   const main = document.querySelector('main');
   document.body.insertBefore(header, document.body.firstChild);
   main.parentNode.insertBefore(nav, main);
+
+  setupSearch(header.querySelector('.docs-find'), { wireExamples });
 
   const menu = header.querySelector('.docs-menu');
   menu.addEventListener('click', () => {
@@ -94,8 +98,8 @@ export function highlight(text) {
 
 let playModule = null;
 
-function wireExamples() {
-  for (const pre of document.querySelectorAll('pre.hotmix')) {
+function wireExamples(root = document) {
+  for (const pre of root.querySelectorAll('pre.hotmix')) {
     const text = pre.textContent.replace(/^\n/, '').replace(/\s+$/, '') + '\n';
     pre.innerHTML = highlight(text.replace(/\n$/, ''));
 
@@ -207,7 +211,16 @@ async function generate() {
   }
   // Generated parts can hold examples too, and the address may name an anchor in them
   wireExamples();
-  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!target) return;
+  target.scrollIntoView();
+  // The fonts arriving changes every height above it: land again, unless
+  // the reader has moved on
+  let moved = false;
+  for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(type, () => { moved = true; }, { once: true, passive: true });
+  const again = () => { if (!moved) target.scrollIntoView(); };
+  document.fonts.ready.then(again);
+  if (document.readyState !== 'complete') addEventListener('load', again, { once: true });
 }
 
 initTheme();
