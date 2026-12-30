@@ -49,6 +49,19 @@ import novationCircuitTracks from './novation-circuit-tracks.js';
 import presonusAtom from './presonus-atom.js';
 import alesisV49Mkii from './alesis-v49-mkii.js';
 import korgNanokeyFold from './korg-nanokey-fold.js';
+import nativeInstrumentsKontrolS88Mk3 from './native-instruments-kontrol-s88-mk3.js';
+import donnerStarrypad from './donner-starrypad.js';
+import rolandSp404Mkii from './roland-sp-404mkii.js';
+import donnerDmk25Pro from './donner-dmk-25-pro.js';
+import nativeInstrumentsKontrolS49Mk3 from './native-instruments-kontrol-s49-mk3.js';
+import akaiApc40Mkii from './akai-apc40-mkii.js';
+import alesisVortexWireless2 from './alesis-vortex-wireless-2.js';
+import novationFlkey249 from './novation-flkey-2-49.js';
+import novationFlkey261 from './novation-flkey-2-61.js';
+import expressiveEOsmose49 from './expressive-e-osmose-49.js';
+import mAudioOxygenPro49 from './m-audio-oxygen-pro-49.js';
+import mAudioOxygenPro61 from './m-audio-oxygen-pro-61.js';
+import behringerSwing from './behringer-swing.js';
 
 export const CONTROLLERS = [
   arturiaMiniLabMk2,
@@ -99,6 +112,19 @@ export const CONTROLLERS = [
   presonusAtom,
   alesisV49Mkii,
   korgNanokeyFold,
+  nativeInstrumentsKontrolS88Mk3,
+  donnerStarrypad,
+  rolandSp404Mkii,
+  donnerDmk25Pro,
+  nativeInstrumentsKontrolS49Mk3,
+  akaiApc40Mkii,
+  alesisVortexWireless2,
+  novationFlkey249,
+  novationFlkey261,
+  expressiveEOsmose49,
+  mAudioOxygenPro49,
+  mAudioOxygenPro61,
+  behringerSwing,
 ];
 
 /** The drawing for a MIDI port name, or null when none matches */
