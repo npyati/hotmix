@@ -54,9 +54,10 @@ export function instrumentAmong(files) {
  * Read an instrument found by instrumentAmong, keeping the sounds its text
  * names in this browser: { name, text } or { error }. A sound is matched by
  * its fingerprint, so one that was changed or damaged isn't taken for the
- * one named; the text's other sounds are left out.
+ * one named; the text's other sounds are left out. `keep` is where a sound
+ * goes (the iPhone app keeps them itself).
  */
-export async function openInstrument({ hot, sounds }) {
+export async function openInstrument({ hot, sounds }, keep = keepSound) {
   const name = fileOf(hot.path);
   let read;
   try {
@@ -71,7 +72,7 @@ export async function openInstrument({ hot, sounds }) {
       const bytes = await sound.read(MAX_SOUND_BYTES);
       const id = await fingerprint(bytes);
       const match = wanted.find(w => (w.id ? w.id === id : safe(w.name) === fileOf(sound.path)));
-      if (match && !findSample(`${match.name} #${id}`)) await keepSound({ id, name: match.name, bytes });
+      if (match && !findSample(`${match.name} #${id}`)) await keep({ id, name: match.name, bytes });
     } catch (e) { /* it stays missing, and is said to be as the text opens */ }
   }
   return { name, text: read.text };
