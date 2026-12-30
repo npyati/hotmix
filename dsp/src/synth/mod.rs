@@ -264,12 +264,19 @@ impl Synth {
     /// volume, cutoff, resonance, spread, width, rates, depths, amounts)
     /// glide to the new ones when the patch has the same parts, else jump.
     pub fn set_patch(&mut self, slot: usize, mut patch: Patch) {
+        self.swap_patch(slot, &mut patch);
+    }
+
+    /// As set_patch, but the old patch comes back in `patch` instead of
+    /// being dropped here: a native host swaps on the audio thread and
+    /// frees the old one elsewhere, so rendering never frees memory
+    pub fn swap_patch(&mut self, slot: usize, patch: &mut Patch) {
         if slot >= MAX_PATCHES {
             return;
         }
         patch.index_routes();
         let old = &self.patches[slot];
-        let glide = old.same_shape(&patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
+        let glide = old.same_shape(patch) && self.voices.iter().any(|v| v.active && v.slot == slot);
         if patch.oscs.len() < old.oscs.len() || patch.mods.len() < old.mods.len() {
             // A removed oscillator no longer advances its envelope. Stop
             // waiting for it, even if the patch grows again before render.
@@ -278,8 +285,8 @@ impl Synth {
                 voice.mod_count = voice.mod_count.min(patch.mods.len());
             }
         }
-        self.lives[slot].set(&patch, glide);
-        self.patches[slot] = patch;
+        self.lives[slot].set(patch, glide);
+        std::mem::swap(&mut self.patches[slot], patch);
     }
 
     /// A recording into sample slot `slot` (mono, at `rate` Hz), for sample

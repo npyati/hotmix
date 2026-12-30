@@ -256,3 +256,32 @@ export function _setChosen(name) {
 export function workletLoaded(ctx) {
   return !!ctx && state.loaded.has(ctx);
 }
+
+// The iPhone app's native synth (core/bridge.js there, dsp/src/native.rs
+// here): the app registers it as the 'native' engine, the synth engine
+// with the Rust synth running in the app instead of the page. Until it
+// does, 'native' chosen plays the default.
+let removeNative = null;
+
+/**
+ * The app registers its native synth: `factory(ctx)` makes a transport
+ * (native-transport.js). Listeners rebuild the sound. Null unregisters.
+ */
+export function registerNativeSynth(factory) {
+  removeNative?.();
+  removeNative = null;
+  if (factory) {
+    removeNative = registerEngine({
+      name: 'native',
+      description: 'every note in the Rust synth, running in the iPhone app',
+      processors: 'hotmix',
+      notes: factory,
+    });
+  }
+  notify();
+}
+
+/** The native synth's transport factory when notes on this context go to it, else null */
+export function nativeSynth(ctx) {
+  return noteEngine(ctx)?.name === 'native' ? registry.get('native').notes : null;
+}

@@ -36,6 +36,7 @@ export class SynthHost {
     this.transport = transport || workletTransport(ctx, destination);
     this.node = this.transport.node || null;
     this.transport.onmessage = (data) => this._receive(data);
+    this._master = null;
     this.slots = new Map(); // sound key -> { slot, note, sent, live }
     this.free = Array.from({ length: SYNTH_MAX_PATCHES }, (_, i) => i);
     this.notes = new Map(); // synth note id -> SynthVoice
@@ -84,6 +85,11 @@ export class SynthHost {
   frameOf(when) {
     if (this.transport.frameOf) return this.transport.frameOf(when);
     return Math.max(0, Math.round(when * this.ctx.sampleRate));
+  }
+
+  /** Whether the synth plays outside the page (the iPhone app's native engine) */
+  get native() {
+    return this.transport.kind === 'native';
   }
 
   send(command) {
@@ -231,6 +237,18 @@ export class SynthHost {
   /** Whether any note it played is still sounding */
   get sounding() {
     return this.notes.size > 0;
+  }
+
+  /**
+   * The master chain's settings, for a synth that plays outside the page
+   * and so past the page's master chain (native-master.js); sent when
+   * they change
+   */
+  setMaster(settings) {
+    const key = JSON.stringify(settings);
+    if (key === this._master) return;
+    this._master = key;
+    this.send(['master', settings]);
   }
 
   dispose() {
