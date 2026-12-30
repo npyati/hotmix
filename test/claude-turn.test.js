@@ -49,8 +49,13 @@ let input = '';
 process.stdin.on('data', d => { input += d; });
 process.stdin.on('end', () => {
   fs.writeFileSync(${JSON.stringify(sent)}, JSON.stringify({ input, args: process.argv.slice(2) }));
-  fs.writeFileSync('instrument.mix', 'name bells\\npad 1\\n  chord minor\\n');
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done' }));
+  // a save caught halfway: the file is empty for a moment
+  fs.writeFileSync('instrument.mix', '');
+  console.log(JSON.stringify({ type: 'system', subtype: 'saving' }));
+  setTimeout(() => {
+    fs.writeFileSync('instrument.mix', 'name bells\\npad 1\\n  chord minor\\n');
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done' }));
+  }, 150);
 });
 `, { mode: 0o755 });
     const oldPath = process.env.PATH;
@@ -79,7 +84,8 @@ process.stdin.on('end', () => {
       req.emit('end');
       await done;
       const events = lines.map(l => JSON.parse(l));
-      expect(events.find(e => e.type === 'doc_update')?.text).toBe('name bells\npad 1\n  chord minor\n');
+      // the page hears the finished document, never the empty moment before it
+      expect(events.filter(e => e.type === 'doc_update').map(e => e.text)).toEqual(['name bells\npad 1\n  chord minor\n']);
       expect(events.some(e => e.type === 'server_error')).toBe(false);
       const { input, args } = JSON.parse(fs.readFileSync(sent, 'utf8'));
       expect(input.startsWith(RESUME_NOTE)).toBe(true);

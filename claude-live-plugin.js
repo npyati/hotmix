@@ -324,10 +324,13 @@ export function claudeLivePlugin() {
         // Live document mirror: any change to instrument.mix flows
         // into the stream immediately
         let lastSent = payload.doc || '';
-        const pushDoc = () => {
+        const pushDoc = (final = false) => {
           if (res.destroyed || res.writableEnded) return; // client gone
           try {
             const text = fs.readFileSync(DOC_FILE, 'utf8');
+            // A save empties the file before filling it: an empty read
+            // mid-turn waits, so the editor never flashes blank
+            if (!text && !final) return;
             if (text !== lastSent) {
               lastSent = text;
               res.write(JSON.stringify({ type: 'doc_update', text }) + '\n');
@@ -336,7 +339,7 @@ export function claudeLivePlugin() {
         };
         let watcher = null;
         try {
-          watcher = fs.watch(WORKSPACE, pushDoc); // dir watch survives atomic renames
+          watcher = fs.watch(WORKSPACE, () => pushDoc()); // dir watch survives atomic renames
         } catch (e) { /* fall back to per-event checks */ }
 
         const kill = () => {
@@ -360,7 +363,7 @@ export function claudeLivePlugin() {
         proc.on('close', (code) => {
           if (watcher) watcher.close();
           if (res.writableEnded || res.destroyed) return;
-          pushDoc();
+          pushDoc(true);
           if (code !== 0) {
             res.write(JSON.stringify({
               type: 'server_error',
