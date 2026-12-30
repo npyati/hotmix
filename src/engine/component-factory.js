@@ -1284,7 +1284,16 @@ const TAPE = {
   flutter: 0.00012 / 100, // at 6.5 Hz: about 8 cents
   hiss: 0.05 / 100, // noise level
   drive: 0.05, // extra drive per point of saturation
+  even: 0.35, // the peak the level is evened at (tapeLevel)
 };
+
+/**
+ * What the curve's sound is turned by, so tape changes the colour and not
+ * the volume: a sound peaking around half of full scale keeps its level at
+ * any saturation. Louder peaks are squashed, quieter ones lifted a little,
+ * as a tape does. (dsp/src/synth/effects.rs tape_level is the same)
+ */
+export const tapeLevel = (saturation) => TAPE.even / Math.tanh(TAPE.even * (1 + TAPE.drive * Math.max(0, saturation)));
 
 /**
  * Tape: driven into a soft curve (saturation), through a short delay whose
@@ -1313,8 +1322,7 @@ function buildTape(ctx, store, component, scopeKey) {
   shaper.oversample = '2x';
   // Level back where it was, for the written saturation
   const level = ctx.createGain();
-  const levelFor = (sat) => 4 / (1 + TAPE.drive * Math.max(0, sat));
-  level.gain.value = levelFor(num('saturation'));
+  level.gain.value = tapeLevel(num('saturation'));
   const delay = ctx.createDelay(0.05);
   delay.delayTime.value = 0.008;
   const wobble = sweepLfo(ctx, 0.6);
@@ -1359,7 +1367,7 @@ function buildTape(ctx, store, component, scopeKey) {
     },
     paramScale: { wobble: TAPE.wobble, flutter: TAPE.flutter, hiss: TAPE.hiss },
     update() {
-      const target = levelFor(num('saturation'));
+      const target = tapeLevel(num('saturation'));
       if (Math.abs(target - level.gain.value) > 1e-6) smoothSet(ctx, level.gain, target);
     },
     dispose() {

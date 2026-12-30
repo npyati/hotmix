@@ -10,6 +10,7 @@ import {
 import { InstanceStore } from '../src/dsl/instance-store.js';
 import { Parser } from '../src/dsl/parser.js';
 import { AudioEngine } from '../src/engine/engine.js';
+import { tapeLevel } from '../src/engine/component-factory.js';
 import { _markLoaded, _setChosen } from '../src/engine/dsp/next.js';
 import { fakeContext, manualTransport, installFakeWorklet } from './helpers/fake-audio.js';
 
@@ -125,6 +126,18 @@ describe('the sound of each', () => {
     // Before the worklet: the bits by a waveshaper, the shift silent
     const { ctx } = setup(lines('oscillator a', 'crush c', 'master', '  effect c'), { loaded: false });
     expect(ctx.nodesOf('waveshaper')).toHaveLength(1);
+  });
+
+  it('tape changes the colour, not the volume: a sound at half of full scale stays within 1.5 dB at any saturation', () => {
+    const rms = (f) => Math.sqrt(Array.from({ length: 1000 }, (_, i) => f(i / 500 - 1) ** 2).reduce((a, b) => a + b) / 1000);
+    for (const saturation of [0, 10, 30, 50, 75, 100]) {
+      const taped = rms(x => Math.tanh(x * 0.5 * (1 + 0.05 * saturation)) * tapeLevel(saturation));
+      expect(Math.abs(20 * Math.log10(taped / rms(x => x * 0.5)))).toBeLessThan(1.5);
+    }
+    // ...and that is the level the effect is built with
+    const { ctx } = setup(lines('oscillator a', 'tape t', '  saturation 60', 'master', '  effect t'));
+    const shaper = ctx.nodesOf('waveshaper')[0];
+    expect(shaper.connections[0].gain.value).toBeCloseTo(tapeLevel(60), 6);
   });
 
   it('tape wobbles, flutters, hisses and saturates', () => {

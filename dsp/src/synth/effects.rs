@@ -44,6 +44,14 @@ const WOBBLE: (f64, f64) = (0.6, 0.003 / 100.0);
 const FLUTTER: (f64, f64) = (6.5, 0.00012 / 100.0);
 const HISS: f64 = 0.05 / 100.0;
 const SATURATION: f64 = 0.05;
+/// The peak tape's level is evened at
+const EVEN: f64 = 0.35;
+
+/// What tape's curve is turned by, so it changes the colour and not the
+/// volume (component-factory.js tapeLevel is the same)
+fn tape_level(saturation: f64) -> f64 {
+    EVEN / (EVEN * (1.0 + SATURATION * saturation.max(0.0))).tanh()
+}
 
 /// How long an effect goes on sounding after its input stops (seconds)
 fn tail(kind: FxKind) -> f64 {
@@ -321,6 +329,8 @@ pub struct FxState {
     heads: [Heads; 2],
     compressor: Compressor,
     saturators: [Saturator; 2],
+    /// Tape's level for its saturation
+    evened: f64,
     taps: [f64; TAPS],
     noise: Rng,
     /// The two copies' places (chorus, flanger); a pan's own is the first
@@ -346,6 +356,7 @@ impl FxState {
             heads: [Heads::new(sample_rate); 2],
             compressor: Compressor::new(sample_rate),
             saturators: [Saturator::NEW; 2],
+            evened: 1.0,
             taps: half_band(),
             noise: Rng::new(1),
             places: [Place::default(); 2],
@@ -447,6 +458,7 @@ impl FxState {
             FxKind::Tape => {
                 self.sweeps[0].control(WOBBLE.0, sr);
                 self.sweeps[1].control(FLUTTER.0, sr);
+                self.evened = tape_level(v[3]);
             }
             FxKind::Compressor => self.compressor.set(Settings {
                 threshold: v[0],
@@ -568,8 +580,7 @@ impl FxState {
                 let mut out = [0.0; 2];
                 for (c, x) in [l, r].into_iter().enumerate().take(if *mono { 1 } else { 2 }) {
                     let ring = &mut self.memory[c * size..(c + 1) * size];
-                    // (4: the level the browser's has, component-factory.js buildTape)
-                    ring[at] = (self.saturators[c].tick(&self.taps, x * drive) * 4.0 / drive) as f32;
+                    ring[at] = (self.saturators[c].tick(&self.taps, x * drive) * self.evened) as f32;
                     out[c] = read(ring, at, delay * self.sample_rate) + hiss;
                 }
                 (out[0], if *mono { out[0] } else { out[1] })
