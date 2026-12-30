@@ -19,6 +19,7 @@
 
   <h2 id="how-it-is-built">How it is built</h2>
   <p>HOT MIX is a static site: Vite, plain JavaScript, CodeMirror for the editor and the Web Audio API for sound. Its filter, reverb and distortion run on the audio thread, written in Rust and compiled to WebAssembly. There is no backend.</p>
+  <p>Work by others that it uses is credited in the <a href="../THIRD-PARTY-NOTICES.txt">notices</a>.</p>
   <p>The rule the code is built around is that the text is the instrument. Every edit parses the whole document again, and the sound, the panel and the editor's colours are all drawn from the result. <a href="https://github.com/npyati/hotmix/blob/main/ARCHITECTURE.md">ARCHITECTURE.md</a> walks through the modules and how a line of text becomes sound.</p>
 
   <h2 id="schemas">One source for the language</h2>
