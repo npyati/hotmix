@@ -1,22 +1,28 @@
 /**
- * Vite dev-server middleware: the Claude panel's backend.
+ * Vite dev-server middleware: the local AI panel's backend.
+ *
+ * It runs the code agent HOTMIX_AGENT names (claude, the default; codex;
+ * gemini; or custom, the command in HOTMIX_AGENT_COMMAND). Each one is a
+ * small adapter in agent-adapters.js; the README's "Wire your code agent"
+ * says how to set each up.
  *
  * POST /api/claude/chat writes the current document into a sandboxed
  * per-chat workspace (.claude-live/<chat id>/instrument.mix +
  * SYNTAX.md — one folder per panel tab, so parallel chats never share
- * files, and the CLI's --resume sessions stay keyed to that folder), spawns the
- * local `claude` CLI headless with file tools confined to that folder,
- * and streams its stream-json output back as NDJSON. While the turn
+ * files, and the CLI's resumed sessions stay keyed to that folder), spawns the
+ * agent's CLI headless in that folder, and streams its output back as
+ * NDJSON, turned by the adapter into Claude Code's stream-json shapes. While the turn
  * runs, the workspace is watched: every change to instrument.mix is
  * pushed into the stream as a {type:'doc_update', text} event so the
  * editor updates live mid-turn.
  *
  * POST /api/claude/upload stores a pasted image in the OS temp dir (never
  * the repo) and GET /api/claude/uploads/<name> serves it back; the CLI is
- * granted read access to that folder via --add-dir.
+ * granted read access to that folder.
  *
  * Dev-only by construction — the production build has no server. The
- * panel probes GET /api/claude/ping and hides itself when absent.
+ * panel probes GET /api/claude/ping, which names the agent and says
+ * whether its command was found, and explains itself when it wasn't.
  *
  * Every /api/claude/* request passes guardRequest first: the page itself
  * (same origin, on a local host name or address) may call it, no other
@@ -25,6 +31,7 @@
  * and the preflight is never answered.
  */
 import { spawn } from 'node:child_process';
+import { pickAdapter, claude, toolRules } from './agent-adapters.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,24 +42,10 @@ const WORKSPACE_ROOT = path.resolve('.claude-live');
 const UPLOADS = path.join(os.tmpdir(), 'hotmix-claude-uploads');
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const MAX_UPLOAD = 10 * 1024 * 1024;
-const MODELS = new Set(['haiku', 'sonnet', 'opus']);
 
-// The only tools the CLI gets; the permission rules below confine them to
-// the chat's folder (and Read to pasted images), and anything else is
-// refused without asking (dontAsk)
-const TOOLS = 'Read,Write,Edit';
-export function toolRules(workspace, uploads) {
-  // `//` starts an absolute path in a permission rule
-  const abs = (p) => '/' + path.resolve(p).split(path.sep).join('/');
-  return [
-    `Read(${abs(workspace)}/**)`,
-    `Edit(${abs(workspace)}/**)`,
-    `Write(${abs(workspace)}/**)`,
-    `Read(${abs(uploads)}/**)`,
-  ].join(',');
-}
+export { toolRules };
 
-// Session ids the CLI hands out are UUIDs; anything else never reaches --resume
+// Session ids the CLIs hand out are UUIDs; anything else never reaches a resume flag
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isSessionId(value) {
   return typeof value === 'string' && SESSION_ID.test(value);
@@ -117,13 +110,6 @@ export function guardRequest(req) {
   return { ok: true };
 }
 
-const SYSTEM_NOTE = `You are the assistant embedded in HOT MIX, a text-based synthesizer, replying inside a small chat panel in its web UI.
-Your working directory holds exactly two files:
-- instrument.mix — the user's live instrument document. This is the ONLY file you should change. The UI applies your edits to the running synth immediately after every Write/Edit, so prefer small targeted edits over full rewrites.
-- SYNTAX.md — the complete language reference, generated from the app's schemas. Read it before your first edit; only syntax it documents will parse.
-The user may attach screenshots as "[Attached image: <path>]" — Read that path to see it.
-Ground rules: keep the document parseable at every step (2-space indent for attributes, 4-space for modulation lines); component names must be unique; be conservative with volumes (keep master volume <= 80). After editing, confirm what changed in one short sentence — long answers do not fit the panel.`;
-
 // Chats begun before the document file was renamed (instrument.clarity ->
 // instrument.mix) resume sessions that remember the old name. Every turn
 // moves a leftover old file aside (never deleted: it may hold the only copy
@@ -149,40 +135,26 @@ export function turnMessage(message, resumed) {
   return resumed ? `${RESUME_NOTE}\n\n${message}` : message;
 }
 
-/** The CLI's arguments for one turn */
-export function chatArgs({ model, workspace, uploads, sessionId }) {
-  const args = [
-    '-p',
-    '--output-format', 'stream-json', '--verbose',
-    '--include-partial-messages',
-    '--model', model,
-    '--tools', TOOLS,
-    // Only HOT MIX's three file tools: none of the person's own connectors
-    // load (a new chat went from about 300 tools and 272k tokens to 3 and 7k)
-    '--strict-mcp-config',
-    '--permission-mode', 'dontAsk',
-    '--allowedTools', toolRules(workspace, uploads),
-    '--append-system-prompt', SYSTEM_NOTE,
-    '--add-dir', uploads, // pasted screenshots are readable, nothing else
-  ];
-  if (sessionId) args.push('--resume', sessionId);
-  return args;
+/** Claude Code's arguments for one turn */
+export function chatArgs(opts) {
+  return claude.args(opts);
 }
 
-function findClaudeBin() {
-  const candidates = [
-    ...(process.env.PATH || '').split(path.delimiter).map(d => path.join(d, 'claude')),
-    path.join(os.homedir(), '.claude', 'local', 'claude'),
-    '/opt/homebrew/bin/claude',
-    '/usr/local/bin/claude',
-  ];
-  for (const candidate of candidates) {
-    try {
-      fs.accessSync(candidate, fs.constants.X_OK);
-      return candidate;
-    } catch (e) { /* keep looking */ }
+/** What the ping reports: the agent wired up and whether its command was found */
+export function agentStatus(env = process.env) {
+  const adapter = pickAdapter(env);
+  if (!adapter) {
+    return { ok: false, agent: String(env.HOTMIX_AGENT), label: String(env.HOTMIX_AGENT), found: false, error: 'HOTMIX_AGENT must be claude, codex, gemini or custom' };
   }
-  return null;
+  const found = !!adapter.findBin();
+  return {
+    ok: found,
+    agent: adapter.id,
+    label: adapter.label,
+    command: adapter.id === 'custom' ? 'HOTMIX_AGENT_COMMAND' : adapter.bin,
+    found,
+    models: adapter.models,
+  };
 }
 
 function readRaw(req, limit) {
@@ -221,7 +193,7 @@ export function claudeLivePlugin() {
 
       server.middlewares.use('/api/claude/ping', (req, res) => {
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ ok: !!findClaudeBin() }));
+        res.end(JSON.stringify(agentStatus()));
       });
 
       server.middlewares.use('/api/claude/upload', async (req, res) => {
@@ -292,16 +264,25 @@ export function claudeLivePlugin() {
           res.end('message is required');
           return;
         }
-        const model = payload.model || 'sonnet';
-        if (!MODELS.has(model)) {
-          res.statusCode = 400;
-          res.end(`model must be one of: ${[...MODELS].join(', ')}`);
+        const adapter = pickAdapter();
+        if (!adapter) {
+          res.statusCode = 500;
+          res.end('HOTMIX_AGENT must be claude, codex, gemini or custom');
           return;
         }
-        const bin = findClaudeBin();
+        // The panel's model menu is Claude's; the others use HOTMIX_AGENT_MODEL
+        const model = payload.model || 'sonnet';
+        if (adapter.models && !adapter.models.includes(model)) {
+          res.statusCode = 400;
+          res.end(`model must be one of: ${adapter.models.join(', ')}`);
+          return;
+        }
+        const bin = adapter.findBin();
         if (!bin) {
           res.statusCode = 500;
-          res.end('claude CLI not found — install Claude Code first');
+          res.end(adapter.id === 'custom'
+            ? 'HOTMIX_AGENT_COMMAND is not set — see "Wire your code agent" in the README'
+            : `${adapter.bin} command not found — install ${adapter.label} first (see "Wire your code agent" in the README)`);
           return;
         }
 
@@ -310,18 +291,28 @@ export function claudeLivePlugin() {
         const WORKSPACE = path.join(WORKSPACE_ROOT, chatId);
         fs.mkdirSync(UPLOADS, { recursive: true });
         const DOC_FILE = prepareWorkspace(WORKSPACE, payload.doc, payload.syntax);
-        const args = chatArgs({ model, workspace: WORKSPACE, uploads: UPLOADS, sessionId: payload.session_id });
+        const sessionId = payload.session_id || null;
+        const resumed = !!sessionId;
+        const text = turnMessage(message, resumed);
+        const turn = {
+          model, workspace: WORKSPACE, uploads: UPLOADS, sessionId, docFile: DOC_FILE,
+          agentModel: (process.env.HOTMIX_AGENT_MODEL || '').trim() || null,
+          message: text, resumed,
+        };
+        const args = adapter.args(turn);
+        const parse = adapter.parser();
 
         let proc;
         try {
           proc = spawn(bin, args, {
             cwd: WORKSPACE,
+            env: { ...process.env, ...(adapter.env ? adapter.env(turn) : {}) },
             stdio: ['pipe', 'pipe', 'pipe'],
             detached: true, // own process group -> clean kill
           });
         } catch (e) {
           res.statusCode = 500;
-          res.end(`could not start claude: ${e.message}`);
+          res.end(`could not start ${adapter.label}: ${e.message}`);
           return;
         }
 
@@ -362,7 +353,7 @@ export function claudeLivePlugin() {
         const rl = readline.createInterface({ input: proc.stdout });
         rl.on('line', line => {
           if (res.destroyed || res.writableEnded) return;
-          res.write(line + '\n');
+          for (const ev of parse(line)) res.write(JSON.stringify(ev) + '\n');
           pushDoc(); // belt-and-braces alongside the watcher
         });
 
@@ -373,13 +364,14 @@ export function claudeLivePlugin() {
           if (code !== 0) {
             res.write(JSON.stringify({
               type: 'server_error',
-              error: stderrBuf.trim() || `claude exited with code ${code}`,
+              error: stderrBuf.trim() || `${adapter.bin || 'the command'} exited with code ${code}`,
             }) + '\n');
           }
           res.end();
         });
 
-        proc.stdin.end(turnMessage(message, !!payload.session_id));
+        proc.stdin.on('error', () => { /* a CLI that never reads stdin */ });
+        proc.stdin.end(adapter.stdin(text, resumed));
       });
     },
   };
