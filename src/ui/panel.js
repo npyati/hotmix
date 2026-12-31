@@ -3,7 +3,8 @@ import { AttributeType, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, textRan
 import { knownSamples, fileValue } from '../engine/samples.js';
 import { instanceStore } from '../dsl/instance-store.js';
 import { ExpressionEvaluator } from '../dsl/expression.js';
-import { resolveNumeric } from '../engine/resolve.js';
+import { readingOf } from '../dsl/follow.js';
+import { resolveNumeric, tempoOf } from '../engine/resolve.js';
 import { variableSliderRange } from './write-back.js';
 import { envelopeShape } from './envelope-shape.js';
 import { sectionTitle, isCompactKeySection, compactControlLabel, compactCardTitle, groupVariables, isInherited, inheritedValue, shownAttributes, foldLabel } from './panel-layout.js';
@@ -153,6 +154,7 @@ class UIGenerator {
         container.appendChild(renderStepRow(pattern, {
           onStep: (cell) => window.dispatchEvent(new CustomEvent('hotmix:pattern-step', { detail: { pattern: pattern.name, cell } })),
           playing: () => window.hotmixPlayingLines?.() ?? new Set(),
+          waves: { reading: readingOf(this.store, pattern.whole?.turn.follows ?? []), tempo: tempoOf(this.store) },
         }));
       }
       return;

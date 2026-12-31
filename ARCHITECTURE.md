@@ -99,6 +99,7 @@ Elements inherit unless set expressly.
 | `loop.js`, `song.js` | The `loop` block (tracks, phrases, steps) and the `song` block that arranges it, parsed apart from the store. |
 | `pattern-lines.js` | The lines that make a pattern from others (`play`, `then`, `speed 2x`, `every 4th time`), read and written out in full. |
 | `pattern-turns.js` | What a pattern plays each time round: every line wraps the turn above it. A part whose patterns vary asks for each repeat's notes as it plays (`eventsAt`). |
+| `follow.js` | Notes that follow an lfo (`follow drift in pitch by 1 octave`): the wave's height where a note falls, and what it does to the note. |
 | `modules.js` | Modules and `use` lines, written out as text before anything is read. In a pattern, a module's settings go into its lines as they stand; elsewhere each becomes a variable. |
 | `repeats.js` | `list`, `for each` and `repeat`: what each time round stands for. `modules.js` writes the lines out. What either writes is marked `made`, or listed in the store's `generated`, as it has no line of its own to edit. |
 | `timing.js` | What a step can be (plain or triplet) and how it is written; where a swung step falls, and back. Scores hold plain-grid positions only: swing is applied as notes are booked. |

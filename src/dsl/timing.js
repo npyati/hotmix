@@ -8,6 +8,9 @@
  * score is unbent first (`unswung`), so the text never holds swung times.
  */
 
+/** The notes of an octave, as the text writes them */
+export const NOTE_NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
+
 // (here, not in pattern.js: files that load before it use this as they load)
 export const MAX_PATTERN_STEPS = 64;
 

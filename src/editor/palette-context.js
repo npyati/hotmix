@@ -613,6 +613,12 @@ const PATTERN_CHANGES = [
   ['chance 50', 'how often each note plays, in percent'],
   ['every 4th time', 'a change now and then: what it does goes under it'],
 ];
+// What an lfo can move in a pattern, and what each does
+const FOLLOWS = [
+  ['pitch by 1 octave', 'its notes rise and fall with the wave, in the key if there is one'],
+  ['velocity from 40 to 120', 'soft at the bottom of the wave, hard at the top'],
+  ['length from 0.5 to 3 steps', 'short at the bottom of the wave, long at the top'],
+];
 const STEP_OPTIONS = [
   ['accent', 'played harder'], ['slide', 'glides into the next step'], ['chance 50', 'how often it plays, in percent'],
   ['length 2', 'how long, in steps'], ['velocity 90', 'how hard, 1 to 127'], ['chord minor', 'a chord on this step'],
@@ -677,7 +683,19 @@ function otherContext(lines, line) {
       { ...add([`play ${p}`, 'play it, along with any others']), act: endAct(lines, owner, `play ${p}`) },
       { ...add([`then ${p}`, 'play it next']), act: endAct(lines, owner, `then ${p}`) },
     ]) });
+    const lfos = names.components.filter(c => c.type === 'lfo').map(c => c.name);
+    if (here === 'follow') {
+      groups.push({ name: 'this line', items: lfos.flatMap(lfo => FOLLOWS.map(([what, detail]) => (
+        { label: `${lfo} in ${what}`, detail, act: { type: 'replace', line, value: `${lfo} in ${what}` } }))) });
+    }
     if (body.length) {
+      // With no lfo yet, the line brings one: 7 beats, so it drifts against the bar
+      const wave = lfos.length ? null : freshName(names.words);
+      groups.push({ name: 'keep it changing', items: (wave ? [wave] : lfos).flatMap(lfo => FOLLOWS.map(([what, detail]) => ({
+        label: `follow ${lfo} in ${what}`,
+        detail: wave ? `${detail}; writes the lfo too` : detail,
+        act: { ...endAct(lines, owner, `follow ${lfo} in ${what}`), ...(wave && { also: `lfo ${wave}\n  rate 7 beats\n  wave triangle` }) },
+      }))) });
       groups.push({ name: 'change it', items: [
         ...PATTERN_CHANGES.map(([c, detail]) => ({ label: c, detail, act: endAct(lines, owner, c === 'every 4th time' ? `${c}\n  reverse` : c) })),
         ...names.modules.filter(m => m.pattern).map(m => ({ label: m.name, detail: 'your module', act: endAct(lines, owner, m.name) })),
@@ -759,7 +777,12 @@ export function actChange(text, act, override = {}) {
     }
     const { to } = lineRange(lines, place.after);
     const insert = `\n${pad}${first}${tail}`;
-    return { changes: { from: to, insert }, caret: to + 1 + pad.length + first.length };
+    const change = { from: to, insert };
+    const caret = to + 1 + pad.length + first.length;
+    if (!act.also) return { changes: change, caret };
+    // (and a block of its own that the line names, after this one)
+    const block = topBlocks(lines).find(b => place.after >= b.header && place.after <= b.end);
+    return { changes: [change, { from: lineRange(lines, block.end).to, insert: `\n\n${act.also}` }], caret };
   }
   if (act.type === 'replace') {
     const line = override.line ?? act.line;

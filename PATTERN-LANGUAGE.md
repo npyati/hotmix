@@ -53,6 +53,7 @@ reverse it all.
 | `every 4th time` | The lines under it apply every fourth time round |
 | `sometimes 30%` | The lines under it apply about 30% of the times round |
 | `spread c2 3 times over 8 steps` | A note spread as evenly as possible |
+| `follow drift in pitch by 1 octave` | Each note reads an lfo as it starts; also `in velocity from 40 to 120`, `in length from 0.5 to 3 steps` |
 
 Short forms (`speed 2`, `every 4`) are read too, and Format Document writes
 them out in full. `play` can mean this because the old `play` section, for
@@ -67,6 +68,10 @@ Decided while building:
 - `every` counts the times that pattern has played, not the loop's repeats.
 - A `play` under `every` or `sometimes` adds a pattern on those times only.
 - A slide goes to the next note of its own layer.
+- `follow` reads the wave where the note falls in the music, counted since
+  playing began, so two patterns following one lfo agree and an edit doesn't
+  start it again. Pitch stays in master's key, or moves in semitones.
+  The lfo's `depth` isn't used: the line has its own range.
 
 - `spread` names the note first. `spread 3 c2` read as step 3, which is what
   `3 c2` means on any other line.

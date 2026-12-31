@@ -11,6 +11,7 @@
  */
 import { DEFAULT_PATTERN_STEPS } from '../dsl/pattern.js';
 import { turnEvents } from '../dsl/pattern-turns.js';
+import { followed } from '../dsl/follow.js';
 import { stepName } from '../dsl/timing.js';
 
 const inWords = (v) => `${v.kind === 'variable' ? v.name : `${v.component}.${v.attribute}`} ${v.text}`;
@@ -65,7 +66,7 @@ export function newStepLine(pattern, index, lineText) {
  * The row as a panel card. `onStep(cell)` is called on a click;
  * `playing()` returns the lines of the steps sounding now.
  */
-export function renderStepRow(pattern, { onStep = () => {}, playing = () => new Set() } = {}) {
+export function renderStepRow(pattern, { onStep = () => {}, playing = () => new Set(), waves = {} } = {}) {
   const card = document.createElement('div');
   card.className = 'controls-section module-card module-trigger pattern-card';
   const header = document.createElement('h2');
@@ -116,7 +117,7 @@ export function renderStepRow(pattern, { onStep = () => {}, playing = () => new 
     row.append(button);
   }
   if (pattern.hits.length || pattern.moves.length || !pattern.changes.length) card.append(row);
-  if (pattern.changes.length && pattern.whole?.made) card.append(playedView(pattern, cellsByLine, onStep));
+  if (pattern.changes.length && pattern.whole?.made) card.append(playedView(pattern, cellsByLine, onStep, waves));
 
   // Light the steps that sound, for as long as the card is shown
   let shown = false;
@@ -133,19 +134,21 @@ export function renderStepRow(pattern, { onStep = () => {}, playing = () => new 
 
 /**
  * What a pattern made from others plays on its nth time round, by the
- * pattern each note is written in: [{ name, notes }], times in its steps
+ * pattern each note is written in: [{ name, notes }], times in its steps.
+ * `waves` ({ reading, tempo }) is what notes that follow an lfo read.
  */
-export function playedRows(pattern, n = 0) {
+export function playedRows(pattern, n = 0, waves = {}) {
   const { turn, step } = pattern.whole;
   const rows = new Map();
-  for (const event of turnEvents(turn, n, null, 0, 1 / step)) {
+  for (const written of turnEvents(turn, n, null, 0, 1 / step)) {
+    const event = followed(written, n * turn.length + written.start * step, waves);
     if (!rows.has(event.pattern)) rows.set(event.pattern, []);
     rows.get(event.pattern).push(event);
   }
   return [...rows].map(([name, notes]) => ({ name, notes }));
 }
 
-function playedView(pattern, buttonsByLine, onStep) {
+function playedView(pattern, buttonsByLine, onStep, waves) {
   const { turn, steps } = pattern.whole;
   const element = (tag, name, text = '') => Object.assign(document.createElement(tag), { className: name, textContent: text });
   const view = element('div', 'played');
@@ -158,7 +161,7 @@ function playedView(pattern, buttonsByLine, onStep) {
     label.textContent = turn.varies ? `time ${n + 1}` : 'every time';
     buttonsByLine.clear();
     for (const [line, buttons] of own) buttonsByLine.set(line, [...buttons]);
-    const rows = playedRows(pattern, n);
+    const rows = playedRows(pattern, n, waves);
     body.replaceChildren(...rows.map(({ name, notes }) => {
       const row = element('div', 'played-row');
       const lane = element('div', 'played-lane');
@@ -169,6 +172,7 @@ function playedView(pattern, buttonsByLine, onStep) {
         button.style.width = `${Math.min(note.duration, steps - note.start) / steps * 100}%`;
         button.title = `${note.pitch}${note.chord ? ` ${note.chord}` : ''}, step ${Math.round(note.start * 100) / 100 + 1}`
           + Object.values(note.held ?? {}).map(v => `, ${inWords(v)}`).join('')
+          + (note.follow ?? []).map(f => `, ${f.what} follows ${f.lfo}`).join('')
           + `${note.chance != null ? `, chance ${Math.round(note.chance)}` : ''} (from pattern ${name})`;
         button.setAttribute('aria-label', button.title);
         button.addEventListener('click', () => onStep({ line: note.line }));

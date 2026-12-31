@@ -14,6 +14,7 @@
  *   sounds, moves  whether it has notes, and settings to move
  *   most           no more notes than this in one time round
  *   low, high      its lowest and highest pitch
+ *   follows        the lfos its notes follow, by name (src/dsl/follow.js)
  * What it moves is among its events: { sets, start, slot }, a value held
  * from `start` for `slot` bars. Once the pattern has notes to give them to,
  * those that start meanwhile carry it (`held`), and it goes no further.
@@ -23,6 +24,7 @@
 import { CHORD_DEFINITIONS, semitoneChord } from './chords.js';
 import { commonStep, isTriplet, stepsPerBar } from './timing.js';
 import { patternEvents } from './pattern.js';
+import { followed, pitchName } from './follow.js';
 
 export const MAX_TURN_NOTES = 1024;
 export const MAX_TURN_BARS = 64;
@@ -30,8 +32,6 @@ export const MAX_TURN_BARS = 64;
 const EPSILON = 1e-9;
 const whole = (x) => Math.abs(x - Math.round(x)) < 1e-6;
 const tidy = (x) => Math.round(x * 1e9) / 1e9;
-const NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
-const pitchName = (midi) => NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 const chords = new Map(CHORD_DEFINITIONS.map(c => [c.name, c.semitones]));
 
 /** The same number, from 0 to 1, for the same seed, time round and index */
@@ -113,7 +113,7 @@ function written(pattern) {
     .concat(moved(pattern));
   return {
     length: pattern.steps * step, step, low, high, varies: false, most: Math.max(1, pattern.hits.length + pattern.moves.length),
-    sounds: pattern.hits.some(hit => hit.midi !== null), moves: pattern.moves.length > 0,
+    sounds: pattern.hits.some(hit => hit.midi !== null), moves: pattern.moves.length > 0, follows: [],
     at: events,
     key: () => JSON.stringify([pattern.steps, step, events().map(({ hit, line, pattern: _, sets, ...e }) => [e, hit?.lock, sets && [sets.name ?? `${sets.component}.${sets.attribute}`, sets.text]])]),
   };
@@ -181,8 +181,8 @@ export function heldLock(event) {
   return { ...both, key: JSON.stringify([both.variables, both.settings]) };
 }
 
-// Whether two turns together have notes, and settings to move
-const either = (a, b) => ({ sounds: a.sounds || b.sounds, moves: a.moves || b.moves });
+// Whether two turns together have notes, and settings to move, and what they follow
+const either = (a, b) => ({ sounds: a.sounds || b.sounds, moves: a.moves || b.moves, follows: [...new Set([...a.follows, ...b.follows])] });
 
 /** The same pattern counted in longer or shorter times round */
 function lasting(turn, length) {
@@ -223,12 +223,16 @@ const followedBy = (turn, other) => remember({
   low: Math.min(turn.low, other.low), high: Math.max(turn.high, other.high),
 });
 
+// The lengths a note's `follow` lines give, in another unit
+const lengthened = (follow, times) => follow.map(f => (f.what === 'length' ? { ...f, low: f.low * times, high: f.high * times } : f));
+
 const faster = (turn, times) => remember({
   ...turn,
   step: turn.step / times,
   at: (n, seed) => between(turn, n * turn.length * times, turn.length * times, seed).map(e => ({
     ...e, start: tidy(e.start / times), duration: e.duration / times, slot: e.slot / times,
     ...(e.swing && { swing: { ...e.swing, unit: e.swing.unit / times } }),
+    ...(e.follow && { follow: lengthened(e.follow, 1 / times) }),
   })),
   key: () => `${turn.key()}|speed ${times}`,
   varies: turn.varies || !whole(times),
@@ -304,6 +308,14 @@ function apply(turn, change, context) {
     if (turn.low + by < 0 || turn.high + by > 127) fail('That moves a note out of range (c-1 to g9). Move it less.');
     next = notes(turn, `up ${by}`, e => ({ ...e, midi: e.midi + by, pitch: pitchName(e.midi + by) }),
       { low: turn.low + by, high: turn.high + by });
+  } else if (word === 'follow') {
+    const { lfo, what, by = 0 } = change;
+    if (turn.low - by < 0 || turn.high + by > 127) fail('That could move a note out of range (c-1 to g9). Follow it by less.');
+    const line = { lfo, what, by, low: change.low, high: change.high };
+    const [follow] = what === 'length' ? lengthened([line], turn.step) : [line];
+    // Read as the note plays, wherever later lines put it
+    next = notes(turn, `follow ${JSON.stringify(follow)}`, e => ({ ...e, follow: [...(e.follow ?? []), follow] }),
+      { varies: true, follows: [...new Set([...turn.follows, lfo])], low: turn.low - by, high: turn.high + by });
   } else if (word === 'chance') {
     next = change.chance === 100 ? turn
       : notes(turn, `chance ${change.chance}`, e => ({ ...e, chance: (e.chance ?? 100) * change.chance / 100 }));
@@ -439,21 +451,29 @@ export function assemblePatterns(patterns, named, error) {
  * from the part's step `cursor`.
  */
 export function turnEvents(turn, n, seed, cursor, scale) {
-  return turn.at(n, seed).map(({ slot, swing, ...e }) => ({
+  return turn.at(n, seed).map(({ slot, swing, follow, ...e }) => ({
     ...e,
     // (the line it is on now: a module's lines move after it is read)
     line: e.hit.line,
     start: tidy(cursor + e.start * scale),
     duration: tidy(e.duration * scale),
     ...(swing && { swing: { swing: swing.swing, unit: swing.unit * scale, from: cursor } }),
+    ...(follow && { follow: lengthened(follow, scale) }),
   })).sort((a, b) => a.start - b.start);
 }
 
-/** The events a part of a loop plays on its nth repeat */
-export function eventsAt(part, n, seed) {
+/** The lfos a part's patterns follow, by name */
+export const followsOf = (part) => [...new Set((part.turns ?? []).flatMap(t => t.turn.follows))];
+
+/**
+ * The events a part of a loop plays on its nth repeat. `waves` is what its
+ * notes read as they follow an lfo: { reading, tempo, from } (follow.js)
+ */
+export function eventsAt(part, n, seed, waves = {}) {
   if (!part.turns?.length) return part.events;
   return [
     ...part.events.filter(e => !e.turn),
-    ...part.turns.flatMap(t => turnEvents(t.turn, n * t.of() + t.nth, seed, t.cursor, t.scale)),
+    ...part.turns.flatMap(t => turnEvents(t.turn, n * t.of() + t.nth, seed, t.cursor, t.scale)
+      .map(e => followed(e, (n * part.length + e.start) * part.step, waves))),
   ].sort((a, b) => a.start - b.start);
 }

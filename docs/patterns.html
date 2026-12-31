@@ -154,6 +154,49 @@ loop tune
     <li><code>speed</code>, <code>reverse</code>, <code>late</code> and the others change these patterns too.</li>
   </ul>
 
+  <h2 id="follow">Notes that follow a wave</h2>
+  <p>A pattern can read an <a href="./modulation.html#lfo">lfo</a> as each note starts, and let its height move the note. With a slow wave that doesn't fit the pattern's length, the loop keeps changing by itself.</p>
+
+  <pre class="hotmix">
+oscillator pluck
+  wave triangle
+  volume 35
+
+master
+  key d minor
+  attack 2
+  decay 300
+  sustain 20
+  release 200
+
+lfo drift
+  rate 7 beats
+  wave triangle
+
+lfo swell
+  rate 9 beats
+
+pattern wander
+  steps 8
+  spread d4 5 times over 8 steps
+  follow drift in pitch by 1 octave
+  follow swell in velocity from 40 to 120
+  follow swell in length from 0.5 to 2 steps
+
+loop tune
+  track pluck
+    pattern wander
+</pre>
+
+  <ul>
+    <li><code>follow drift in pitch by 1 octave</code> moves each note up to an octave above the note you wrote, and up to an octave below. <code>by 7 semitones</code> works too. If <code>master</code> has a <a href="./chords.html">key</a>, every note stays in it, chords included. With no key it moves in semitones.</li>
+    <li><code>follow swell in velocity from 40 to 120</code> plays 40 at the bottom of the wave and 120 at the top. <code>from 120 to 40</code> turns it over. It takes the place of a step's own velocity or accent.</li>
+    <li><code>follow swell in length from 0.5 to 2 steps</code> does the same for how long each note lasts.</li>
+    <li>The lfo's <code>rate</code>, <code>wave</code> and <code>phase</code> count. Its <code>depth</code> doesn't: the line says how far. <code>wave random</code> gives a new height each cycle, the same ones every time you press play.</li>
+    <li>The wave starts when you press play and carries on through repeats, songs and edits. The notes come round again only when the wave and the pattern do: a wave of 7 beats against a pattern of 2 starts over after 14 beats. A rate of 2 beats would sound the same every time.</li>
+    <li>Several lines can follow several waves. Under a <code>play</code>, they change that pattern only. Under <code>every 4th time</code>, they apply on those times.</li>
+  </ul>
+
   <h2 id="modules">Your own changes, as modules</h2>
   <p>A <code>module</code> can hold a pattern's lines. Use its name in a pattern as you would <code>reverse</code>: under a <code>play</code> it changes that pattern, and at the pattern's own level it changes everything above it.</p>
 

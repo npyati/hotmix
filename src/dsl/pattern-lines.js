@@ -11,6 +11,28 @@ const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 export const MIN_SPEED = 0.125;
 export const MAX_SPEED = 8;
 
+// `follow drift in pitch by 1 octave`, `... in velocity from 40 to 120`,
+// `... in length from 0.5 to 3 steps`
+function follow(text) {
+  const m = /^follow\s+(\S+)\s+in\s+(pitch|velocity|length)\s+(.+)$/.exec(text);
+  if (!m || !/^[a-zA-Z_]\w*$/.test(m[1])) return null;
+  const [, lfo, what, far] = m;
+  const say = (full) => `follow ${lfo} in ${what} ${full}`;
+  if (what === 'pitch') {
+    const up = moved(1)(far.replace(/^(?:by\s+)?/, 'up '));
+    return up && { lfo, what, by: up.semitones, full: say(up.full.replace('up', 'by')) };
+  }
+  const range = new RegExp(`^(?:from\\s+)?${NUMBER}\\s+to\\s+${NUMBER}(?:\\s+(steps?))?$`).exec(far);
+  if (!range) return null;
+  const [low, high] = [Number(range[1]), Number(range[2])];
+  if (what === 'length') {
+    if (!(low > 0) || !(high > 0) || Math.max(low, high) > MAX_PATTERN_STEPS) return null;
+    return { lfo, what, low, high, full: say(`from ${range[1]} to ${range[2]} steps`) };
+  }
+  if (range[3] || [low, high].some(v => !Number.isInteger(v) || v < 1 || v > 127)) return null;
+  return { lfo, what, low, high, full: say(`from ${low} to ${high}`) };
+}
+
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
 
 const named = (word) => (text) => {
@@ -72,6 +94,11 @@ const LINES = {
       return m && { step: Number(m[1]), full: `start from step ${m[1]}` };
     },
     help: 'Say which step comes first, e.g. "start from step 4".',
+  },
+  follow: {
+    read: follow,
+    help: 'Say which lfo, what it moves and how far: "follow drift in pitch by 1 octave", '
+      + '"follow drift in velocity from 40 to 120" (1 to 127) or "follow drift in length from 0.5 to 3 steps".',
   },
   chance: {
     read: (text) => {

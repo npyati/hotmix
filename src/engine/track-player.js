@@ -207,11 +207,16 @@ export class TrackPlayer {
         : single.position(now) ? single.nextWrap(now) : join;
       this._change = { tempo, at, bar };
     }
+    // (a track that joins reads the waves it follows where the others are)
+    const began = [...parts.values()].find(p => p.running);
     for (const track of active) {
       const player = parts.get(track.name);
       player.setMuted(this.isMuted(track.name));
       if (this._song || player.position(now)) player.queue(track, tempo, { at: this._change?.at, now });
-      else player.start(track, tempo, this._change?.at ?? join);
+      else {
+        const at = this._change?.at ?? join;
+        player.start(track, tempo, at, null, null, began?.into(at));
+      }
     }
   }
 
