@@ -129,6 +129,7 @@ describe('what a sounding note cannot follow', () => {
   it('ignores live numbers, comments, colours and the score', () => {
     expect(same('master\n  volume 5', 'master\n  volume -6.5 # louder')).toBe(true);
     expect(same('oscillator a\n  color red', 'oscillator a')).toBe(true);
+    expect(same('pattern p\n  spread c4 3 times', 'pattern p\n  spread c4 5 times\n  reverse')).toBe(true);
     expect(same('loop x\n  note c4', 'loop x\n  note d#4\n  note e4')).toBe(true);
   });
   it('sees new lines, words and the numbers read as a note starts', () => {

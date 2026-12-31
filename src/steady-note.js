@@ -25,7 +25,7 @@ const SHORTEST_MS = 1000;   // never struck again sooner than this
 // Every other number moves the sounding note by itself.
 const READ_AT_START = /^(attack|decay|sustain|hold|voices|partials|harmonics|start|strum)\b/;
 // Not part of what the steady note sounds like
-const NOT_THE_SOUND = /^(loop|song|name|color|colour)\b/;
+const NOT_THE_SOUND = /^(loop|song|pattern|name|color|colour)\b/;
 
 /**
  * What a sounding note can't follow by itself: the text without its
