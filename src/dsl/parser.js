@@ -8,7 +8,8 @@ import { parseSynced } from './tempo-sync.js';
 import { parseLoop, scoreIdentifier } from './loop.js';
 import { parseSong, attachSong } from './song.js';
 import { parsePattern, parseScene, stepsWithValues } from './pattern.js';
-import { assemblePatterns, lockOf } from './pattern-turns.js';
+import { assemblePatterns, eventsAt, followsOf, lockOf } from './pattern-turns.js';
+import { readingOf } from './follow.js';
 import { resolveNumeric } from '../engine/resolve.js';
 import { variable_names } from './name-pool.js';
 import { expandModules } from './modules.js';
@@ -465,7 +466,7 @@ class Parser {
           kind: 'attribute', owner: { kind: 'trigger', scopeKey: 'master' }, attribute: 'tempo',
         });
         this.context.errors.push({ line: line ?? loop.line, message: `Set tempo between ${tempoMin} and ${tempoMax} bpm.` });
-      }
+      } else this._readFollows(loop, loopTempo);
     }
 
     // Pass 2 finds some problems after later lines: list them in line order
@@ -2142,11 +2143,41 @@ class Parser {
         if (!known.has(hit.values)) known.set(hit.values, lockOf(hit.values.map(v => this._checkValue(v))));
         hit.lock = known.get(hit.values);
       }
+      this._checkFollows(pattern.changes);
       // What a pattern moves is worked out note by note (heldLock)
       for (const { values } of pattern.moves) for (const v of values) v.checked = this._checkValue(v);
     }
     for (const scene of scenes.values()) {
       scene.resolved = scene.values.map(v => this._checkValue(v)).filter(Boolean);
+    }
+  }
+
+  /** Each `follow` line names an lfo the document has */
+  _checkFollows(changes) {
+    for (const change of changes) {
+      this._checkFollows(change.under);
+      if (change.word !== 'follow') continue;
+      const name = change.lfo;
+      const component = this.store.getComponent(name);
+      if (component?.type === 'lfo') continue;
+      const lfos = Object.keys(this.store.components.global.lfos ?? {});
+      this.context.errors.push({ line: change.line, message: component
+        ? `"${name}" is ${/^[aeiou]/.test(component.type) ? 'an' : 'a'} ${component.type}. Follow an lfo${lfos.length ? `, such as "${lfos[0]}"` : ''}.`
+        : `No lfo named "${name}". Write one at the left margin, e.g. "lfo ${name}" with "rate 7 beats" under it${lfos.length ? `, or follow "${lfos[0]}"` : ''}.` });
+    }
+  }
+
+  /** What the notes that follow a wave play first, for the strip at rest */
+  _readFollows(loop, tempo) {
+    const parts = [loop, ...(loop.tracks ?? [])].flatMap(p => [p, ...(p.phrases ?? [])]);
+    const done = new Set();
+    for (const part of parts) {
+      const follows = followsOf(part);
+      if (!follows.length || done.has(part.events)) continue;
+      done.add(part.events);
+      const own = part.events.filter(e => !e.turn);
+      const made = eventsAt({ ...part, events: [] }, 0, null, { reading: readingOf(this.store, follows), tempo });
+      part.events.splice(0, Infinity, ...own, ...made.map(e => ({ ...e, turn: true })));
     }
   }
 

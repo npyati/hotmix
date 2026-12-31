@@ -166,6 +166,11 @@ export const hotmixLanguage = StreamLanguage.define({
         state.role = 'event';
         return 'propertyName';
       }
+      // `follow drift in pitch by 1 octave`: the lfo it names is a link
+      if (stream.indentation() > 0 && matchWord(stream, 'follow')) {
+        state.role = 'follow';
+        return 'propertyName';
+      }
       // First word on the line decides its role
       // A device line names a MIDI device (device pads = launchpad)
       if (matchWord(stream, 'variable') || (stream.indentation() === 0 && matchWord(stream, 'device'))) {
@@ -227,6 +232,10 @@ export const hotmixLanguage = StreamLanguage.define({
     if (stream.match(/^[+\-*/()=\[\],]/)) return 'operator';
     if (stream.match(/^[a-zA-Z_]\w*(?:-[a-zA-Z_]\w*)*/)) {
       if (state.role === 'modref') return 'link';
+      if (state.role === 'follow') {
+        state.role = 'value';
+        return 'link';
+      }
       if (state.role === 'decl') return 'variableName';
       if (state.role === 'event') return 'string';
       return ENUM_VALUES.has(stream.current()) ? 'string' : 'variableName';

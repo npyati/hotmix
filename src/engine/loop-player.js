@@ -2,7 +2,9 @@ import { midiToFrequency, midiToNoteName } from './engine.js';
 import { resolveChord, voiceChord } from './voicing.js';
 import { outputOf } from '../dsl/output.js';
 import { sameGroup } from '../dsl/loop.js';
-import { eventsAt, heldLock, roll } from '../dsl/pattern-turns.js';
+import { eventsAt, followsOf, heldLock, roll } from '../dsl/pattern-turns.js';
+import { readingOf } from '../dsl/follow.js';
+import { snapToKey } from '../dsl/scales.js';
 import { swingOf, swung, unswung } from '../dsl/timing.js';
 
 // The score supplies the harmony: a bare pitch is one note, a named chord
@@ -11,7 +13,9 @@ import { swingOf, swung, unswung } from '../dsl/timing.js';
 // Keyboard modifiers, arpeggios and automatic bass belong to live playing.
 function pitches(event, table, shape = null, previous = null) {
   if (event.midi == null) return [];
-  const intervals = resolveChord(event.chord, table).intervals;
+  let { intervals } = resolveChord(event.chord, table);
+  // (a note that follows a wave in a key: its whole chord stays in it)
+  if (event.inKey) intervals = [...new Set(intervals.map(n => snapToKey(event.midi + n, event.inKey) - event.midi))];
   if (!shape || intervals.length < 2) return intervals.map(n => event.midi + n);
   const written = intervals.reduce((sum, n) => sum + event.midi + n, 0) / intervals.length;
   return voiceChord(event.midi, intervals, {
@@ -104,24 +108,34 @@ function attacksOf(loop, events, table, shape) {
   return attacks.sort((a, b) => a.start - b.start);
 }
 
-function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'close', leading: false }) {
+function compileCycle(loop, tempo, origin, table, patch, shape = { voicing: 'close', leading: false }, store = null) {
   const seconds = 240 / tempo * loop.step;
   const period = seconds * loop.length;
   if (!(period > 0) || !Number.isFinite(period)) throw new RangeError('Invalid loop duration');
   const attacks = attacksOf(loop, loop.events, table, shape);
   slides(attacks, attacks, loop.length);
+  // The waves its notes follow, and the key they stay in
+  const follows = followsOf(loop);
+  const reading = follows.length && store ? readingOf(store, follows) : undefined;
   // Ignore changes to comments, source line numbers and other editor metadata.
   const velocity = velocityOf(loop);
   const swing = swingOf(loop);
   const key = JSON.stringify([tempo, loop.step, loop.length, velocity, loop.instrument, loop.into, loop.sends?.map(s => [s.name, s.amount]), shape, attacks, swing, loop.seed,
-    loop.turns?.map(t => [t.turn.key(), t.nth, t.of(), t.cursor, t.scale])]);
+    loop.turns?.map(t => [t.turn.key(), t.nth, t.of(), t.cursor, t.scale]), reading]);
   const seed = loop.seed == null ? Math.floor(Math.random() * 4294967296)
     : seedFor(loop.seed, `${loop.name}.${loop.phraseName ?? ''}`);
-  const repeat = loop.turns?.length ? repeats(loop, seed, table, shape) : null;
+  const repeat = loop.turns?.length ? repeats(loop, seed, table, shape, { reading, tempo }) : null;
   // Whether a step can sound after its repeat has ended
   const over = !!swing || !!repeat || attacks.some(a => a.swing);
-  return { loop, tempo, origin, seconds, period, attacks, velocity, patch, key, seed, swing, repeat, over };
+  return { loop, tempo, origin, from: START, seconds, period, attacks, velocity, patch, key, seed, swing, repeat, over };
 }
+
+// How far into the music a plan begins, for the waves its notes follow
+const START = { bars: 0, seconds: 0 };
+const into = (plan, at) => {
+  const seconds = Math.max(0, at - plan.origin);
+  return { bars: plan.from.bars + seconds * plan.tempo / 240, seconds: plan.from.seconds + seconds };
+};
 
 /** A written seed, made different for each track so they don't roll alike */
 function seedFor(seed, name) {
@@ -143,16 +157,21 @@ function soundsAt(plan, cycle, at, own) {
 
 /**
  * For a part whose patterns differ from one repeat to the next: each
- * repeat's own notes, worked out as it comes up. `repeat(n)` returns
+ * repeat's own notes, worked out as it comes up. `repeat(n, from)` returns
  * { attacks, loop }, the loop holding that repeat's events for the strip.
+ * `from` is how far into the music the first repeat began.
  */
-function repeats(loop, seed, table, shape) {
+function repeats(loop, seed, table, shape, waves) {
   const known = new Map();
-  const notes = (n) => attacksOf(loop, eventsAt(loop, n, seed), table, shape);
-  return (n) => {
+  let began = null;
+  return (n, from) => {
+    if (began?.bars !== from.bars || began.seconds !== from.seconds) known.clear();
+    began = from;
     let it = known.get(n);
     if (it) return it;
-    const events = eventsAt(loop, n, seed);
+    const eventsOf = (n) => eventsAt(loop, n, seed, { ...waves, from });
+    const notes = (n) => attacksOf(loop, eventsOf(n), table, shape);
+    const events = eventsOf(n);
     const attacks = attacksOf(loop, events, table, shape);
     slides(attacks, notes(n + 1), loop.length);
     // The last repeat's last step may slide into the first of this one
@@ -239,7 +258,7 @@ function slidTo(plan, cycle, attack) {
   return from >= 0 && sounds(plan, from, attack.slidFrom);
 }
 
-const attacksIn = (plan, cycle) => (plan.repeat ? plan.repeat(cycle).attacks : plan.attacks);
+const attacksIn = (plan, cycle) => (plan.repeat ? plan.repeat(cycle, plan.from).attacks : plan.attacks);
 
 // The phrase owns its notes. The enclosing track owns its sound, level and
 // step size. Compile each distinct phrase once, regardless of song length.
@@ -249,17 +268,17 @@ function compile(track, tempo, origin, engine, arranged) {
   const shape = shapeOf(engine);
   // Where the notes go: the synth, a MIDI device, or both (CL-63)
   const output = outputOf(track, engine.store);
-  if (!track.phrases) return withOutput(compileCycle(track, tempo, origin, engine.chordTable, patch, shape), output);
+  if (!track.phrases) return withOutput(compileCycle(track, tempo, origin, engine.chordTable, patch, shape, engine.store), output);
   const phrases = new Map();
   for (const { name, length, events, turns } of track.phrases) {
     if (!length) continue;
     const loop = { ...track, phraseName: name, length, events, turns };
-    const cycle = withOutput(compileCycle(loop, tempo, origin, engine.chordTable, patch, shape), output);
+    const cycle = withOutput(compileCycle(loop, tempo, origin, engine.chordTable, patch, shape, engine.store), output);
     if (!arranged) return cycle;
     phrases.set(name, cycle);
   }
   const key = JSON.stringify([...phrases.keys()].sort().map(name => [name, phrases.get(name).key]));
-  return { tempo, origin, phrases, key };
+  return { tempo, origin, from: START, phrases, key };
 }
 
 // A change of output is a change of plan, like a change of notes
@@ -276,7 +295,9 @@ function withOutput(cycle, output) {
 function cycleFor(plan, span) {
   if (!plan.phrases) return plan;
   const cycle = span && plan.phrases.get(span.phrase);
-  if (cycle) return { ...cycle, origin: Math.max(plan.origin, span.start) };
+  if (!cycle) return undefined;
+  const origin = Math.max(plan.origin, span.start);
+  return { ...cycle, origin, from: into(plan, origin) };
 }
 
 // Adjacent bars can differ by a few ulps when calculated from different
@@ -353,14 +374,15 @@ export class LoopPlayer {
     const nearest = Math.round(elapsed);
     const at = Math.abs(elapsed - nearest) < 1e-8 ? nearest : elapsed;
     const step = at % loop.length;
-    if (cycle.repeat) loop = cycle.repeat(Math.floor(at / loop.length)).loop;
+    if (cycle.repeat) loop = cycle.repeat(Math.floor(at / loop.length), cycle.from).loop;
     // The latest note to have started; with "at", text order isn't time order.
     let event;
     for (const e of loop.events) if (e.start <= step && !(event && event.start > e.start)) event = e;
     return { loop, step, event, tempo };
   }
 
-  start(loop, tempo = 100, origin = this.clock.currentTime, spans = null, from = null) {
+  // `into` is how far into the music `origin` is, when others began before
+  start(loop, tempo = 100, origin = this.clock.currentTime, spans = null, from = null, into = START) {
     this.stop();
     if (!loop?.length && !(spans && loop?.phrases)) return;
     this.engine._resumeIfNeeded(); // The first event may be a rest.
@@ -368,9 +390,12 @@ export class LoopPlayer {
     this._spanIndex = 0;
     // Started partway in (a jump to a song row): nothing before `from`
     this._floor = from;
-    this._current = compile(loop, tempo, origin, this.engine, spans);
+    this._current = { ...compile(loop, tempo, origin, this.engine, spans), from: into };
     this._fill(from ?? origin);
   }
+
+  /** How far into the music `at` is: { bars, seconds } since playing began */
+  into(at) { return this.running ? into(this._current, at) : START; }
 
   nextWrap(now = this.clock.currentTime) {
     this._advance(now);
@@ -392,8 +417,10 @@ export class LoopPlayer {
     const plan = this._current;
     const previous = this._next;
     const edit = loop && compile(loop, tempo ?? plan.tempo, boundary, this.engine, this._spans);
+    // (the waves its notes follow carry on through an edit)
+    if (edit) edit.from = into(plan, boundary);
     if (!edit || edit.key === plan.key) {
-      if (edit) this._current = { ...edit, origin: plan.origin };
+      if (edit) this._current = { ...edit, origin: plan.origin, from: plan.from };
       if (!previous) return;
       this._next = null;
     } else {
