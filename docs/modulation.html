@@ -198,6 +198,30 @@ oscillator lead
 
   <p>Here a harder key is louder and starts faster.</p>
 
+  <h2 id="tilt">Tilt: how a phone is held</h2>
+  <p>Two sources read a phone's motion sensor, so tipping it plays any number. Each counts as depth 100.</p>
+  <ul>
+    <li><code>tilt</code>: side to side, from -1 (left) through 0 to 1 (right).</li>
+    <li><code>lean</code>: from -1 (toward you) through 0 to 1 (away from you).</li>
+  </ul>
+
+  <pre class="hotmix">
+oscillator lead
+  wave sawtooth
+  volume 40
+  filter tone
+  pan 0
+    modulation tilt
+
+lowpass tone
+  frequency 900
+    modulation lean * 0.8
+</pre>
+
+  <p>Lean the phone away and the filter opens; tip it right and the sound moves right. They go wherever another source goes: a pitch, an effect's mix, a <a href="./variables.html">variable</a> that several settings share, or an lfo's rate.</p>
+  <p>0 is however you were holding the phone when tilt started, and about 30 degrees either way goes all the way. To make the way you hold it now the new centre, tap <strong>centre</strong> under the pad in the iPhone app, or the tilt line above the keys in a phone's browser. An iPhone's browser asks before it shares its motion, so there you tap that line once to turn tilt on.</p>
+  <p>A computer has nothing to tip. Both rest at 0 there, so the instrument plays as if the lines weren't written. To tilt a sound that plays on your computer, <a href="./midi.html#phone">play it from your phone</a>.</p>
+
   <h2 id="oscillators">Oscillators as sources</h2>
   <p>An oscillator can modulate another oscillator's <code>pitch</code> (FM), <code>detune</code> (the same) or <code>volume</code> (ring modulation), moving it at audio rate rather than slowly. See <a href="./oscillators.html#fm">oscillators that drive each other</a>.</p>
 

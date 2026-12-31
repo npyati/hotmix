@@ -339,6 +339,52 @@ oscillator keys
   wave triangle
   volume 40
 </pre>
+  <h2 id="phone">Your iPhone as a controller</h2>
+  <p>The iPhone app can play HOT MIX on your computer: its keys, chord keys and pad, and how you tilt it.</p>
+  <ol>
+    <li>In the app, open the <strong>···</strong> menu, choose <strong>Play a computer</strong> and switch it on. The phone goes silent and the computer makes the sound; <strong>Sound on this iPhone too</strong> plays both.</li>
+    <li>On the Mac, open Audio MIDI Setup and connect the phone one of three ways:
+      <ul>
+        <li><strong>Cable</strong>: plug it in, find it in the list of audio devices and click <strong>Enable</strong>.</li>
+        <li><strong>Wi-Fi</strong>: choose <strong>Window</strong>, <strong>Show MIDI Studio</strong>, <strong>Configure Network Driver</strong>. Turn on a session, choose the phone under Directory and click <strong>Connect</strong>.</li>
+        <li><strong>Bluetooth</strong>: in the app, choose <strong>Make findable over Bluetooth</strong>. In MIDI Studio, choose <strong>Configure Bluetooth</strong> and click <strong>Connect</strong> beside the phone.</li>
+      </ul>
+    </li>
+    <li>In HOT MIX on the computer, choose <strong>Connect MIDI</strong>.</li>
+  </ol>
+  <p>The instrument that plays is the one open on the computer, and its text says what each part does:</p>
+  <ul>
+    <li>the keys play notes;</li>
+    <li>chord key 1 or pad 1 is <code>pad 1</code>, and so on up;</li>
+    <li>the pad is <code>cc 20</code> across and <code>cc 21</code> up;</li>
+    <li>tilting it is <code>modulation tilt</code> and <code>modulation lean</code>.</li>
+  </ul>
+
+  <pre class="hotmix">
+variable bright = 900 [200, 6000]
+
+oscillator lead
+  wave sawtooth
+  volume 40
+  filter tone
+  pan 0
+    modulation tilt
+
+lowpass tone
+  frequency bright
+    modulation lean * 0.8
+
+pad 1
+  chord major
+
+cc 20
+  controls bright
+</pre>
+
+  <p>Chord keys named for a computer key, such as <code>key z</code>, send nothing. <a href="./modulation.html#tilt">Tilt</a> has more on the two sources.</p>
+  <p>Wireless adds a delay between your finger and the sound; a cable adds the least. The app shows how long the trip there and back takes once HOT MIX on the computer hears it. If the connection drops, HOT MIX lets go of what the phone was holding within about two seconds.</p>
+  <p>Other music apps hear it too: the chord keys are notes from 36 up on channel 10, and tilt and lean are cc 16 and cc 17 on channel 16, with 64 the centre.</p>
+
   <h2 id="on-screen">On screen, and play mode</h2>
   <p>Every knob, button, pad and key the document binds shows above the keyboard as a control: drag a knob up or down, press a pad or key. It does what the hardware part would, so an instrument made for a controller plays without one, and on a phone.</p>
   <p><strong>play</strong> in the top bar, or <strong>Play Mode</strong> in the commands, fills the window for playing: the connected controller's drawing, each part captioned with what it does, and the same controls at full size. The text is hidden. Touching a part of the drawing plays it too. Esc leaves.</p>

@@ -12,7 +12,7 @@
  *   variables, the setting's choices, or the components it takes.
  */
 import {
-  COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, AttributeType, MODULATOR_TYPES, BUILT_IN_SOURCES,
+  COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, AttributeType, MODULATOR_TYPES, BUILT_IN_SOURCES, MOTION_SOURCES,
 } from '../dsl/schemas.js';
 import { topBlocks } from './component-drop.js';
 import { isPatternWord } from '../dsl/pattern-lines.js';
@@ -182,8 +182,15 @@ function sourcesFor(names, owner, attr) {
   return [
     ...names.components.filter(c => accepts.has(c.type) && c.name !== owner.name).map(c => c.name),
     ...Object.keys(BUILT_IN_SOURCES).filter(s => accepts.has(s) && !skip.includes(s)),
+    ...MOTION_SOURCES.filter(s => !names.components.some(c => c.name === s)),
   ];
 }
+
+// Played rather than written: the built-ins, and how a phone is held
+const MOTION_SAYS = { tilt: 'tip the phone side to side', lean: 'lean the phone away or toward you' };
+const isPlayed = (names, s) => Object.hasOwn(BUILT_IN_SOURCES, s)
+  || (MOTION_SOURCES.includes(s) && !names.components.some(c => c.name === s));
+const moveDetail = (names, what, s) => `move ${what} with ${s}${MOTION_SAYS[s] && isPlayed(names, s) ? `: ${MOTION_SAYS[s]}` : ''}`;
 
 // A new source for a number: a modulator that doesn't exist yet, written
 // with the line that uses it
@@ -204,14 +211,14 @@ function moveGroup(lines, names, owner, line) {
   }
   // The document's own, then a new one, then how it's played
   const sources = sourcesFor(names, owner, attr).filter(s => !present.has(s));
-  const moved = s => ({ label: s, detail: `move ${word} with ${s}`, act: { type: 'modulate', source: s, line: target } });
+  const moved = s => ({ label: s, detail: moveDetail(names, word, s), act: { type: 'modulate', source: s, line: target } });
   const items = [
-    ...sources.filter(s => !BUILT_IN_SOURCES[s]).map(moved),
+    ...sources.filter(s => !isPlayed(names, s)).map(moved),
     ...newSources(attr).map(({ label, type }) => ({
       label, detail: `${COMPONENT_SCHEMAS[type].description}, moving ${word}`,
       act: { type: 'modulate-new', kind: type, name: freshName(names.words), line: target },
     })),
-    ...sources.filter(s => BUILT_IN_SOURCES[s]).map(moved),
+    ...sources.filter(s => isPlayed(names, s)).map(moved),
   ];
   return items.length ? { name: `move ${word}`, items } : null;
 }
@@ -648,7 +655,7 @@ function otherContext(lines, line) {
     if (/=\s*-?\d/.test(header)) {
       const present = new Set(body.filter(l => firstWord(l) === 'modulation').map(l => l.trim().split(/\s+/)[1]));
       groups.push({ name: `move ${name}`, items: [
-        ...sourcesFor(names, owner, null).filter(s => !present.has(s)).map(s => ({ label: s, detail: `move ${name} with ${s}`, act: { type: 'modulate', source: s, line: owner.line } })),
+        ...sourcesFor(names, owner, null).filter(s => !present.has(s)).map(s => ({ label: s, detail: moveDetail(names, name, s), act: { type: 'modulate', source: s, line: owner.line } })),
         ...newSources(null).map(n => ({ label: n.label, detail: COMPONENT_SCHEMAS[n.type].description, act: { type: 'modulate-new', kind: n.type, name: freshName(names.words), line: owner.line } })),
       ] });
     }

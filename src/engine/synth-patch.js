@@ -131,8 +131,8 @@ export function buildPatch(note) {
     if (seen.has(name)) return null; // a loop: the editor reports it
     let entry;
     let component = null;
-    if (isBuiltInSource(name)) {
-      // (a controller's knob or pad, cc74 or pad3, is read directly)
+    if (isBuiltInSource(name, store)) {
+      // (a controller's knob or pad, cc74 or pad3, and a phone's tilt are read directly)
       entry = isExternalSource(name) ? { kind: 'control', source: name } : { kind: name };
     } else {
       component = store.getComponent(name);
@@ -208,7 +208,7 @@ export function buildPatch(note) {
   /** Each modulation of a list into an oscillator's param */
   const routeAll = (refs, oscillator, param, unit) => {
     for (const ref of refs) {
-      if (!ref.componentType && !isBuiltInSource(ref.value)) continue;
+      if (!ref.componentType && !isBuiltInSource(ref.value, store)) continue;
       const source = modulatorFor(ref.value);
       if (source === null) continue;
       route(source, { oscillator, param }, unit, amountOf(store, ref, scopeKey));

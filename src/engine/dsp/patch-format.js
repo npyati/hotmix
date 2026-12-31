@@ -31,9 +31,10 @@ export const effectSettings = (kind) => (Object.hasOwn(FX_WIDE, kind) ? FX_WIDE[
 /** Values a steps modulator holds at most */
 export const SYNTH_MAX_STEPS = 64;
 
-/** A control's index in the synth: cc 0..127, pad n at 127 + n, knob n at 191 + n, slider n at 255 + n, wheel 320; null for any other name */
+/** A control's index in the synth: cc 0..127, pad n at 127 + n, knob n at 191 + n, slider n at 255 + n, wheel 320, a phone's tilt 321 and lean 322; null for any other name */
 export function controlIndex(name) {
-  if (String(name) === 'wheel') return 320;
+  const single = { wheel: 320, tilt: 321, lean: 322 }[String(name)];
+  if (single) return single;
   const m = /^(cc|pad|knob|slider)(\d+)$/.exec(String(name));
   if (!m) return null;
   const n = parseInt(m[2], 10);

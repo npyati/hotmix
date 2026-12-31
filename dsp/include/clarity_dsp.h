@@ -59,6 +59,8 @@ uint32_t clarity_native_unschedule(const ClarityNativeEngine *engine, uint32_t i
 uint32_t clarity_native_set_bend(const ClarityNativeEngine *engine, double value);
 uint32_t clarity_native_set_pressure(const ClarityNativeEngine *engine, double value);
 uint32_t clarity_native_set_note_pressure(const ClarityNativeEngine *engine, uint32_t id, double value);
+/* a knob, a pad or a phone's tilt, by its index (src/engine/dsp/patch-format.js, controlIndex) */
+uint32_t clarity_native_set_control(const ClarityNativeEngine *engine, uint32_t index, double value);
 uint32_t clarity_native_set_master(const ClarityNativeEngine *engine, const ClarityMasterSettings *settings);
 
 /* The audio thread only: n stereo samples, written */

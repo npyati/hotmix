@@ -223,7 +223,7 @@ export class SynthHost {
     this.send(['pressure', value]);
   }
 
-  /** A knob or pad read directly by modulators (`cc74`, `pad3`), 0..1 */
+  /** A knob or pad read directly by modulators (`cc74`, `pad3`), 0..1, or a phone's `tilt`, -1..1 */
   setControl(name, value) {
     const index = controlIndex(name);
     if (index !== null) this.send(['control', index, value]);

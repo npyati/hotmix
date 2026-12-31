@@ -395,6 +395,7 @@ pub enum Command {
     Bend(f64),
     Pressure(f64),
     NotePressure { id: u32, value: f64 },
+    Control { index: u32, value: f64 },
     Master(MasterSettings),
 }
 
@@ -523,6 +524,7 @@ impl NativeEngine {
                 Command::Bend(v) => audio.synth.set_bend(v),
                 Command::Pressure(v) => audio.synth.set_pressure(v),
                 Command::NotePressure { id, value } => audio.synth.set_note_pressure(id, value),
+                Command::Control { index, value } => audio.synth.set_control(index as usize, value),
                 Command::Master(s) => audio.master.set(s),
             }
         }

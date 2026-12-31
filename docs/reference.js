@@ -134,7 +134,7 @@ export function referenceHTML() {
   const sources = Object.entries(BUILT_IN_SOURCES)
     .map(([name, what]) => `<dt>${code(name)}</dt><dd>${esc(what)}</dd>`).join('')
     + Object.entries(EXTERNAL_SOURCES)
-      .map(([name, { says }]) => `<dt>${code(`${name}<number>`)}</dt><dd>${esc(says)}</dd>`).join('');
+      .map(([name, { says, max }]) => `<dt>${code(max ? `${name}<number>` : name)}</dt><dd>${esc(says)}</dd>`).join('');
 
   return `
     <ul class="ref-toc">${toc}</ul>
