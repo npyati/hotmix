@@ -601,7 +601,7 @@ function withSlew(ctx, store, component, scopeKey, env, core) {
  * source means nothing here.
  */
 export function createModulatorFor(ctx, store, name, scopeKey, env = {}, seen = new Set()) {
-  if (isBuiltInSource(name)) {
+  if (isBuiltInSource(name, store)) {
     const core = buildBuiltIn(ctx, name, env);
     if (!core) return null;
     return assembleModulator(ctx, store, null, scopeKey, env, seen, core);

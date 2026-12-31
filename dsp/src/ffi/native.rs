@@ -94,6 +94,11 @@ pub unsafe extern "C" fn clarity_native_set_note_pressure(e: *const NativeEngine
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn clarity_native_set_control(e: *const NativeEngine, index: u32, value: f64) -> u32 {
+    (*e).push(Command::Control { index, value }) as u32
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn clarity_native_set_master(e: *const NativeEngine, settings: *const MasterSettings) -> u32 {
     if settings.is_null() {
         return 0;

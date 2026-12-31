@@ -36,7 +36,9 @@ pub const MOD_EXT_FIELDS: usize = 8;
 pub const MAX_STEPS: usize = 64;
 /// Controls a synth reads directly: cc 0..127, then pads 1..64, then
 /// knobs 1..64, sliders 1..64 and the wheel (CL-69, patch-format.js)
-pub const CONTROLS: usize = 321;
+pub const CONTROLS: usize = 323;
+/// From here on, a phone's tilt and lean: -1..1, glided (synth/mod.rs)
+pub const MOTION: usize = 321;
 
 /// How a source value moves a control (modulation.js `deltaFor`)
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

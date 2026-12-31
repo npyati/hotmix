@@ -72,6 +72,8 @@ import { sectionFor, devicesForPort, ccSends } from './midi-devices.js';
 import { MidiOut, ClockOut, ClockIn } from './midi-out.js';
 import { matchController, withLearned } from './controllers/index.js';
 import { portableFor, portableScope, portableSource, portableName } from './midi-knobs.js';
+import { ActiveSensing } from './midi-sensing.js';
+import { initTiltStrip, phoneAnswer, tiltFromMIDI, tiltSources } from './tilt.js';
 import { newStepLine } from './ui/step-row.js';
 import { getPref, setPref, updatePref } from './prefs.js';
 import { setupPreferences, togglePreferences, refreshPreferences } from './ui/preferences.js';
@@ -364,6 +366,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
   steady.edited(getDocumentText(), result.errors?.length ?? 0);
   sequencer?.sync(result);
   syncMIDIOut();
+  tiltStrip.follow(tiltSources(getDocumentText(), instanceStore).length > 0);
 
   if (rebuildUI) {
     updateFocusedPanel();
@@ -989,12 +992,27 @@ function isChordScope(scope) {
     || has('octave') || has('voicing') || has('register') || has('adds'));
 }
 
+let tiltedByMIDI = false;
+// A wireless controller that goes away leaves its port behind, and no note-offs
+const midiSensing = new ActiveSensing({ onLost: () => releaseMIDIState() });
+
 function handleMIDIMessage(message, portName = '') {
   // The controller drawing lights what moved; while it learns pads it keeps the note
   const [status, data1 = 0, data2 = 0] = message.data;
+  if (status === 0xfe) {
+    midiSensing.sensed(portName);
+    return;
+  }
+  midiSensing.heard(portName);
   // Clock, start, continue and stop: real-time bytes, from one device
   if (status >= 0xf8) {
     clockMessage(status, portName, message.timeStamp);
+    return;
+  }
+  // The iPhone app asks if it's heard (only a device that senses is it)
+  const answer = midiSensing.watches(portName) && phoneAnswer(message.data);
+  if (answer) {
+    for (const output of midiAccess?.outputs.values() ?? []) if (output.name === portName) output.send(answer);
     return;
   }
   if (controllerMIDI(message.data, portName)) return;
@@ -1034,6 +1052,14 @@ function handleMIDIMessage(message, portName = '') {
       midiNoteOff(inputId);
     }
   } else if (kind === 0xb0) {
+    // The iPhone app's tilt (`modulation tilt`, src/tilt.js)
+    const tipped = tiltFromMIDI(channel + 1, data1, data2);
+    if (tipped && audioEngine) {
+      audioEngine.setControl(tipped.name, tipped.value);
+      tiltedByMIDI = true;
+    }
+    // (the app's is tilt and nothing else: not whatever cc 16 is on other controllers)
+    if (tipped && midiSensing.watches(portName)) return;
     // A button on a CC with a chord or mode is a chord key: 64 and up holds it
     const ccScope = deviceScope(`cc_${data1}`, portName);
     if (ccScope && (isChordScope(ccScope) || numeralOf(ccScope) || instanceStore.hasTaps(ccScope))) {
@@ -1047,7 +1073,8 @@ function handleMIDIMessage(message, portName = '') {
     // And by its place on the controller: knob 1, slider 2, wheel (CL-69)
     const words = portableWords(data1, channel + 1, portName);
     for (const word of words) playPortable(word, data2, portName);
-    showMIDIActivity(words.length ? `${portableName(words[0])} · cc ${data1} · ${data2}` : `cc ${data1} · ${data2}`);
+    // (tilt never keeps still: it would hide whatever else was touched)
+    if (!tipped) showMIDIActivity(words.length ? `${portableName(words[0])} · cc ${data1} · ${data2}` : `cc ${data1} · ${data2}`);
   } else if (kind === 0xd0 || kind === 0xa0) {
     // Aftertouch: channel pressure moves every note, poly pressure one key's
     // (`modulation pressure`)
@@ -1136,6 +1163,8 @@ function releaseMIDIState() {
   if (audioEngine) {
     audioEngine.setBend(0);
     audioEngine.setPressure(0);
+    if (tiltedByMIDI) for (const name of ['tilt', 'lean']) audioEngine.setControl(name, 0);
+    tiltedByMIDI = false;
   }
 }
 
@@ -1614,6 +1643,11 @@ document.addEventListener('pointerdown', (e) => {
   if (keyboard) keyboard.focus();
   const key = keyElement.dataset.key;
   pointerKeys.set(e.pointerId, { key, ...pointerStrike(() => pressKey(key)) });
+});
+
+// A phone's tilt strip, while the text reads tilt (src/tilt.js)
+const tiltStrip = initTiltStrip(document.getElementById('tilt-strip'), {
+  set: (name, value) => audioEngine?.setControl(name, value),
 });
 
 // The phone's hear strip (shape mode): hold for c4 on the instrument

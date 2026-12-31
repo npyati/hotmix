@@ -1926,7 +1926,7 @@ class Parser {
             p.ref.componentType = p.name;
             p.ref.builtIn = true;
           } else if (!info && externalSource(p.name)) {
-            // A controller's knob (cc74) or pad pressure (pad3), read directly
+            // A controller's knob (cc74) or pad pressure (pad3), or a phone's tilt, read directly
             p.ref.componentType = p.name;
             p.ref.builtIn = true;
           } else if (!info && /^(cc|pad|knob|slider)\d+$/.test(p.name)) {
@@ -1940,7 +1940,7 @@ class Parser {
           } else if (!accepts.includes(info.type) && OSCILLATOR_SOURCES.includes(info.type)) {
             err(`"${p.name}" is ${article(info.type)}: an oscillator can drive only an oscillator's pitch or detune (FM) or its volume (ring modulation), not "${p.attributeName}"`);
           } else if (!accepts.includes(info.type)) {
-            err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key, bend, pressure, a cc (cc74) or a pad (pad3)`);
+            err(`Component "${p.name}" is type "${info.type}", but "${p.attributeName}" can only be modulated by ${orList(MODULATOR_TYPES.map(article))}, velocity, key, bend, pressure, a cc (cc74), a pad (pad3) or a phone's tilt or lean`);
           } else {
             p.ref.componentType = info.type;
           }

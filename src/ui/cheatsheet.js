@@ -27,6 +27,7 @@ const GENERAL = [
   ['    modulation key * 0.5', 'which note: octaves from middle C, so higher notes go further'],
   ['    modulation bend', 'the pitch wheel or strip (-1 to 1)'],
   ['    modulation pressure', 'aftertouch: how hard a held key is pressed down (0 to 1)'],
+  ['    modulation tilt', 'a phone tipped side to side (-1 left to 1 right); lean is toward you (-1) or away (1). Both are 0 on a computer, so nothing changes there'],
   ['variable cutoff = 800\n  modulation sweep', 'a modulated variable moves everything that uses it'],
   ['oscillator lead\n  filter tone', 'its own filter (a lowpass, highpass, bandpass or notch by name), one per note'],
   ['oscillator\n  lowpass 800', 'the short form: a component without a name is given one (shown faintly); written under an oscillator or master, a filter or effect is used there, its main setting on the same line'],

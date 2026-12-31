@@ -563,6 +563,31 @@ fn a_knob_read_directly_moves_every_note() {
 }
 
 #[test]
+fn a_phones_tilt_goes_both_ways_and_glides() {
+    let mut s = Synth::new(SR, 1);
+    let mut p = patch(vec![osc(Wave::Sine)]);
+    p.oscs[0].envelope.sustain = 1.0;
+    p.mods.push(modp(ModKind::Control, MOTION as u32, 0.0, 100.0));
+    p.routes.push(Route { source: 0, target: Target::Osc(0, OscParam::Detune), unit: Unit::Cents, amount: 12.0 });
+    s.set_patch(0, p);
+    // Set before a note, it's there from the note's start
+    s.set_control(MOTION, -1.0);
+    s.note_on(1, 0, 440.0, 1.0, 100.0, 60.0, 0, Overrides::none());
+    let (l, _) = render(&mut s, 12000);
+    assert!((pitch(&l[2000..12000]) - 220.0).abs() < 2.0);
+    // Moved under it, it travels there: no jump in one block
+    s.set_control(MOTION, 1.0);
+    let (mut a, mut b) = ([0.0f32; 128], [0.0f32; 128]);
+    s.render(&mut a, &mut b);
+    assert!(s.controls[MOTION] > -1.0 && s.controls[MOTION] < -0.7, "{}", s.controls[MOTION]);
+    let (l, _) = render(&mut s, 24000);
+    assert!((pitch(&l[14000..24000]) - 880.0).abs() < 2.0);
+    // A knob still stops at 0
+    s.set_control(74, -1.0);
+    assert_eq!(s.controls[74], 0.0);
+}
+
+#[test]
 fn the_extension_decodes_and_a_steps_row_must_be_there() {
     // header, no oscs, one steps modulator, no routes, then the extension
     let mut data = vec![1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];

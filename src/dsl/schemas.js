@@ -2259,8 +2259,9 @@ const MODULATION_SOURCES = [...MODULATOR_TYPES, ...Object.keys(BUILT_IN_SOURCES)
 /**
  * Outside sources, read straight from a controller: `cc74` (a knob or
  * slider's position, 0 to 1) and `pad3` (how hard pad 3 is pressed, 0 to
- * 1). Like the built-in sources they count as depth 100. null for any
- * other name.
+ * 1); and how a phone is tipped, `tilt` and `lean` (-1 to 1). Like the
+ * built-in sources they count as depth 100. null for any other name. A
+ * component given one of these names is the component, not the control.
  */
 const EXTERNAL_SOURCES = {
   cc: { pattern: /^cc(\d{1,3})$/, max: 127, min: 0, says: 'a controller knob or slider (CC) by its number, 0 to 1: cc74' },
@@ -2268,6 +2269,9 @@ const EXTERNAL_SOURCES = {
   knob: { pattern: /^knob(\d{1,2})$/, max: 64, min: 1, says: 'a controller\'s knob by its place, on any controller, 0 to 1: knob1' },
   slider: { pattern: /^slider(\d{1,2})$/, max: 64, min: 1, says: 'a controller\'s slider by its place, 0 to 1: slider1' },
   wheel: { pattern: /^wheel()$/, max: 0, min: 0, says: 'the mod wheel, 0 to 1: wheel' },
+  // How a phone is held (src/tilt.js): -1 to 1, and 0 on a computer
+  tilt: { pattern: /^tilt()$/, max: 0, min: 0, signed: true, says: 'a phone tipped side to side, -1 (left) to 1 (right), 0 held level or on a computer: tilt' },
+  lean: { pattern: /^lean()$/, max: 0, min: 0, signed: true, says: 'a phone leaned toward you (-1) or away (1), 0 held level or on a computer: lean' },
 };
 function externalSource(name) {
   for (const [kind, { pattern, min, max }] of Object.entries(EXTERNAL_SOURCES)) {
@@ -2278,6 +2282,13 @@ function externalSource(name) {
     return number >= min && number <= max ? { kind, number } : null;
   }
   return null;
+}
+/** The sources a phone's motion gives */
+const MOTION_SOURCES = Object.keys(EXTERNAL_SOURCES).filter(k => EXTERNAL_SOURCES[k].signed);
+/** A control's value inside its range: 0 to 1, or -1 to 1 for a signed one; 0 for no number */
+function controlRange(name, value) {
+  const low = EXTERNAL_SOURCES[externalSource(name)?.kind]?.signed ? -1 : 0;
+  return Math.max(low, Math.min(1, Number(value) || 0));
 }
 const NUMERIC_TYPES = new Set([
   AttributeType.NUMBER, AttributeType.INTEGER, AttributeType.PERCENTAGE,
@@ -2477,6 +2488,6 @@ export {
   AttributeType, ComponentRole, COMPONENT_SCHEMAS, TRIGGER_SCHEMAS, SchemaUtils, initializeChordValues,
   SECTION_COLORS, IDENTIFIER, identifierRule,
   MODULATOR_TYPES, BUILT_IN_SOURCES, MODULATION_SOURCES, OSCILLATOR_SOURCES, VARIABLE_MODULATION, modulationHelp, textRange,
-  EXTERNAL_SOURCES, externalSource, stepValuesOf,
+  EXTERNAL_SOURCES, externalSource, MOTION_SOURCES, controlRange, stepValuesOf,
   ADDED_TONES,
 };

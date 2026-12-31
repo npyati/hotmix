@@ -19,15 +19,18 @@
  * bend -1..1, pressure (aftertouch) 0..1. `deltaFor` turns v into a change of the attribute.
  */
 import { ExpressionEvaluator } from '../dsl/expression.js';
-import { BUILT_IN_SOURCES, COMPONENT_SCHEMAS, textRange, externalSource, stepValuesOf } from '../dsl/schemas.js';
+import { BUILT_IN_SOURCES, COMPONENT_SCHEMAS, textRange, externalSource, controlRange, stepValuesOf } from '../dsl/schemas.js';
 import { resolveAttr, resolveNumeric, tempoOf } from './resolve.js';
 import { envelopeAt } from './envelopes.js';
 
 export const BUILT_IN_DEPTH = 100;
 
-/** velocity, key, bend, pressure, and a controller's cc74 or pad3 */
-export function isBuiltInSource(name) {
-  return Object.hasOwn(BUILT_IN_SOURCES, name) || isExternalSource(name);
+/**
+ * velocity, key, bend, pressure, a controller's cc74 or pad3, and a phone's
+ * tilt; not a component of the document's own by one of those last names
+ */
+export function isBuiltInSource(name, store = null) {
+  return Object.hasOwn(BUILT_IN_SOURCES, name) || (isExternalSource(name) && !store?.getComponent?.(name));
 }
 
 /** A controller's knob (cc74) or pad pressure (pad3), read directly */
@@ -184,9 +187,9 @@ export function sourceValue(store, name, scopeKey, info, seen = new Set()) {
   if (name === 'key') return info.midi == null ? 0 : ((info.midi - 60) / 12) * BUILT_IN_DEPTH;
   if (name === 'bend') return (info.bend || 0) * BUILT_IN_DEPTH;
   if (name === 'pressure') return Math.max(0, Math.min(1, info.pressure || 0)) * BUILT_IN_DEPTH;
-  if (isExternalSource(name)) {
+  if (isBuiltInSource(name, store)) {
     const v = typeof info.control === 'function' ? info.control(name) : 0;
-    return Math.max(0, Math.min(1, Number(v) || 0)) * BUILT_IN_DEPTH;
+    return controlRange(name, v) * BUILT_IN_DEPTH;
   }
   const component = store.getComponent(name);
   if (!component || seen.has(name) || seen.size > MAX_NESTING) return 0;

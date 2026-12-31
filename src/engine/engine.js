@@ -32,7 +32,7 @@ import { modulationRefs, amountOf, amountKey, controlValue } from './modulation.
 import { resolveAttr, resolveNumeric, reachOrder, reachScope, isFirst } from './resolve.js';
 import { smoothSet } from './param.js';
 import { cancelAndHold } from './envelopes.js';
-import { ComponentRole, TRIGGER_SCHEMAS } from '../dsl/schemas.js';
+import { ComponentRole, TRIGGER_SCHEMAS, MOTION_SOURCES, controlRange } from '../dsl/schemas.js';
 import { buildRouting, routingSignature, routesVoice, synthRoute, routeKey } from './routing.js';
 import { oscillatorsFor } from './synth-patch.js';
 import { synthGroups, SplitVoice } from './synth-split.js';
@@ -167,17 +167,19 @@ export class AudioEngine {
 
   /**
    * A controller's knob or pad as a modulation source (`modulation cc74`,
-   * `modulation pad3`), 0..1. Every note reads the same one, live.
+   * `modulation pad3`), 0..1, or a phone's `tilt` and `lean`, -1..1.
+   * Every note reads the same one, live. The motion sensor's steps are
+   * glided over (the synth does its own: dsp/src/synth/mod.rs).
    */
   setControl(name, amount) {
-    const value = Math.max(0, Math.min(1, Number(amount) || 0));
+    const value = controlRange(name, amount);
     let control = this._controls.get(name);
     if (!control) this._controls.set(name, control = { value, node: null });
     control.value = value;
     if (control.node) {
       const t = this.audioContext.currentTime;
       control.node.offset.cancelScheduledValues(t);
-      control.node.offset.setTargetAtTime(value, t, 0.01);
+      control.node.offset.setTargetAtTime(value, t, MOTION_SOURCES.includes(name) ? 0.03 : 0.01);
     }
     for (const host of this._noteHosts.values()) host.setControl?.(name, value);
   }
@@ -1419,6 +1421,7 @@ export class AudioEngine {
       // A controller may already be in use before the first synth note
       if (this._bend) host.setBend(this._bend);
       if (this._pressure) host.setPressure(this._pressure);
+      for (const [control, { value }] of this._controls) if (value) host.setControl(control, value);
     }
     return host;
   }

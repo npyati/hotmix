@@ -8,7 +8,7 @@ pub mod modulator;
 pub mod patch;
 pub mod voice;
 
-use patch::{Patch, CONTROLS, FX_VALUES, MAX_FX, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES};
+use patch::{Patch, CONTROLS, FX_VALUES, MAX_FX, MAX_MODS, MAX_OSCS, MAX_ROUTES, MAX_SAMPLES, MOTION};
 use voice::{Globals, Voice};
 
 /// Notes at once: the engine's 64, plus room for the ones it steals to
@@ -23,6 +23,8 @@ const MAX_EVENTS: usize = 1024;
 const MAX_ENDS: usize = MAX_EVENTS + MAX_VOICES;
 /// Typed edits glide over about this long (param.js smoothSet)
 const SMOOTH_SECONDS: f64 = 0.02;
+/// A phone's tilt arrives in steps, 60 a second at best: glided over
+const MOTION_SECONDS: f64 = 0.03;
 
 /// A value that glides to where it is set
 #[derive(Clone, Copy, Debug, Default)]
@@ -212,6 +214,8 @@ pub struct Synth {
     bend: f64,
     pressure: f64,
     controls: [f64; CONTROLS],
+    /// Where tilt and lean are heading; `controls` holds where they are
+    motion: [f64; CONTROLS - MOTION],
 }
 
 impl Synth {
@@ -240,15 +244,31 @@ impl Synth {
             bend: 0.0,
             pressure: 0.0,
             controls: [0.0; CONTROLS],
+            motion: [0.0; CONTROLS - MOTION],
         }
     }
 
     /// A knob or pad, 0..1, for modulators that read it directly: cc 0..127
     /// at its number, pad n at 127 + n, knob n at 191 + n, slider n at
-    /// 255 + n, the wheel at 320
+    /// 255 + n, the wheel at 320. A phone's tilt (321) and lean (322) run
+    /// from -1 to 1, and glide there while anything sounds
     pub fn set_control(&mut self, index: usize, value: f64) {
-        if index < CONTROLS && value.is_finite() {
+        if index >= CONTROLS || !value.is_finite() {
+            return;
+        }
+        if index >= MOTION {
+            self.motion[index - MOTION] = value.clamp(-1.0, 1.0);
+        } else {
             self.controls[index] = value.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Move tilt and lean on by a block; at once while nothing sounds
+    fn glide_motion(&mut self, frames: usize) {
+        let quiet = !self.voices.iter().any(|v| v.active);
+        let k = if quiet { 1.0 } else { 1.0 - (-(frames as f64) / (MOTION_SECONDS * self.sample_rate)).exp() };
+        for (now, to) in self.controls[MOTION..].iter_mut().zip(self.motion) {
+            *now += (to - *now) * k;
         }
     }
 
@@ -551,6 +571,7 @@ impl Synth {
         for live in self.lives.iter_mut() {
             live.step(k);
         }
+        self.glide_motion(n);
         let globals = Globals { sample_rate: self.sample_rate, bend: self.bend, pressure: self.pressure, controls: self.controls };
         let mut pos = 0;
         while pos < n {

@@ -386,7 +386,7 @@ impl Voice {
                     }
                     v
                 }
-                ModKind::Control => globals.controls[(p.wave as usize).min(CONTROLS - 1)].clamp(0.0, 1.0) * 100.0,
+                ModKind::Control => globals.controls[(p.wave as usize).min(CONTROLS - 1)] * 100.0,
                 ModKind::Lfo => {
                     let v = lfo_shape(p.wave, state.phase) * depth;
                     state.phase += rate.max(0.01) * step;
@@ -825,6 +825,7 @@ pub struct Globals {
     pub sample_rate: f64,
     pub bend: f64,     // -1..1
     pub pressure: f64, // 0..1, the channel's
-    /// Knobs and pads, 0..1 (cc 0..127, then pad n at 127 + n)
+    /// Knobs and pads, 0..1 (cc 0..127, then pad n at 127 + n), and a
+    /// phone's tilt and lean, -1..1; kept inside those by set_control
     pub controls: [f64; CONTROLS],
 }
