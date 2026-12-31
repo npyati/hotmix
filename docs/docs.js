@@ -132,7 +132,7 @@ function wireExamples(root = document) {
     open.textContent = 'open in HOT MIX →';
     open.href = '../';
     bar.appendChild(open);
-    encodeShare(text).then((payload) => { open.href = `../#doc=${payload}`; });
+    encodeShare(text).then((payload) => { open.href = `../#doc=${payload}&example`; });
   }
 }
 

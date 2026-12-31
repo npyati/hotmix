@@ -15,6 +15,7 @@ import { parser, initializeParser } from './dsl/parser.js';
 import { uiGenerator, initializeUIGenerator } from './ui/panel.js';
 import { initializeVisualizer } from './ui/visualizer.js';
 import { audioEngine, initializeAudioEngine } from './engine/engine.js';
+import { createSteadyNote, levelMeter } from './steady-note.js';
 import { createChordLift } from './engine/chord-lift.js';
 import { Transport } from './engine/transport.js';
 import { loadNewEngine, chosenEngine, chooseEngine, registerEngine, engineInfo, ENGINES } from './engine/dsp/next.js';
@@ -360,6 +361,7 @@ function applyParseResult(result, { rebuildUI = true } = {}) {
     Object.assign(audioEngine.store, instanceStore);
     audioEngine.applySnapshot();
   }
+  steady.edited(getDocumentText(), result.errors?.length ?? 0);
   sequencer?.sync(result);
   syncMIDIOut();
 
@@ -550,6 +552,9 @@ setInterval(() => {
   const sounding = heldNotes.size > 0 || (audioEngine && audioEngine.voices.size > 0);
   if (sounding || noteDisplayLive) updateNoteDisplay();
   noteDisplayLive = !!sounding;
+  steady.tick();
+  // Stop is there only while there is something to stop (its place is kept)
+  document.querySelector('.mode-stop')?.classList.toggle('is-idle', !sounding && !sequencer?.running);
   updateTopbarMeta();
 }, 120);
 
@@ -571,7 +576,8 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
   if (!revoice) {
     flushSync();
     instrument = sequencer?.instrument;
-    stopNote(inputId);
+    steady.press(inputId, midiNote);
+    silenceNote(inputId);
     // `snap on`: a note outside the key plays the nearest one in it
     if (!chord && instanceStore.getTriggerAttribute('master', 'snap') === 'on') {
       midiNote = snapToKey(midiNote, activeMusicalKey());
@@ -591,6 +597,12 @@ function startNote(inputId, midiNote, { velocity = 127, keyScope = currentModifi
 }
 
 function stopNote(inputId, tap) {
+  // The steady switch keeps it sounding; a loop being recorded hears the key come up
+  if (steady.release(inputId)) sequencer?.release(inputId);
+  else silenceNote(inputId, tap);
+}
+
+function silenceNote(inputId, tap) {
   if (heldNotes.has(inputId)) sequencer?.release(inputId);
   heldNotes.delete(inputId);
   const handle = noteHandles.get(inputId);
@@ -603,7 +615,40 @@ function stopNote(inputId, tap) {
   }
 }
 
+// The steady note (src/steady-note.js): a switch by the keyboard, or beside
+// stop on a phone, that keeps what is played sounding while you shape it
+const steady = createSteadyNote({
+  start: (inputId, midiNote) => {
+    if (!audioEngine) return;
+    audioContext?.resume?.().catch(() => {});
+    startNote(inputId, midiNote);
+  },
+  stop: silenceNote,
+  again: (inputIds) => {
+    for (const inputId of inputIds) {
+      const note = heldNotes.get(inputId);
+      if (!note) continue;
+      noteHandles.get(inputId)?.off();
+      noteHandles.delete(inputId);
+      startNote(inputId, note.midiNote, { ...note, revoice: true });
+    }
+  },
+  held: () => [...heldNotes.keys()],
+  level: () => {
+    if (!audioEngine) return null;
+    steadyLevel ??= levelMeter(audioContext, audioEngine.masterGain);
+    return steadyLevel();
+  },
+  changed: showSteady,
+});
+let steadyLevel = null;
+
+function showSteady() {
+  document.getElementById('steady-note')?.setAttribute('aria-pressed', String(steady.on));
+}
+
 function stopAllNotes() {
+  steady.clear();
   sustainedNotes.clear();
   sequencer?.stop();
   if (audioEngine) audioEngine.allOff();
@@ -1804,12 +1849,18 @@ function scheduleStatus() {
 // document replacement. (Otherwise Cmd-Z after a switch brings back the
 // last instrument's text under the new one's name.)
 function replaceDocument(view, text) {
+  // A steady note carries on, on the instrument that opens
+  const carried = steady.notes().map(inputId => heldNotes.get(inputId)?.midiNote).filter(n => n !== undefined);
   stopAllNotes();
   sequencer?.reset();
   view.dispatch({
     changes: { from: 0, to: view.state.doc.length, insert: text },
     annotations: Transaction.addToHistory.of(false),
   });
+  if (carried.length) {
+    flushSync();
+    steady.carry(carried);
+  }
 }
 
 function saveInstrument(view, { askName = false } = {}) {
@@ -2168,7 +2219,10 @@ function goBack(view, kept, openedText) {
 async function openShareLink(view) {
   const payload = sharePayload(location.hash);
   if (payload === null) return;
-  const upgrade = shareFlags(location.hash).has('upgrade');
+  const flags = shareFlags(location.hash);
+  const upgrade = flags.has('upgrade');
+  // (`&example`: "open in HOT MIX" under an example in the docs)
+  const what = flags.has('example') ? 'the example from the docs' : 'a shared instrument';
   history.replaceState(null, '', location.pathname + location.search);
   let text = null;
   try {
@@ -2180,22 +2234,9 @@ async function openShareLink(view) {
     showNotice('That share link couldn\'t be read (it may have been cut short). Your work is unchanged.');
     return;
   }
-  // Over unsaved work, ask: open it in place of yours (yours is kept), or
-  // keep yours open and take pieces from it
-  const current = view.state.doc.toString();
-  const plain = readStamp(text).text;
-  const nowName = readName(current);
-  const unsaved = !(nowName && library.has(nowName)) && current.trim() && current !== plain && !replaceableTexts().includes(current);
-  if (unsaved) {
-    showNotice('A shared instrument is waiting.', {
-      actions: [
-        { label: 'replace yours', run: () => openPinned(view, text, { what: 'a shared instrument', payload, upgrade }) },
-        { label: 'take pieces', run: () => setRemixSource({ name: 'a shared link', text: plain }) },
-      ],
-    });
-    return;
-  }
-  await openPinned(view, text, { what: 'a shared instrument', payload, upgrade });
+  // It opens at once, since that is what the click asked for. Unsaved work
+  // is kept first, and the notice has the way back to it (switchTo).
+  await openPinned(view, text, { what, payload, upgrade });
 }
 
 /**
@@ -2783,6 +2824,11 @@ function createAppEditor(initialDoc) {
       run: () => sequencer.toggle(),
     },
     {
+      name: 'Steady Note',
+      description: 'Keep a note sounding while you change the sound; press again to stop it',
+      run: () => { steady.toggle(); return true; },
+    },
+    {
       name: 'Night',
       description: 'Switch between day and night (light ink on dark paper)',
       run: () => setNight(!nightOn()),
@@ -3066,6 +3112,10 @@ document.addEventListener('DOMContentLoaded', () => {
       })),
       onStop: stopAllNotes,
     });
+    const steadyButton = document.getElementById('steady-note');
+    // (the keyboard keeps the focus, so the keys play on)
+    steadyButton?.addEventListener('pointerdown', (e) => e.preventDefault());
+    steadyButton?.addEventListener('click', () => steady.toggle());
     showOctave();
 
     initClaudePanel({ getDoc: getDocumentText, setDoc: setDocumentText });

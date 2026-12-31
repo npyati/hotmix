@@ -51,6 +51,7 @@ export const APP_COMMANDS = [
     ['Increase Line Spacing', 'More space between lines. Cmd/Ctrl + ].'],
     ['Decrease Line Spacing', 'Less space between lines. Cmd/Ctrl + [.'],
     ['Toggle Top Bar', 'Show or hide the bar along the top.'],
+    ['Steady Note', 'Keep a note sounding while you change the sound; run it again to stop. The steady button by the keyboard does the same. See <a href="./keyboard.html#steady">a steady note</a>.'],
     ['Night', 'Light ink on dark paper, or back to day. Also in the view menu.'],
     ['Spread', 'The whole document in columns by type: variables, sound, motion, filters, effects, sections. Click a block to go to it. Cmd/Ctrl + \\; Esc closes.'],
     ['Search', 'Find an instrument or a module, saved in this browser, published on hotmix.studio, or among the starters. Open an instrument or take a copy of it; use a module (one line at the top, pinned to its version) or copy the block in.'],

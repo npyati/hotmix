@@ -36,8 +36,9 @@ describe('layout by window width', () => {
 
   it('gives a phone the three modes of the iPhone app, and stop', () => {
     for (const mode of MODES) expect(html).toContain(`data-mode="${mode}"`);
-    expect(html).toContain('class="mode-stop"');
+    expect(html).toMatch(/class="mode-stop\b/);
     expect(html).toContain('id="hear-strip"');
+    expect(html).toContain('id="steady-note"');
     expect(css).toMatch(/data-layout="player"\]\[data-mode="shape"\] \.container > \.middle-pane/);
   });
 

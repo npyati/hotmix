@@ -1587,6 +1587,22 @@ body {
 }
 .octave-shift button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .octave-shift button:disabled { color: var(--text-faint); cursor: default; }
+/* The steady note's switch: filled while it is on */
+.steady-note {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  background: none;
+  border: 1px solid var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.steady-note[aria-pressed="true"] { background: var(--text); color: var(--bg-deep); }
 #virtual-keyboard .keyboard-layout {
   flex: 1;
   display: flex;
@@ -2152,6 +2168,17 @@ body {
   margin-bottom: -1px;
 }
 .mode-bar button[data-mode][aria-pressed="true"] { color: var(--text); font-weight: 700; border-bottom-color: var(--text); }
+.mode-bar .steady-note {
+  align-self: center;
+  margin: 0 0 0 calc(var(--space-2) - var(--space-5));
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 15px;
+  border: 2px solid var(--text);
+}
+.mode-bar .steady-note[aria-pressed="true"] { background: var(--text); color: var(--bg-deep); }
+/* Nothing sounding: stop leaves, and its place is kept */
+.mode-bar .mode-stop.is-idle { visibility: hidden; }
 .mode-bar .mode-stop {
   margin-left: auto;
   padding: 4px 12px;

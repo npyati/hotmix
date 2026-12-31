@@ -57,6 +57,8 @@ export function initLayout({ starters = [], onStop } = {}) {
   const modeBar = document.querySelector('.mode-bar');
   const more = document.getElementById('topbar-more');
   const hear = document.getElementById('hear-strip');
+  const steady = document.getElementById('steady-note');
+  const steadyHome = steady?.parentElement;
 
   // No zoom on a touch screen: this is an instrument. The viewport tag stops
   // it on Android and stops Safari zooming into the editor when it's tapped;
@@ -112,6 +114,11 @@ export function initLayout({ starters = [], onStop } = {}) {
     if (octave && playerBar && octaveHome) {
       const home = next === 'player' ? playerBar : octaveHome;
       if (octave.parentElement !== home) home.append(octave);
+    }
+    // and the steady switch beside stop, in reach of every mode
+    if (steady && modeBar && steadyHome) {
+      if (next === 'player') modeBar.append(steady);
+      else steadyHome.append(steady);
     }
     window.dispatchEvent(new Event('resize'));
   }
